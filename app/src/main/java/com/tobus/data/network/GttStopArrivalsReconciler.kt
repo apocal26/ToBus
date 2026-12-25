@@ -30,6 +30,9 @@ internal object GttStopArrivalsReconciler {
     /** Beyond this the prediction may be the vehicle's next lap. */
     private const val ONLY_VEHICLE_MAX_GAP_SEC = 600L
 
+    /** Same bus: 5.5 to 8.4 minutes between the two times. Different buses: from 16 up (25/12/2026). */
+    private const val EARLY_PREDICTION_MAX_GAP_SEC = 600L
+
     fun resolveStopDirectionOnLinePatterns(
         stop: TransitStop,
         linePatterns: List<RoutePattern>,
@@ -106,6 +109,50 @@ internal object GttStopArrivalsReconciler {
             .minByOrNull { (_, row) -> gapSec(row) }
             ?.index
     }
+
+    /**
+     * The live time of the board that belongs to [approach] although it is too early for
+     * [GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch]. Returns its index in [rows].
+     *
+     * GTT counts down early while the bus is still far, so for one reading the two times drift apart and the same bus
+     * was listed twice. Five cases out of 989 boards on 25/12/2026, such as 33 at stop 622: board 3.3 minutes, GPS 10.7,
+     * real passage 8.9. In all five the readings before and after tied that same vehicle to that same time.
+     *
+     * Only for the nearest vehicle still without a time and the only live time before it. Farther apart than
+     * [EARLY_PREDICTION_MAX_GAP_SEC] they are two buses: 43 at 2947, 1.8 minutes without a position and the next at 19.9.
+     */
+    private fun earlyPredictionOfNearestVehicle(
+        approach: GttFleetAnalyzer.BusStopApproach,
+        lineKey: String,
+        approachingUpstream: List<GttFleetAnalyzer.BusStopApproach>,
+        coveredVehicleIds: Set<String>,
+        rows: List<StopArrival>,
+        nowSec: Long,
+    ): Int? {
+        // Only where the vehicle would otherwise get a row of its own
+        if (approach.isTrafficPaused || approach.remainingMeters > GPS_INJECT_MAX_METERS) return null
+        val nearest = approachingUpstream
+            .filter { GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId } !in coveredVehicleIds }
+            .minByOrNull { it.remainingMeters }
+        if (nearest !== approach) return null
+        val earlier = rows.withIndex().filter { (_, row) ->
+            row.lineCode.equals(lineKey, ignoreCase = true) && row.isRealtime && row.vehicleId == null &&
+                row.arrivalEpochSeconds - nowSec < approach.estimatedEtaSeconds
+        }
+        return earlier.singleOrNull()
+            ?.takeIf { (_, row) ->
+                (row.tripId == null || row.tripId == approach.bus.tripId) &&
+                    approach.estimatedEtaSeconds - (row.arrivalEpochSeconds - nowSec) <= EARLY_PREDICTION_MAX_GAP_SEC
+            }
+            ?.index
+    }
+
+    /**
+     * Halfway between the board and the GPS estimate. The bus passed in between: on average (four cases timed) the board
+     * was 4.7 minutes early, the GPS 2.1 late (one misses the bus), the middle 1.3 early.
+     */
+    private fun halfway(boardEpochSec: Long, approach: GttFleetAnalyzer.BusStopApproach, nowSec: Long): Long =
+        (boardEpochSec + nowSec + approach.estimatedEtaSeconds) / 2L
 
     /**
      * Reconciles raw stop arrivals from GTT Palina / MATO / TripUpdates with live GPS vehicle
@@ -512,6 +559,11 @@ internal object GttStopArrivalsReconciler {
             } else {
                 null
             }
+            val earlyPredictionIdx = if (existingCloseIdx == null && ownPredictionIdx == null) {
+                earlyPredictionOfNearestVehicle(approach, normPref, approachingUpstream, coveredVehicleIds, out, nowSec)
+            } else {
+                null
+            }
             if (existingCloseIdx != null) {
                 val existing = out[existingCloseIdx]
                 val existingEta = existing.arrivalEpochSeconds - nowSec
@@ -525,6 +577,15 @@ internal object GttStopArrivalsReconciler {
                         ?: vehicleTerminus
                         ?: existing.headsign,
                     sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
+                )
+                coveredVehicleIds.add(cid)
+            } else if (earlyPredictionIdx != null) {
+                val existing = out[earlyPredictionIdx]
+                out[earlyPredictionIdx] = existing.copy(
+                    arrivalEpochSeconds = halfway(existing.arrivalEpochSeconds, approach, nowSec),
+                    vehicleId = approach.bus.vehicleId,
+                    tripId = existing.tripId ?: approach.bus.tripId,
+                    sourceLabel = "GPS Live",
                 )
                 coveredVehicleIds.add(cid)
             } else if (ownPredictionIdx != null) {
@@ -586,6 +647,11 @@ internal object GttStopArrivalsReconciler {
                 } else {
                     null
                 }
+                val earlyPredictionIdx = if (existingCloseIdx == null && ownPredictionIdx == null) {
+                    earlyPredictionOfNearestVehicle(approach, lineKey, otherCtx.approachingUpstream, coveredVehicleIds, out, nowSec)
+                } else {
+                    null
+                }
                 if (existingCloseIdx != null) {
                     val existing = out[existingCloseIdx]
                     val existingEta = existing.arrivalEpochSeconds - nowSec
@@ -599,6 +665,15 @@ internal object GttStopArrivalsReconciler {
                             ?: vehicleTerminus
                             ?: existing.headsign,
                         sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
+                    )
+                    coveredVehicleIds.add(cid)
+                } else if (earlyPredictionIdx != null) {
+                    val existing = out[earlyPredictionIdx]
+                    out[earlyPredictionIdx] = existing.copy(
+                        arrivalEpochSeconds = halfway(existing.arrivalEpochSeconds, approach, nowSec),
+                        vehicleId = approach.bus.vehicleId,
+                        tripId = existing.tripId ?: approach.bus.tripId,
+                        sourceLabel = "GPS Live",
                     )
                     coveredVehicleIds.add(cid)
                 } else if (ownPredictionIdx != null) {
