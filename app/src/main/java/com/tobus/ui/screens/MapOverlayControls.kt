@@ -182,6 +182,10 @@ internal fun StartupGlassLoadingOverlay(
         else -> tr("Mappa pronta", "Map ready")
     }
 
+    // On a line change the map is already there. Decided once, when the card appears: the map gets ready while it is open
+    val isLineChange = remember { isMapReady }
+    val title = if (isLineChange) tr("Cambio linea", "Switching line") else tr("Preparazione mappa", "Preparing map")
+
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     Box(
@@ -259,7 +263,7 @@ internal fun StartupGlassLoadingOverlay(
                             }
                         }
                         Text(
-                            text = tr("Preparazione mappa", "Preparing map"),
+                            text = title,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextHero,
                             maxLines = 1,
