@@ -212,7 +212,7 @@ internal fun StopSearchTabContent(
 
     val horizontalPad = if (isTabletWide) 24.dp else 20.dp
     val filterBottomSpacer = if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp
-    val phoneListBottomPad = if (isImeVisible) 10.dp else 22.dp
+    val phoneListBottomPad = if (isImeVisible) 10.dp else 22.dp + navigationBarHeight()
 
     Column(modifier = modifier) {
         // 1. Sleek Quick-Filter Chip Rail (including 1-tap GPS activation when location is off)

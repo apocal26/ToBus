@@ -1,5 +1,6 @@
 package com.tobus.ui.components
 
+import com.tobus.map.PiedmontOrthophoto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -199,9 +200,12 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditLinkItem(
-                    title = "Tiles © Esri",
-                    subtitle = "Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
-                    onClick = { openUrl("https://www.esri.com") },
+                    title = "© ${PiedmontOrthophoto.CREDIT}",
+                    subtitle = tr(
+                        "Ortofoto dello stile Satellite, licenza CC BY 4.0, riproiettata e con colori ritoccati.",
+                        "Aerial photo of the Satellite style, CC BY 4.0 licence, reprojected with adjusted colours.",
+                    ),
+                    onClick = { openUrl(PiedmontOrthophoto.RECORD_URL) },
                 )
             }
 

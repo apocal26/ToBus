@@ -1,5 +1,6 @@
 package com.tobus.data.preferences
 
+import com.tobus.map.ServiceArea
 import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
@@ -1053,7 +1054,7 @@ class ToBusPreferences private constructor(context: Context) {
      */
     fun setLastKnownUserLocation(lat: Double, lon: Double, timestampMillis: Long = System.currentTimeMillis()) {
         if (!lat.isFinite() || !lon.isFinite()) return
-        if (lat !in 44.85..45.30 || lon !in 7.35..8.05) return
+        if (!ServiceArea.contains(lat, lon)) return
         deviceLocalPrefs.edit()
             .putLong(KEY_LAST_USER_LAT, java.lang.Double.doubleToRawLongBits(lat))
             .putLong(KEY_LAST_USER_LON, java.lang.Double.doubleToRawLongBits(lon))
@@ -1224,7 +1225,7 @@ class ToBusPreferences private constructor(context: Context) {
         val lat = java.lang.Double.longBitsToDouble(deviceLocalPrefs.getLong(KEY_LAST_USER_LAT, 0L))
         val lon = java.lang.Double.longBitsToDouble(deviceLocalPrefs.getLong(KEY_LAST_USER_LON, 0L))
         if (!lat.isFinite() || !lon.isFinite()) return null
-        if (lat !in 44.85..45.30 || lon !in 7.35..8.05) return null
+        if (!ServiceArea.contains(lat, lon)) return null
         return Triple(lat, lon, ts)
     }
 

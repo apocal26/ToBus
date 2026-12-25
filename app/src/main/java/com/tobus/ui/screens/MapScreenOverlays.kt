@@ -1264,7 +1264,7 @@ internal fun MapAttributionBadge(
         isLightBasemap -> Color.White.copy(alpha = 0.72f)
         else -> Color.Black.copy(alpha = 0.18f)
     }
-    val label = if (mapStyle == MapStyle.SATELLITE) "© Esri · OSM" else "© OpenMapTiles · © OSM"
+    val label = if (mapStyle == MapStyle.SATELLITE) "© Regione Piemonte · OSM" else "© OpenMapTiles · © OSM"
     val description = tr("Crediti mappa e fonti dati", "Map credits and data sources")
     val interactionSource = remember { MutableInteractionSource() }
 

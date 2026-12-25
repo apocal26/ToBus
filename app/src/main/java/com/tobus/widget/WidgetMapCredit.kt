@@ -7,7 +7,7 @@ import com.tobus.data.model.MapStyle
 /**
  * Tiny map credit in the bottom-right corner of the map widgets.
  *
- * OpenStreetMap's licence asks for a readable credit next to the map, and Esri asks for one on its tiles.
+ * OpenStreetMap and Regione Piemonte (aerial photo, CC BY 4.0) ask for a readable credit next to the map.
  * It is plain text without pill or logo, on purpose: the map must stay the protagonist.
  * The label follows the tile sources in [com.tobus.map.MapTileManager]: update both together.
  */
@@ -20,9 +20,9 @@ internal object WidgetMapCredit {
         views.setTextColor(R.id.widget_map_credit, if (mapStyle.isDark) INK_ON_DARK_MAP else INK_ON_LIGHT_MAP)
     }
 
-    /** Esri styles fall back to OpenStreetMap tiles when Esri is unreachable, so they credit both. */
+    /** Streets come from OpenStreetMap in every style; the photo falls back to them when it cannot be read. */
     fun labelFor(mapStyle: MapStyle): String = when (mapStyle) {
-        MapStyle.VOYAGER -> "© OpenStreetMap"
-        else -> "© Esri, OpenStreetMap"
+        MapStyle.SATELLITE -> "© Regione Piemonte, OpenStreetMap"
+        else -> "© OpenStreetMap"
     }
 }

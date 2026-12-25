@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -145,6 +144,8 @@ import kotlinx.coroutines.withContext
 private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 /** Smoke of the sheet where it is real glass: dense, because lists scroll on it. */
+/** More than the corners (28) and than the stretch of a sheet pulled upwards (22), which shows what is below the screen. */
+internal val SheetGlassSink = 56.dp
 internal val SheetGlassVeil = Color(0xC80E111A)
 // Without real glass (older phones, battery saver): fully opaque obsidian-slate sheet surface avoids cross-window / SurfaceFlinger alpha-blending overhead
 // over the OpenGL MapView while keeping the crisp Liquid Glass top rim & frosted cards.
@@ -711,7 +712,7 @@ fun LinePickerSheet(
                 }
                 .drawBehind {
                     // Bottom overscroll skirt seals the bottom edge during upward rubber-band stretch
-                    if (dragOffsetY < 0f) {
+                    if (dragOffsetY < 0f && !isGlass) {
                         val skirtHeight = (-dragOffsetY + 8.dp.toPx()).coerceAtMost(maxUpwardStretchPx + 12.dp.toPx())
                         drawRect(
                             color = sheetSurfaceColor,
@@ -722,11 +723,14 @@ fun LinePickerSheet(
                 }
                 .then(
                     if (isGlass) {
-                        // The glass is rounded all around, the sheet only at the top: smoke fills the two corners at the bottom
-                        Modifier.drawBehind {
-                            val corner = 28.dp.toPx()
-                            drawRect(SheetGlassVeil, topLeft = Offset(0f, size.height - corner), size = Size(size.width, corner))
-                        }.realGlass(corner = { 28.dp }, veil = SheetGlassVeil, blur = 16.dp, isOverPages = true, isClipped = true)
+                        Modifier.realGlass(
+                            corner = { 28.dp },
+                            veil = SheetGlassVeil,
+                            blur = 16.dp,
+                            isOverPages = true,
+                            isClipped = true,
+                            sinksBy = SheetGlassSink,
+                        )
                     } else {
                         Modifier.background(sheetSurfaceColor, activeSheetShape)
                     },
@@ -747,7 +751,7 @@ fun LinePickerSheet(
                 .pointerInput(Unit) {
                     detectTapGestures {}
                 }
-                .navigationBarsPadding()
+                // The system bar is left to the lists: they end behind it instead of being cut above it
                 .imePadding(),
         ) {
             // Dedicated top grab handle & header — collapses smoothly with spring physics while typing
@@ -1529,7 +1533,7 @@ fun LinePickerSheet(
                                 .fillMaxSize()
                                 .testTag("active_lines_grid"),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 20.dp + navigationBarHeight()),
                         ) {
                             if (isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()) {
                                 item(

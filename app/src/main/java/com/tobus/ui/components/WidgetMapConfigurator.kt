@@ -785,7 +785,7 @@ fun WidgetMapConfigStep(
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                         .navigationBarsPadding()
                 } else {
-                    Modifier
+                    Modifier.navigationBarsPadding()
                 },
             )
             .then(
