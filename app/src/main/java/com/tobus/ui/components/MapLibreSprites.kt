@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.map.readableInkOn
 import org.maplibre.android.maps.Style
 import kotlin.math.roundToInt
 
@@ -204,15 +205,16 @@ internal fun registerLandmarkDotSprites(
 internal fun getOrCreateTransitSprites(
     density: Float,
     palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
+    isDarkBasemap: Boolean = true,
 ): Map<String, Bitmap> {
     val dpi = (density * 160f).roundToInt().coerceAtLeast(160)
-    val cacheKey = "${dpi}_${palette.id}"
+    val cacheKey = "${dpi}_${palette.id}_$isDarkBasemap"
     synchronized(spriteCacheLock) {
         transitSpriteCache[cacheKey]?.let { return it }
     }
 
-    val primary = palette.primaryArgb
-    val secondary = palette.secondaryArgb
+    val primary = palette.lineArgb(0, isDarkBasemap)
+    val secondary = palette.lineArgb(1, isDarkBasemap)
     val emerald = AndroidColor.parseColor("#10B981")
     val darkInk = AndroidColor.parseColor("#0B0F17")
     val out = LinkedHashMap<String, Bitmap>(20)
@@ -221,6 +223,7 @@ internal fun getOrCreateTransitSprites(
         out[id] = createBusMarkerBitmap(
             fillArgb = fill,
             inkArgb = darkInk,
+            arrowArgb = readableInkOn(fill),
             hasArrow = hasArrow,
             selected = selected,
             density = density,
@@ -240,10 +243,10 @@ internal fun getOrCreateTransitSprites(
     add(MapLibreTransitIds.ICON_EXT_ARROW, emerald, hasArrow = true, selected = true)
     add(MapLibreTransitIds.ICON_EXT_NODIR, emerald, hasArrow = false, selected = true)
 
-    out[MapLibreTransitIds.ICON_TERMINUS_GOLD] = createTerminusMarkerBitmap(primary, selected = false, density = density)
-    out[MapLibreTransitIds.ICON_TERMINUS_GOLD_SEL] = createTerminusMarkerBitmap(primary, selected = true, density = density)
-    out[MapLibreTransitIds.ICON_TERMINUS_CYAN] = createTerminusMarkerBitmap(secondary, selected = false, density = density)
-    out[MapLibreTransitIds.ICON_TERMINUS_CYAN_SEL] = createTerminusMarkerBitmap(secondary, selected = true, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_GOLD] = createTerminusMarkerBitmap(primary, palette.primaryArgb, selected = false, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_GOLD_SEL] = createTerminusMarkerBitmap(primary, palette.primaryArgb, selected = true, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_CYAN] = createTerminusMarkerBitmap(secondary, palette.secondaryArgb, selected = false, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_CYAN_SEL] = createTerminusMarkerBitmap(secondary, palette.secondaryArgb, selected = true, density = density)
 
     out[MapLibreTransitIds.ICON_DEPOT] = createDepotMarkerBitmap(selected = false, density = density)
     out[MapLibreTransitIds.ICON_DEPOT_SEL] = createDepotMarkerBitmap(selected = true, density = density)
@@ -268,9 +271,10 @@ internal fun registerTransitSprites(
     style: Style,
     density: Float,
     palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
+    isDarkBasemap: Boolean = true,
     preRendered: Map<String, Bitmap>? = null,
 ) {
-    val sprites = preRendered ?: getOrCreateTransitSprites(density, palette)
+    val sprites = preRendered ?: getOrCreateTransitSprites(density, palette, isDarkBasemap)
     for ((id, bmp) in sprites) {
         style.addImage(id, bmp, false)
     }
@@ -352,6 +356,7 @@ private fun createRouteChevronBitmap(density: Float): Bitmap {
 private fun createBusMarkerBitmap(
     fillArgb: Int,
     inkArgb: Int,
+    arrowArgb: Int,
     hasArrow: Boolean,
     selected: Boolean,
     density: Float,
@@ -405,13 +410,13 @@ private fun createBusMarkerBitmap(
             close()
         }
         paint.style = Paint.Style.FILL
-        paint.color = inkArgb
+        paint.color = arrowArgb
         paint.alpha = 255
         canvas.drawPath(path, paint)
     } else {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2.0f * density
-        paint.color = inkArgb
+        paint.color = arrowArgb
         paint.alpha = 230
         canvas.drawCircle(cx, cy, baseRadius * 0.48f, paint)
 
@@ -428,6 +433,8 @@ private fun createBusMarkerBitmap(
  */
 private fun createTerminusMarkerBitmap(
     directionAccentArgb: Int,
+    /** The bars lie on a dark centre on every map: they keep the bright tone. */
+    barsArgb: Int,
     selected: Boolean,
     density: Float,
 ): Bitmap {
@@ -472,7 +479,7 @@ private fun createTerminusMarkerBitmap(
     val barGap = baseRadius * 0.16f
     val barCorner = barW * 0.45f
     paint.style = Paint.Style.FILL
-    paint.color = directionAccentArgb
+    paint.color = barsArgb
     paint.alpha = 255
     canvas.drawRoundRect(
         RectF(cx - barGap - barW, cy - barH / 2f, cx - barGap, cy + barH / 2f),

@@ -726,6 +726,9 @@ Column(
                     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
                     val dir0Name = directionTermini[0] ?: tr("Andata", "Outbound")
                     val dir1Name = directionTermini[1] ?: tr("Ritorno", "Inbound")
+                    // The dots match the line drawn on the map; the texts keep the tone readable on the pill
+                    val outboundDot = Color(uiState.settings.routeColorPalette.lineArgb(0, isDarkBasemap = !isLightBasemap))
+                    val inboundDot = Color(uiState.settings.routeColorPalette.lineArgb(1, isDarkBasemap = !isLightBasemap))
                     val activeAccent = when (focusedDirectionFilter) {
                         0 -> palettePrimary
                         1 -> if (uiState.settings.colorByDirection) paletteSecondary else palettePrimary
@@ -854,7 +857,7 @@ Column(
                                             Box(
                                                 modifier = Modifier
                                                     .size(if (isExpressiveChips) 7.5.dp else 7.dp)
-                                                    .background(palettePrimary, CircleShape)
+                                                    .background(outboundDot, CircleShape)
                                                     .then(lightDotBorder),
                                             )
                                             Box(
@@ -862,9 +865,9 @@ Column(
                                                     .size(if (isExpressiveChips) 7.5.dp else 7.dp)
                                                     .background(
                                                         color = if (uiState.settings.colorByDirection) {
-                                                            paletteSecondary
+                                                            inboundDot
                                                         } else {
-                                                            palettePrimary
+                                                            outboundDot
                                                         },
                                                         shape = CircleShape,
                                                     )

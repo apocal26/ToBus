@@ -604,7 +604,7 @@ internal fun MapLayerAndBusMotionEffects(
             }
         }
         val sprites = withContext(Dispatchers.Default) {
-            getOrCreateTransitSprites(density = density, palette = routeColorPalette)
+            getOrCreateTransitSprites(density = density, palette = routeColorPalette, isDarkBasemap = isDarkBasemap)
         }
         if (isMapAlive() && style.isFullyLoaded) {
             runCatching {

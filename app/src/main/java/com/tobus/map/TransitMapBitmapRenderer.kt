@@ -221,8 +221,8 @@ object TransitMapBitmapRenderer {
                 patterns = visiblePatterns,
                 isDark = effectiveMapStyle.isDark,
                 colorByDirection = settings.colorByDirection,
-                primaryArgb = palette.primaryArgb,
-                secondaryArgb = palette.secondaryArgb,
+                primaryArgb = palette.lineArgb(0, effectiveMapStyle.isDark),
+                secondaryArgb = palette.lineArgb(1, effectiveMapStyle.isDark),
                 routeGlowAlpha = markerMetrics.routeGlowAlpha,
                 scale = scale,
             )
@@ -251,8 +251,8 @@ object TransitMapBitmapRenderer {
                 camera = camera,
                 favorites = favsToDraw,
                 anchorStopId = anchorFavoriteStop?.stopId,
-                accentArgb = palette.primaryArgb,
-                secondaryAccentArgb = palette.secondaryArgb,
+                accentArgb = palette.lineArgb(0, effectiveMapStyle.isDark),
+                secondaryAccentArgb = palette.lineArgb(1, effectiveMapStyle.isDark),
                 colorByDirection = settings.colorByDirection,
                 scale = scale,
             )
@@ -390,8 +390,8 @@ object TransitMapBitmapRenderer {
             patterns = previewPatterns,
             isDark = mapStyle.isDark,
             colorByDirection = true,
-            primaryArgb = routePalette.primaryArgb,
-            secondaryArgb = routePalette.secondaryArgb,
+            primaryArgb = routePalette.lineArgb(0, mapStyle.isDark),
+            secondaryArgb = routePalette.lineArgb(1, mapStyle.isDark),
             routeGlowAlpha = if (mapStyle.isDark) 62 else 36,
             scale = scale,
         )
@@ -405,8 +405,8 @@ object TransitMapBitmapRenderer {
             lat = ONBOARDING_PREVIEW_PRIMARY_MARKER_POS.lat,
             lon = ONBOARDING_PREVIEW_PRIMARY_MARKER_POS.lon,
             bearingDeg = ONBOARDING_PREVIEW_PRIMARY_MARKER_BEARING,
-            accentArgb = routePalette.primaryArgb,
-            onAccentArgb = 0xFF0B0F17.toInt(),
+            accentArgb = routePalette.lineArgb(0, mapStyle.isDark),
+            onAccentArgb = readableInkOn(routePalette.lineArgb(0, mapStyle.isDark)),
             isMapDark = mapStyle.isDark,
             scale = scale,
         )
@@ -418,8 +418,8 @@ object TransitMapBitmapRenderer {
             lat = ONBOARDING_PREVIEW_SECONDARY_MARKER_POS.lat,
             lon = ONBOARDING_PREVIEW_SECONDARY_MARKER_POS.lon,
             bearingDeg = ONBOARDING_PREVIEW_SECONDARY_MARKER_BEARING,
-            accentArgb = routePalette.secondaryArgb,
-            onAccentArgb = 0xFF0B0F17.toInt(),
+            accentArgb = routePalette.lineArgb(1, mapStyle.isDark),
+            onAccentArgb = readableInkOn(routePalette.lineArgb(1, mapStyle.isDark)),
             isMapDark = mapStyle.isDark,
             scale = scale,
         )
@@ -989,11 +989,7 @@ object TransitMapBitmapRenderer {
             val (sx, sy) = coords
             val resolvedDirection = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
             val isAltDir = settings.colorByDirection && resolvedDirection == 1
-            val accentColor = if (isAltDir) {
-                settings.routeColorPalette.secondaryArgb
-            } else {
-                settings.routeColorPalette.primaryArgb
-            }
+            val accentColor = settings.routeColorPalette.lineArgb(if (isAltDir) 1 else 0, isMapDark)
             val alphaInt = if (health.isInactiveOrSuspicious) 150 else 255
 
             // Attenuated ambient halo (prevents glowing blob collisions on 18+ vehicle lines)
@@ -1012,7 +1008,8 @@ object TransitMapBitmapRenderer {
                 fillPaint.color = COLOR_INK_DARK
                 canvas.drawCircle(sx, sy, radius * 0.78f, fillPaint)
 
-                arrowPaint.color = accentColor
+                // On a dark centre whatever the map: the bright tone
+                arrowPaint.color = settings.routeColorPalette.lineArgb(if (isAltDir) 1 else 0, isDarkBasemap = true)
                 arrowPaint.alpha = 255
                 val bw = radius * 0.20f
                 val bh = radius * 0.72f
@@ -1025,7 +1022,7 @@ object TransitMapBitmapRenderer {
                 canvas.drawCircle(sx, sy, radius, fillPaint)
 
                 // Direction chevron ONLY for moving active buses with valid/aligned heading; upright dot otherwise
-                arrowPaint.color = COLOR_INK_DARK
+                arrowPaint.color = readableInkOn(accentColor)
                 arrowPaint.alpha = alphaInt
                 val bearing = GttFleetAnalyzer.resolveDisplayBearing(
                     bus = bus,

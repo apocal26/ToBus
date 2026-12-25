@@ -419,7 +419,7 @@ enum class RouteColorPalette(
     private val enLabel: String,
     val primaryHex: String,
     val secondaryHex: String,
-    /** Same hues, deeper, for the line on light maps: there the bright ones fade (contrast 1.6-1.9) and sky blue is the colour of the rivers. */
+    /** Same hues, deeper, for all that is drawn on light maps (line, vehicles, stops): there the bright ones fade (contrast 1.6-1.9) and sky blue is the colour of the rivers. */
     val primaryOnLightHex: String,
     val secondaryOnLightHex: String,
     val primaryGlowRgba: String,
@@ -497,6 +497,10 @@ enum class RouteColorPalette(
         directionId == 1 -> if (isDarkBasemap) secondaryHex else secondaryOnLightHex
         else -> if (isDarkBasemap) primaryHex else primaryOnLightHex
     }
+
+    /** [lineHex] for bitmaps and Compose. */
+    fun lineArgb(directionId: Int, isDarkBasemap: Boolean): Int =
+        lineHex(directionId, isDarkBasemap).removePrefix("#").toInt(16) or 0xFF000000.toInt()
 
     companion object {
         fun fromId(id: String?): RouteColorPalette {
