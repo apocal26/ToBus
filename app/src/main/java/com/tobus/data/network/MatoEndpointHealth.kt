@@ -11,6 +11,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal object MatoEndpointHealth {
     const val REFUSED_COOLDOWN_MS = 30L * 60L * 1000L
+
+    /**
+     * Also for 404: a server that is restarting answers it for a moment, and today a single endpoint gives MaTO's
+     * boards and line catalogue, so half an hour without it costs more than one request every five minutes.
+     */
     const val OVERLOADED_COOLDOWN_MS = 5L * 60L * 1000L
 
     private val blockedUntilMillis = ConcurrentHashMap<String, Long>()
@@ -20,8 +25,8 @@ internal object MatoEndpointHealth {
 
     fun recordHttpFailure(endpoint: String, httpCode: Int, nowMillis: Long) {
         val cooldownMs = when (httpCode) {
-            401, 403, 404, 405, 410 -> REFUSED_COOLDOWN_MS
-            429, 502, 503, 504 -> OVERLOADED_COOLDOWN_MS
+            401, 403, 405, 410 -> REFUSED_COOLDOWN_MS
+            404, 429, 502, 503, 504 -> OVERLOADED_COOLDOWN_MS
             else -> return
         }
         blockedUntilMillis[endpoint] = nowMillis + cooldownMs
