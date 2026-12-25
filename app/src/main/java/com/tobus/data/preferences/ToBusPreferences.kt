@@ -66,6 +66,7 @@ class ToBusPreferences private constructor(context: Context) {
             key.startsWith(KEY_STOP_WIDGET_CONFIG_PREFIX) ||
             key.startsWith(KEY_MAP_WIDGET_LINE_PREFIX) ||
             key.startsWith(KEY_MAP_WIDGET_RENDERED_LINE_PREFIX) ||
+            key.startsWith(KEY_MAP_WIDGET_SHOWN_DATA_PREFIX) ||
             key.startsWith(KEY_MAP_WIDGET_CONFIG_PREFIX) ||
             key == KEY_LAST_WIDGET_REFRESH_MS ||
             key == KEY_LAST_WIDGET_RENDERED_LINE ||
@@ -858,10 +859,19 @@ class ToBusPreferences private constructor(context: Context) {
             .apply()
     }
 
+    /** Time of the data the map widget is showing (its clock pill); 0 = never drawn by this version. */
+    fun getMapWidgetShownDataMillis(appWidgetId: Int): Long =
+        deviceLocalPrefs.getLong("${KEY_MAP_WIDGET_SHOWN_DATA_PREFIX}$appWidgetId", 0L)
+
+    fun setMapWidgetShownDataMillis(appWidgetId: Int, dataMillis: Long) {
+        deviceLocalPrefs.edit().putLong("${KEY_MAP_WIDGET_SHOWN_DATA_PREFIX}$appWidgetId", dataMillis).apply()
+    }
+
     fun clearMapWidgetPrefs(appWidgetId: Int) {
         deviceLocalPrefs.edit()
             .remove("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId")
+            .remove("${KEY_MAP_WIDGET_SHOWN_DATA_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId")
             .apply()
     }
@@ -1246,6 +1256,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_LAST_WIDGET_SUCCESS_MS = "last_widget_success_ms"
         private const val KEY_MAP_WIDGET_LINE_PREFIX = "map_widget_line_"
         private const val KEY_MAP_WIDGET_RENDERED_LINE_PREFIX = "map_widget_rendered_line_"
+        private const val KEY_MAP_WIDGET_SHOWN_DATA_PREFIX = "map_widget_shown_data_ms_"
         private const val KEY_MAP_WIDGET_CONFIG_PREFIX = "map_widget_config_"
         private const val KEY_STOP_WIDGET_CONFIG_PREFIX = "stop_widget_config_"
         private const val KEY_PENDING_PIN_WIDGET_LINE = "pending_pin_widget_line"
