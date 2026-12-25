@@ -495,4 +495,258 @@ class WidgetFramingAndScalingTest {
             newCam.zoom > oldCam.zoom + 0.15,
         )
     }
+
+    private data class HudRect(val name: String, val left: Double, val top: Double, val right: Double, val bottom: Double) {
+        fun contains(x: Double, y: Double): Boolean = x in left..right && y in top..bottom
+    }
+
+    private fun cornerHudRectsFor(widthDp: Double, heightDp: Double, isCompactSquare: Boolean): List<HudRect> =
+        if (isCompactSquare) {
+            val tlRight = minOf(widthDp - 50.0, if (widthDp >= 162.0) 96.0 else 84.0)
+            val creditH = if (widthDp < 150.0) 24.0 else 16.0
+            listOf(
+                HudRect("header", 8.0, 8.0, tlRight, 42.0),
+                HudRect("refresh", widthDp - 44.0, 8.0, widthDp - 8.0, 44.0),
+                HudRect("time", 8.0, heightDp - 30.0, 56.0, heightDp - 8.0),
+                HudRect("credit", maxOf(54.0, widthDp - 106.0), heightDp - creditH, widthDp - 12.0, heightDp - 5.0),
+            )
+        } else {
+            // Measured from widget_bus_map.xml resized to 2x2 (172.2 x 224.0 dp) on Pixel Launcher emulator.
+            val tlRight = minOf(widthDp - 56.0, 105.0)
+            val creditH = if (widthDp < 155.0) 24.0 else 18.0
+            listOf(
+                HudRect("header", 9.9, 13.3, tlRight, 46.5),
+                HudRect("refresh", widthDp - 50.0, 9.9, widthDp - 9.9, 49.9),
+                HudRect("time", 9.9, heightDp - 33.1, 58.7, heightDp - 9.9),
+                HudRect("credit", maxOf(62.0, widthDp - 110.0), heightDp - creditH, widthDp - 14.0, heightDp - 7.0),
+            )
+        }
+
+    private fun realSimplifiedLine4Patterns(): List<RoutePattern> {
+        val dir0 = listOf(
+            GeoPoint(45.1252, 7.7176), // Falchera Cap
+            GeoPoint(45.1060, 7.7055), // Stura / C.so Giulio Cesare
+            GeoPoint(45.0920, 7.6970), // Barriera di Milano
+            GeoPoint(45.0755, 7.6845), // Porta Palazzo
+            GeoPoint(45.0706, 7.6845), // Piazza Castello
+            GeoPoint(45.0627, 7.6788), // Porta Nuova
+            GeoPoint(45.0550, 7.6710), // C.so Turati
+            GeoPoint(45.0435, 7.6580), // C.so Unione Sovietica
+            GeoPoint(45.0270, 7.6410), // Piazzale Caio Mario
+            GeoPoint(45.0155, 7.6305), // Mirafiori Sud
+            GeoPoint(45.0086, 7.6245), // Strada del Drosso Cap
+        )
+        return listOf(
+            RoutePattern(id = "4_0", name = "Linea 4 → Strada del Drosso", directionId = 0, segments = listOf(dir0)),
+            RoutePattern(id = "4_1", name = "Linea 4 → Falchera", directionId = 1, segments = listOf(dir0.reversed())),
+        )
+    }
+
+    @Test
+    fun compactSquareWidget_line4TerminiStayClearOfCornerOverlaysAt172x224() {
+        val patterns = realSimplifiedLine4Patterns()
+        val termini = listOf(
+            "Falchera" to GeoPoint(45.1252, 7.7176),
+            "Strada del Drosso" to GeoPoint(45.0086, 7.6245),
+        )
+        data class Case(val label: String, val screenW: Double, val screenH: Double, val bmpW: Int, val bmpH: Int, val density: Float, val isSquare: Boolean)
+        val cases = listOf(
+            Case("square_direct_172x224", 172.0, 224.0, 473, 616, 2.75f, true),
+            Case("square_updater_172x224", 172.2, 224.0, 580, 755, 3.0f, true),
+            Case("narrow_resized_172x224", 172.2, 224.0, 451, 588, 2.625f, false),
+        )
+
+        for (c in cases) {
+            val cam = TransitMapBitmapRenderer.computeWidgetAutoFitCamera(
+                vehicles = emptyList(),
+                patterns = patterns,
+                widthPx = c.bmpW,
+                heightPx = c.bmpH,
+                densityScale = c.density,
+                isCompactSquare = c.isSquare,
+            )
+            val rects = cornerHudRectsFor(c.screenW, c.screenH, c.isSquare)
+            for ((name, pt) in termini) {
+                val (bx, by) = com.tobus.map.WebMercator.latLonToScreenOffset(
+                    pt.lat,
+                    pt.lon,
+                    cam,
+                    c.bmpW.toFloat(),
+                    c.bmpH.toFloat(),
+                )
+                val sx = bx * (c.screenW / c.bmpW)
+                val sy = by * (c.screenH / c.bmpH)
+                val hit = rects.firstOrNull { it.contains(sx, sy) }
+                assertNull(
+                    "${c.label}: $name at (${"%.1f".format(sx)}, ${"%.1f".format(sy)}) dp falls under ${hit?.name} $hit",
+                    hit,
+                )
+            }
+        }
+    }
+
+    private fun compactSquareTestLines(): List<Pair<String, List<RoutePattern>>> {
+        val line4 = realSimplifiedLine4Patterns()
+        val line15Pts = listOf(
+            GeoPoint(45.0793, 7.7347), // Sassi / Piazza Coriolano
+            GeoPoint(45.0735, 7.7120), // Corso Belgio
+            GeoPoint(45.0680, 7.6930), // Via Po
+            GeoPoint(45.0708, 7.6860), // Piazza Castello
+            GeoPoint(45.0655, 7.6790), // Via XX Settembre
+            GeoPoint(45.0610, 7.6695), // Corso Re Umberto
+            GeoPoint(45.0625, 7.6510), // Corso Racconigi
+            GeoPoint(45.0615, 7.6350), // Pozzo Strada
+            GeoPoint(45.0558, 7.6176), // Via Brissogne
+        )
+        val line13Pts = listOf(
+            GeoPoint(45.0785, 7.6315), // Piazza Campanella
+            GeoPoint(45.0760, 7.6480), // Corso Francia
+            GeoPoint(45.0744, 7.6683), // Piazza XVIII Dicembre
+            GeoPoint(45.0717, 7.6742), // Via Cernaia
+            GeoPoint(45.0710, 7.6852), // Piazza Castello
+            GeoPoint(45.0667, 7.6924), // Via Po
+            GeoPoint(45.0625, 7.6990), // Gran Madre
+        )
+        val line16LoopPts = listOf(
+            GeoPoint(45.0756, 7.6843), // Piazza Repubblica
+            GeoPoint(45.0778, 7.6650),
+            GeoPoint(45.0740, 7.6580),
+            GeoPoint(45.0645, 7.6695),
+            GeoPoint(45.0626, 7.6788),
+            GeoPoint(45.0510, 7.6820),
+            GeoPoint(45.0545, 7.6930),
+            GeoPoint(45.0648, 7.6955),
+            GeoPoint(45.0715, 7.6920),
+            GeoPoint(45.0756, 7.6843),
+        )
+        val metroM1Pts = listOf(
+            GeoPoint(45.0768, 7.5906), // Fermi
+            GeoPoint(45.0752, 7.6064), // Paradiso
+            GeoPoint(45.0755, 7.6177), // Marche
+            GeoPoint(45.0748, 7.6480), // Rivoli
+            GeoPoint(45.0719, 7.6666), // Porta Susa
+            GeoPoint(45.0680, 7.6695), // Vinzaglio
+            GeoPoint(45.0621, 7.6786), // Porta Nuova
+            GeoPoint(45.0517, 7.6752), // Nizza
+            GeoPoint(45.0309, 7.6673), // Lingotto
+            GeoPoint(45.0156, 7.6620), // Bengasi
+        )
+        return listOf(
+            "Line 4" to line4,
+            "Line 15" to listOf(RoutePattern("15_0", "Linea 15", 0, listOf(line15Pts))),
+            "Line 13 (horizontal)" to listOf(RoutePattern("13_0", "Linea 13", 0, listOf(line13Pts))),
+            "Line 16 (circular)" to listOf(RoutePattern("16_0", "Linea 16", 0, listOf(line16LoopPts))),
+            "Metro M1" to listOf(RoutePattern("M1_0", "Metro M1", 0, listOf(metroM1Pts))),
+        )
+    }
+
+    @Test
+    fun compactSquareWidget_allRouteShapesStayClearAcrossAllSquareSizes() {
+        data class SizeCase(val label: String, val screenW: Double, val screenH: Double, val bmpW: Int, val bmpH: Int, val density: Float, val isSquare: Boolean)
+        val sizes = listOf(
+            SizeCase("sq_110x110_direct", 110.0, 110.0, 302, 302, 2.75f, true),
+            SizeCase("sq_120x120_updater", 120.0, 120.0, 420, 420, 3.0f, true),
+            SizeCase("sq_160x160_direct", 160.0, 160.0, 440, 440, 2.75f, true),
+            SizeCase("sq_160x160_updater", 160.0, 160.0, 560, 560, 3.0f, true),
+            SizeCase("sq_172x224_direct", 172.0, 224.0, 473, 616, 2.75f, true),
+            SizeCase("sq_172x224_updater", 172.2, 224.0, 580, 755, 3.0f, true),
+            SizeCase("wide_resized_172x224", 172.2, 224.0, 451, 588, 2.625f, false),
+        )
+
+        val line4 = realSimplifiedLine4Patterns()
+        for ((lineName, patterns) in compactSquareTestLines()) {
+            val allPts = patterns.flatMap { it.points }
+            val termini = patterns.flatMap { listOf(it.points.first(), it.points.last()) }
+            for (s in sizes) {
+                val cam = TransitMapBitmapRenderer.computeWidgetAutoFitCamera(
+                    vehicles = emptyList(),
+                    patterns = patterns,
+                    widthPx = s.bmpW,
+                    heightPx = s.bmpH,
+                    densityScale = s.density,
+                    isCompactSquare = s.isSquare,
+                )
+                val rects = cornerHudRectsFor(s.screenW, s.screenH, s.isSquare)
+                for (pt in termini) {
+                    val (bx, by) = com.tobus.map.WebMercator.latLonToScreenOffset(
+                        pt.lat,
+                        pt.lon,
+                        cam,
+                        s.bmpW.toFloat(),
+                        s.bmpH.toFloat(),
+                    )
+                    val sx = bx * (s.screenW / s.bmpW)
+                    val sy = by * (s.screenH / s.bmpH)
+                    val hit = rects.firstOrNull { it.contains(sx, sy) }
+                    assertNull(
+                        "$lineName in ${s.label}: terminus (${"%.1f".format(sx)}, ${"%.1f".format(sy)}) dp falls under ${hit?.name} $hit",
+                        hit,
+                    )
+                }
+
+                // All route vertices stay inside the widget with a safe outer edge margin.
+                val minEdgeDp = if (s.bmpW.toDouble() / s.density > s.screenW * 1.05) 10.5 else 11.0
+                for (pt in allPts) {
+                    val (bx, by) = com.tobus.map.WebMercator.latLonToScreenOffset(
+                        pt.lat,
+                        pt.lon,
+                        cam,
+                        s.bmpW.toFloat(),
+                        s.bmpH.toFloat(),
+                    )
+                    val sx = bx * (s.screenW / s.bmpW)
+                    val sy = by * (s.screenH / s.bmpH)
+                    assertTrue(
+                        "$lineName in ${s.label}: vertex clipped (${"%.1f".format(sx)}, ${"%.1f".format(sy)}) in ${s.screenW}x${s.screenH}",
+                        sx >= minEdgeDp && sx <= s.screenW - minEdgeDp && sy >= minEdgeDp && sy <= s.screenH - minEdgeDp,
+                    )
+                }
+            }
+        }
+
+        // Line 4 at 172x224 must not zoom out meaningfully compared to the old uniform-padding camera.
+        val newCam = TransitMapBitmapRenderer.computeWidgetAutoFitCamera(emptyList(), line4, 473, 616, 2.75f, true)
+        val oldPad = TransitMapBitmapRenderer.computeWidgetAutoFitPadding(473, 616, 2.75f, true)
+        val oldCam = com.tobus.map.WebMercator.computeAutoFitCamera(
+            vehicles = emptyList(),
+            patterns = line4,
+            viewportWidthPx = 473,
+            viewportHeightPx = 616,
+            paddingFraction = oldPad.horizontalFraction,
+            maxZoom = 14.0,
+            topPaddingFraction = oldPad.topFraction,
+            bottomPaddingFraction = oldPad.bottomFraction,
+        )
+        assertTrue(
+            "Expected Line 4 zoom (${newCam.zoom}) to stay at least as close as old zoom (${oldCam.zoom})",
+            newCam.zoom >= oldCam.zoom - 0.05,
+        )
+    }
+
+    @Test
+    fun wideWidgetAutoFitCamera_matchesLegacyPaddingFramingUnchanged() {
+        val line4 = realSimplifiedLine4Patterns()
+        for ((w, h) in listOf(880 to 455, 880 to 680)) {
+            val pad = TransitMapBitmapRenderer.computeWidgetAutoFitPadding(w, h, 2.75f, false)
+            val expected = com.tobus.map.WebMercator.computeAutoFitCamera(
+                vehicles = emptyList(),
+                patterns = line4,
+                viewportWidthPx = w,
+                viewportHeightPx = h,
+                paddingFraction = pad.horizontalFraction,
+                maxZoom = 14.6,
+                topPaddingFraction = pad.topFraction,
+                bottomPaddingFraction = pad.bottomFraction,
+            )
+            val actual = TransitMapBitmapRenderer.computeWidgetAutoFitCamera(
+                vehicles = emptyList(),
+                patterns = line4,
+                widthPx = w,
+                heightPx = h,
+                densityScale = 2.75f,
+                isCompactSquare = false,
+            )
+            assertEquals(expected, actual)
+        }
+    }
 }
