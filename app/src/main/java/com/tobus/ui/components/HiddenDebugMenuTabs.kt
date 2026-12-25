@@ -837,7 +837,7 @@ internal fun runLineNormalizationAndDuplicateAudit(uiState: ToBusUiState): Strin
         "17B" to "17B",
         "17 B" to "17B",
         "17B U" to "17B",
-        "17+" to "17+",
+        "13+" to "13B", // timetable name of the line the live feeds call 13B
         "04" to "4",
         "M1" to "METRO",
         "METRO" to "METRO",
