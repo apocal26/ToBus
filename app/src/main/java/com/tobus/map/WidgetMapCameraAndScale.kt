@@ -90,24 +90,40 @@ object WidgetMapCameraAndScale {
         nowMillis: Long,
     ): Int = shownVehicles.count { GttFleetAnalyzer.assess(it, routePatterns, nowMillis).isReliableLive }
 
+    /** Shown vehicles that are not serving the line, split as in the app's top bar: in depot, off the route. */
+    fun countIdleVehicles(
+        shownVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+    ): Pair<Int, Int> {
+        val health = shownVehicles.map { GttFleetAnalyzer.assess(it, routePatterns, nowMillis) }
+        return health.count { it.isInDepot } to health.count { !it.isInDepot && it.isOffRoute }
+    }
+
     /** Below this width the status text would be cut ("11 tr…"), so only the number is shown. */
     const val MIN_WIDTH_FOR_STATUS_TEXT_DP = 215
 
     /**
      * Text next to the line badge. [shownCount] is every vehicle on the map, [activeCount] only
-     * those in service; [numberOnly] is for square and narrow widgets.
+     * those in service, [depotCount] and [offRouteCount] come from [countIdleVehicles]; [numberOnly] is for square and
+     * narrow widgets.
      */
     fun vehicleStatusLabel(
         activeCount: Int,
         shownCount: Int,
+        depotCount: Int,
+        offRouteCount: Int,
         isTram: Boolean,
         isNonLiveLine: Boolean,
         numberOnly: Boolean,
     ): String = when {
         numberOnly -> if (isNonLiveLine && shownCount == 0) "M1" else "$activeCount"
         isNonLiveLine && shownCount == 0 -> tr("Orari stimati", "Scheduled")
-        // Vehicles are visible but none is on the route: "Nessun tram" would contradict the map.
-        activeCount == 0 && shownCount > 0 -> tr("$shownCount fuori linea", "$shownCount off-route")
+        // Vehicles are visible but none is in service: "Nessun tram" would contradict the map. The reason is the same
+        // the app gives; when it is only an old position (a tram waiting at the terminus), nobody is "off-route".
+        activeCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
+        activeCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
+        activeCount == 0 && shownCount > 0 -> tr("0 attivi", "0 active")
         activeCount == 0 -> if (isTram) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
         activeCount == 1 -> if (isTram) "1 tram" else tr("1 mezzo", "1 bus")
         else -> "$activeCount ${if (isTram) tr("tram", "trams") else tr("mezzi", "buses")}"
