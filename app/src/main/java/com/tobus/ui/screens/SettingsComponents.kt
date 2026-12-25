@@ -77,11 +77,13 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassCheckbox
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.glass.PressScale
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.pressSquish
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentOrange
@@ -1008,6 +1010,8 @@ internal fun NotifyAlertCategoriesChecklist(
     val allSelected = selectedCategories.size == allCategories.size
     val partiallySelected = selectedCategories.isNotEmpty() && !allSelected
     val shape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
+    // liquidGlassSpecularPress draws nothing in Material Expressive: without this its rows stay still under the finger
+    val rowPress = if (isExpressive) pressSquish(PressScale.ROW) else null
 
     Column(
         modifier = Modifier
@@ -1050,7 +1054,7 @@ internal fun NotifyAlertCategoriesChecklist(
                         else -> ToggleableState.Off
                     },
                     interactionSource = allInt,
-                    indication = null,
+                    indication = rowPress,
                     role = Role.Checkbox,
                     onClick = {
                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -1140,7 +1144,7 @@ internal fun NotifyAlertCategoriesChecklist(
                     .toggleable(
                         value = isChecked,
                         interactionSource = rowInt,
-                        indication = null,
+                        indication = rowPress,
                         role = Role.Checkbox,
                         onValueChange = {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
