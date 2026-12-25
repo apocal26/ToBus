@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.AppLocale
 import com.tobus.data.model.LineSummary
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.WidgetLinePickerSheet
@@ -127,6 +128,39 @@ class UiInteractionRegressionTest {
         )
         assertEquals("Underlying map must never receive clicks through Settings", 0, mapClicks)
         assertEquals("Underlying map must never receive pointer events through Settings", 0, mapPointerEvents)
+    }
+
+    /** Line, favourite stops and alerts were below a whole page of appearance options. */
+    @Test
+    fun settings_startWithWhatTheUserFollows() {
+        AppLocale.setTestLocaleOverride(true)
+        try {
+            composeRule.setContent {
+                ToBusTheme {
+                    WidgetStudioScreen(
+                        uiState = ToBusUiState(),
+                        bottomNavClearance = 86.dp,
+                        onOpenLinePicker = {},
+                        onSelectMapStyle = {},
+                        onToggleVehicleLabels = {},
+                        onToggleRouteLine = {},
+                        onToggleColorByDirection = {},
+                        onToggleHideInactiveInWidget = {},
+                        onSelectRefreshInterval = {},
+                        onSelectPreviewSize = {},
+                        onSyncWidgetNow = {},
+                        onEnsurePreviewRendered = {},
+                        onOpenFavoriteStop = {},
+                        onRemoveFavoriteStop = {},
+                    )
+                }
+            }
+            fun top(title: String) = composeRule.onNodeWithText(title, ignoreCase = true).getUnclippedBoundsInRoot().top
+            val tops = listOf("Linea e preferiti", "Notifiche e avvisi", "Aspetto e mappa").map(::top)
+            assertEquals(tops.sorted(), tops)
+        } finally {
+            AppLocale.setTestLocaleOverride(null)
+        }
     }
 
     @Test

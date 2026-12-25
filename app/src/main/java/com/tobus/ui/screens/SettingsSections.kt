@@ -145,6 +145,22 @@ internal fun WidgetControlsColumn(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
+        LineFavoritesSettingsSection(
+            uiState = uiState,
+            onOpenLinePicker = onOpenLinePicker,
+            onOpenFavoriteStop = onOpenFavoriteStop,
+            onRemoveFavoriteStop = onRemoveFavoriteStop,
+        )
+
+        NotificationsAlertsSettingsSection(
+            uiState = uiState,
+            onOpenArrivalAlerts = onOpenArrivalAlerts,
+            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+        )
+
         AppearanceMapSettingsSection(
             uiState = uiState,
             onSelectAppVisualStyle = onSelectAppVisualStyle,
@@ -158,22 +174,6 @@ internal fun WidgetControlsColumn(
             onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
             onToggleDepotsOnMap = onToggleDepotsOnMap,
             onToggleKeepScreenOn = onToggleKeepScreenOn,
-        )
-
-        NotificationsAlertsSettingsSection(
-            uiState = uiState,
-            onOpenArrivalAlerts = onOpenArrivalAlerts,
-            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
-            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
-            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
-            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
-        )
-
-        LineFavoritesSettingsSection(
-            uiState = uiState,
-            onOpenLinePicker = onOpenLinePicker,
-            onOpenFavoriteStop = onOpenFavoriteStop,
-            onRemoveFavoriteStop = onRemoveFavoriteStop,
         )
 
         SettingsAdvancedSections(
@@ -235,21 +235,15 @@ internal fun LazyListScope.widgetControlsItems(
     itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
-    item(key = "settings_section_appearance", contentType = "settings_section") {
+    // What the user follows comes first (line, favourite stops, alerts): it changes often and was below a whole page of
+    // appearance options, chosen once.
+    item(key = "settings_section_line_favorites", contentType = "settings_section") {
         itemWrapper {
-            AppearanceMapSettingsSection(
+            LineFavoritesSettingsSection(
                 uiState = uiState,
-                onSelectAppVisualStyle = onSelectAppVisualStyle,
-                onSelectMapStyle = onSelectMapStyle,
-                onToggleAutoMapStyle = onToggleAutoMapStyle,
-                onSelectRouteColorPalette = onSelectRouteColorPalette,
-                onToggleColorByDirection = onToggleColorByDirection,
-                onToggleRouteLine = onToggleRouteLine,
-                onToggleStopsOnMap = onToggleStopsOnMap,
-                onToggleVehicleLabels = onToggleVehicleLabels,
-                onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
-                onToggleDepotsOnMap = onToggleDepotsOnMap,
-                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onOpenLinePicker = onOpenLinePicker,
+                onOpenFavoriteStop = onOpenFavoriteStop,
+                onRemoveFavoriteStop = onRemoveFavoriteStop,
             )
         }
     }
@@ -267,13 +261,21 @@ internal fun LazyListScope.widgetControlsItems(
         }
     }
 
-    item(key = "settings_section_line_favorites", contentType = "settings_section") {
+    item(key = "settings_section_appearance", contentType = "settings_section") {
         itemWrapper {
-            LineFavoritesSettingsSection(
+            AppearanceMapSettingsSection(
                 uiState = uiState,
-                onOpenLinePicker = onOpenLinePicker,
-                onOpenFavoriteStop = onOpenFavoriteStop,
-                onRemoveFavoriteStop = onRemoveFavoriteStop,
+                onSelectAppVisualStyle = onSelectAppVisualStyle,
+                onSelectMapStyle = onSelectMapStyle,
+                onToggleAutoMapStyle = onToggleAutoMapStyle,
+                onSelectRouteColorPalette = onSelectRouteColorPalette,
+                onToggleColorByDirection = onToggleColorByDirection,
+                onToggleRouteLine = onToggleRouteLine,
+                onToggleStopsOnMap = onToggleStopsOnMap,
+                onToggleVehicleLabels = onToggleVehicleLabels,
+                onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+                onToggleDepotsOnMap = onToggleDepotsOnMap,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
             )
         }
     }
