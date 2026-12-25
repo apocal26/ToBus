@@ -18,6 +18,7 @@ import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.GttStopArrivalsMatching
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.notifications.StopArrivalAlertEngine
@@ -63,6 +64,31 @@ internal class AlertNotificationsCoordinator(
             it.lineCode.trim().equals(lineCode, ignoreCase = true) &&
                 it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
         }?.headsign
+
+        /**
+         * Gives each saved favourite the direction its line really has there; true if any changed. One starred while
+         * looking at another line carries a guess (0), and settings and widgets coloured it as the opposite direction.
+         * Each is checked once; without the paths of its line it is retried at the next start.
+         */
+        internal suspend fun correctFavoriteDirections(
+            preferences: ToBusPreferences,
+            loadPatterns: suspend (lineCode: String) -> List<RoutePattern>,
+        ): Boolean {
+            fun key(fav: FavoriteStop) = "${fav.stopId}|${fav.lineCode}|${fav.directionId}"
+            val alreadyChecked = preferences.checkedFavoriteDirections()
+            var changed = false
+            val checked = preferences.currentFavoriteStops().filter { it.lineCode.isNotBlank() }.mapNotNull { fav ->
+                if (key(fav) in alreadyChecked) return@mapNotNull key(fav)
+                val patterns = loadPatterns(fav.lineCode)
+                if (patterns.isEmpty()) return@mapNotNull null
+                // Same rule as the map widget; where both directions call, the saved one stays
+                val placed = WidgetMapCameraAndScale.withDirectionOnLine(listOf(fav), fav.lineCode, patterns).single()
+                if (placed != fav && preferences.replaceFavoriteStop(expected = fav, replacement = placed)) changed = true
+                key(placed)
+            }.toSet()
+            if (checked != alreadyChecked) preferences.saveCheckedFavoriteDirections(checked)
+            return changed
+        }
 
         /** The drawn paths that call at [stop]. */
         private fun pathsThrough(patterns: List<RoutePattern>, stop: TransitStop): List<RoutePattern> =
@@ -227,7 +253,16 @@ internal class AlertNotificationsCoordinator(
                 favoriteStops = updated,
                 favoriteLines = favLinesSnapshot,
             )
+            if (added) runSuspendCatching { correctSavedFavoriteDirections() }
         }
+    }
+
+    /** See [correctFavoriteDirections]; also refreshes what is on screen. */
+    suspend fun correctSavedFavoriteDirections() {
+        if (!correctFavoriteDirections(preferences, ::loadRoutePatternsForAlertEditor)) return
+        uiState.update { it.copy(favoriteStops = preferences.currentFavoriteStops()) }
+        widgetCoordinator.refreshStopWidgetPreview()
+        widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
     }
 
     fun removeFavoriteStop(stopId: String) {
