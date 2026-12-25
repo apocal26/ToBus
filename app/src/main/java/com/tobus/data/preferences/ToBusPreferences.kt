@@ -157,8 +157,20 @@ class ToBusPreferences private constructor(context: Context) {
             _stopArrivalAlertRules.value = updated
             removeActiveLiveTrackStateLocked(ruleId)
             clearOneShotEmptySinceLocked(ruleId)
+            setVehicleLostByAlert(ruleId, null)
             return updated
         }
+    }
+
+    /**
+     * The vehicle an alert was following when its signal went missing, to take it back when it returns. On disk because the
+     * tracking service stops with the signal and the process may end; outside the backup because it is worth minutes.
+     */
+    fun vehicleLostByAlert(ruleId: String): String? = deviceLocalPrefs.getString(KEY_LOST_VEHICLE_PREFIX + ruleId, null)
+
+    fun setVehicleLostByAlert(ruleId: String, vehicleId: String?) {
+        // A null value removes the key
+        deviceLocalPrefs.edit().putString(KEY_LOST_VEHICLE_PREFIX + ruleId, vehicleId).apply()
     }
 
     fun getOneShotEmptySinceMillis(ruleId: String): Long? {
@@ -1346,6 +1358,7 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_ACTIVE_LIVE_TRACKS = "active_live_arrival_tracks_v1"
         internal const val KEY_COMPLETED_ARRIVAL_WINDOWS = "completed_arrival_windows_v1"
         internal const val KEY_COMPLETED_WINDOW_VEHICLES = "completed_window_vehicles_v1"
+        private const val KEY_LOST_VEHICLE_PREFIX = "alert_lost_vehicle_"
         private const val KEY_ONE_SHOT_EMPTY_SINCE = "one_shot_empty_since_v1"
         internal const val MAX_FAVORITES = 6
         internal const val MAX_FAVORITE_LINES = 12
