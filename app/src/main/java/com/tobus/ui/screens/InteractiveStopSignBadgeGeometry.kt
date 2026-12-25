@@ -143,7 +143,7 @@ internal fun resolveStopSignPalette(
     val favoriteGold = lerp(Color(0xFFFFD166), amberInk, 0.35f)
     val activeLed = if (hasImminentArrival) liveEmerald else Color(0xFFFFC145)
     // Official Italian / Turin Metro sign: vivid red square emblem with pure crisp white "M"
-    val metroRedDark = Color(0xFFE3261E)
+    val metroRedDark = MetroSignRed
     val metroRedHighlightDark = Color(0xFFFF4D45)
     val metroRedLight = Color(0xFFD61F18)
     val metroRedHighlightLight = Color(0xFFF03C34)
@@ -309,3 +309,6 @@ internal fun resolveStopSignPalette(
         metroLetterColor = metroLetterWhite,
     )
 }
+
+/** Red of the metro signs, whatever the accent of the app: it is how the stations are recognised in the street. */
+internal val MetroSignRed = Color(0xFFE3261E)

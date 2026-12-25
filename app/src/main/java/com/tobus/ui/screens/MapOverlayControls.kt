@@ -250,7 +250,6 @@ internal fun StartupGlassLoadingOverlay(
                         ready = readyStepsCount,
                         total = 3,
                         lineCode = selectedLine,
-                        isTram = isTurinTramLine(selectedLine),
                     )
 
                     Text(
