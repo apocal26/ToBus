@@ -3,9 +3,11 @@ package com.tobus.data.network
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.ScheduledStopDeparture
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.ui.viewmodel.AlertNotificationsCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -107,5 +109,43 @@ class StopOutsideDrawnPathTest {
         assertNull("run missing from the timetable", direction(arrival("gtt:unknown")))
         assertNull("runs both ways", direction(arrival(run), arrival("back")))
         assertNull("run of another line", direction(arrival(run, line = "58")))
+    }
+
+    private fun departure(tripId: String, headsign: String?) =
+        ScheduledStopDeparture(nowSec, hourOfDay = 11, minuteOfHour = 0, headsign = headsign, tripId = tripId)
+
+    private fun alertDirection(runsDirection: Int?, stop: TransitStop = stop1659) =
+        AlertNotificationsCoordinator.resolveDirectionForStopOnLine(
+            patterns, stop, headsign = "PORTA NUOVA", isCurrentlySelectedLine = true, runsDirection = runsDirection,
+        ).first
+
+    @Test
+    fun `an alert follows the runs that call at the stop`() {
+        assertEquals(1, alertDirection(runsDirection = 1))
+    }
+
+    @Test
+    fun `an alert does not take the direction of the pole across the street`() {
+        // 60 m from pole 317 (direction 1), 25 m from 318 (direction 0): the old rule took the nearest
+        val facing = TransitStop("x", "9999", "Di fronte", 45.0462, 7.6455, directionId = 1)
+        assertEquals(1, alertDirection(runsDirection = 1, stop = facing))
+    }
+
+    @Test
+    fun `an alert at a stop of the drawn path keeps its direction`() {
+        val onPath = TransitStop("id317", "317", "317", 45.04598, 7.64552, directionId = 0)
+        assertEquals(1, alertDirection(runsDirection = null, stop = onPath))
+        assertEquals(false, AlertNotificationsCoordinator.needsRunsToKnowDirection(patterns, onPath))
+        assertEquals(true, AlertNotificationsCoordinator.needsRunsToKnowDirection(patterns, stop1659))
+    }
+
+    @Test
+    fun `scheduled runs both ways are told apart by the headsign`() {
+        val runs = listOf(departure("1U", "PORTA NUOVA"), departure("2U", "MIRAFIORI"))
+        val directions = mapOf("1U" to 1, "2U" to 0)
+        assertEquals(1, GttStopArrivalsMatching.directionOfScheduledRuns(runs, "Porta Nuova", directions))
+        assertNull(GttStopArrivalsMatching.directionOfScheduledRuns(runs, "Altro", directions))
+        assertNull(GttStopArrivalsMatching.directionOfScheduledRuns(runs, null, directions))
+        assertEquals(1, GttStopArrivalsMatching.directionOfScheduledRuns(runs.take(1), "Altro", directions))
     }
 }

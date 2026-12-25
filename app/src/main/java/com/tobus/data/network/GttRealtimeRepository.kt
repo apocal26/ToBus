@@ -284,6 +284,19 @@ class GttRealtimeRepository private constructor(context: Context) {
     ): com.tobus.data.model.StopLineDayTimetable =
         staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset, nowMillis)
 
+    /**
+     * Direction of today's runs of [lineCode] at [stop], from the GTFS already on the phone (no download: `null`).
+     * See [GttStopArrivalsMatching.directionOfScheduledRuns].
+     */
+    suspend fun directionOfScheduledRuns(stop: TransitStop, lineCode: String, headsign: String?): Int? {
+        if (!staticRouteStore.hasCachedGtfsZip()) return null
+        return GttStopArrivalsMatching.directionOfScheduledRuns(
+            departures = staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset = 0).departures,
+            headsign = headsign,
+            tripDirections = staticRouteStore.getTripDirectionsForLineIfZipReady(lineCode),
+        )
+    }
+
     @Volatile
     internal var cachedAlerts: List<ServiceAlertInfo> = emptyList()
 
