@@ -96,8 +96,6 @@ import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.expressive.expressiveMapControlChrome
-import com.tobus.ui.glass.GlassProgressBar
-import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassElevation
@@ -110,7 +108,6 @@ import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
@@ -146,7 +143,6 @@ internal fun StartupGlassLoadingOverlay(
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
-    val shimmerBrush = if (!isExpressive) rememberGlassShimmerBrush() else null
     val backdropBrush = remember {
         Brush.verticalGradient(
             colors = listOf(
@@ -158,19 +154,7 @@ internal fun StartupGlassLoadingOverlay(
     val readyStepsCount = (if (isRouteReady) 1 else 0) +
         (if (isFeedReady) 1 else 0) +
         (if (isMapReady) 1 else 0)
-    val stepProgressTarget = when (readyStepsCount) {
-        3 -> 1f
-        2 -> 0.82f
-        1 -> 0.56f
-        else -> 0.32f
-    }
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val animatedProgress by animateFloatAsState(
-        targetValue = stepProgressTarget,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "startup_glass_progress",
-    )
-    val cardShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 32.dp else 28.dp) }
+    val cardShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 32.dp else 24.dp) }
     val statusText = when {
         !isRouteReady && !isFeedReady -> tr("Caricamento percorso e fonti live…", "Loading route & live feeds…")
         !isRouteReady -> tr("Caricamento percorso e fermate…", "Loading route & stops…")
@@ -215,8 +199,7 @@ internal fun StartupGlassLoadingOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
-                    .then(if (shimmerBrush != null) Modifier.background(shimmerBrush) else Modifier),
+                    .clip(cardShape),
             ) {
                 Column(
                     modifier = Modifier
@@ -225,14 +208,6 @@ internal fun StartupGlassLoadingOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (isExpressive) {
-                        // Flagship Material 3 Expressive morphing organic polygon loader!
-                        ExpressiveMorphingLoader(
-                            size = 64.dp,
-                            containerColor = colorScheme.primaryContainer,
-                            indicatorColor = colorScheme.primary,
-                        )
-                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -268,47 +243,12 @@ internal fun StartupGlassLoadingOverlay(
                         )
                     }
 
-                    if (!isExpressive && shimmerBrush != null) {
-                        // Widget-style frosted glass shimmer preview block
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(18.dp))
-                                .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(18.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                GlassShimmerBox(
-                                    modifier = Modifier
-                                        .width(120.dp)
-                                        .height(12.dp),
-                                    shape = RoundedCornerShape(999.dp),
-                                    brush = shimmerBrush,
-                                )
-                                GlassShimmerBox(
-                                    modifier = Modifier
-                                        .width(42.dp)
-                                        .height(12.dp),
-                                    shape = RoundedCornerShape(999.dp),
-                                    brush = shimmerBrush,
-                                )
-                            }
-                            GlassShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.76f)
-                                    .height(10.dp),
-                                shape = RoundedCornerShape(999.dp),
-                                brush = shimmerBrush,
-                            )
-                        }
-                    }
-
-                    GlassProgressBar(progress = animatedProgress)
+                    LoadingRoad(
+                        ready = readyStepsCount,
+                        total = 3,
+                        lineCode = selectedLine,
+                        isTram = isTurinTramLine(selectedLine),
+                    )
 
                     Text(
                         text = statusText,
@@ -318,25 +258,28 @@ internal fun StartupGlassLoadingOverlay(
                         overflow = TextOverflow.Ellipsis,
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        StartupStepChip(
-                            label = tr("Percorso", "Route"),
-                            done = isRouteReady,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StartupStepChip(
-                            label = tr("Fonti", "Feeds"),
-                            done = isFeedReady,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StartupStepChip(
-                            label = tr("Mappa", "Map"),
-                            done = isMapReady,
-                            modifier = Modifier.weight(1f),
-                        )
+                    // On a line change the wait is short: the vehicle and one line of text are enough
+                    if (!isLineChange) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            StartupStepChip(
+                                label = tr("Percorso", "Route"),
+                                done = isRouteReady,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StartupStepChip(
+                                label = tr("Fonti", "Feeds"),
+                                done = isFeedReady,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StartupStepChip(
+                                label = tr("Mappa", "Map"),
+                                done = isMapReady,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
