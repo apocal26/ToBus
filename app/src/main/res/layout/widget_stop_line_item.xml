@@ -1,128 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    One line at the stop, as on a departure board: number, destination, and the minutes large, to be read from afar.
+    Same ids as widget_stop_line_item_narrow: StopArrivalsWidgetService fills either.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_line_item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingBottom="6dp">
+    android:paddingBottom="5dp">
 
     <LinearLayout
         android:id="@+id/widget_line_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/widget_stop_row_bg"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:minHeight="54dp"
+        android:orientation="horizontal"
         android:paddingStart="10dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="8dp">
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
 
-        <!-- Top row: Line badge pill + Direction headsign + Compact Live/Scheduled tag -->
+        <TextView
+            android:id="@+id/widget_line_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/widget_badge_amber"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:minWidth="42dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:textColor="#FF0D0D12"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            tools:text="12" />
+
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_line_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/widget_badge_amber"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:minWidth="30dp"
-                android:paddingStart="7dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="2dp"
-                android:textColor="#FF0D0D12"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                tools:text="12" />
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/widget_line_headsign"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/widget_glass_on_surface"
-                android:textSize="12.5sp"
-                tools:text="→ Porta Nuova" />
+                android:textSize="14sp"
+                tools:text="San Salvario" />
+
+            <TextView
+                android:id="@+id/widget_line_next"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_glass_on_surface_variant"
+                android:textSize="12sp"
+                tools:text="poi 12' · ○ 22'" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_line_eta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_glass_eta_live_ink"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                tools:text="3 min" />
 
             <TextView
                 android:id="@+id/widget_line_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/widget_glass_eta_live_ink"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                tools:text="● Live" />
-        </LinearLayout>
-
-        <!-- Bottom row: Responsive non-clipping arrival chips -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_line_eta1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/widget_eta_chip_live"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
-                android:paddingStart="9dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="3dp"
-                android:textColor="@color/widget_glass_eta_live_ink"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                tools:text="● 3 min · 19:45" />
-
-            <TextView
-                android:id="@+id/widget_line_eta2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_eta_chip_sched"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
-                android:paddingStart="8dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="3dp"
-                android:textColor="@color/widget_glass_eta_sched_ink_rt"
-                android:textSize="10.5sp"
-                tools:text="● 12'" />
-
-            <TextView
-                android:id="@+id/widget_line_eta3"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_eta_chip_sched"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
-                android:paddingStart="7dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="3dp"
-                android:textColor="@color/widget_glass_eta_sched_ink"
-                android:textSize="10.5sp"
-                tools:text="○ 22'" />
+                android:textSize="11sp"
+                tools:text="● 21:45" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

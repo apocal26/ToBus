@@ -210,33 +210,28 @@ internal object WidgetExpressiveTheme {
         views: RemoteViews,
     ) {
         views.setInt(R.id.stop_widget_root, "setBackgroundResource", R.drawable.widget_exp_bg_rounded)
-        views.setInt(R.id.stop_widget_star, "setBackgroundResource", R.drawable.widget_exp_alert_pill)
-        applyImageTint(context, views, R.id.stop_widget_star, R.color.widget_exp_on_primary_container)
         applyTextColor(context, views, R.id.stop_widget_title, R.color.widget_exp_on_surface)
         applyTextColor(context, views, R.id.stop_widget_subtitle, R.color.widget_exp_on_surface_variant)
         views.setInt(R.id.stop_widget_switch_btn, "setBackgroundResource", R.drawable.widget_exp_switcher_pill)
         applyTextColor(context, views, R.id.stop_widget_switch_btn, R.color.widget_exp_on_secondary_container)
         views.setInt(R.id.stop_widget_refresh_btn, "setBackgroundResource", R.drawable.widget_exp_refresh_btn)
         applyImageTint(context, views, R.id.stop_widget_refresh_btn, R.color.widget_exp_on_primary_container)
-        views.setInt(R.id.stop_widget_empty_text, "setBackgroundResource", R.drawable.widget_exp_row_bg)
+        views.setInt(R.id.stop_widget_empty, "setBackgroundResource", R.drawable.widget_exp_row_bg)
         applyTextColor(context, views, R.id.stop_widget_empty_text, R.color.widget_exp_on_surface_variant)
     }
 
     fun restoreLiquidGlassStopChrome(
         context: Context,
         views: RemoteViews,
-        palette: RouteColorPalette,
     ) {
         views.setInt(R.id.stop_widget_root, "setBackgroundResource", R.drawable.widget_bg_rounded)
-        views.setInt(R.id.stop_widget_star, "setBackgroundResource", palette.widgetAlertCountPillRes)
-        applyImageTint(context, views, R.id.stop_widget_star, palette.widgetGlassAccentInkColorRes)
         applyTextColor(context, views, R.id.stop_widget_title, R.color.widget_glass_on_surface)
         applyTextColor(context, views, R.id.stop_widget_subtitle, R.color.widget_glass_on_surface_variant)
         views.setInt(R.id.stop_widget_switch_btn, "setBackgroundResource", R.drawable.widget_pill_dark)
         applyTextColor(context, views, R.id.stop_widget_switch_btn, R.color.widget_glass_on_surface)
         views.setInt(R.id.stop_widget_refresh_btn, "setBackgroundResource", R.drawable.widget_refresh_btn_dark)
         applyImageTint(context, views, R.id.stop_widget_refresh_btn, R.color.widget_glass_refresh_tint)
-        views.setInt(R.id.stop_widget_empty_text, "setBackgroundResource", R.drawable.widget_stop_row_bg)
+        views.setInt(R.id.stop_widget_empty, "setBackgroundResource", R.drawable.widget_stop_row_bg)
         applyTextColor(context, views, R.id.stop_widget_empty_text, R.color.widget_glass_on_surface_secondary)
     }
 
@@ -245,7 +240,7 @@ internal object WidgetExpressiveTheme {
         views: RemoteViews,
         isPrimaryLine: Boolean,
         useSecondaryBadge: Boolean,
-        hasAnyLive: Boolean,
+        isLive: Boolean,
     ) {
         views.setInt(
             R.id.widget_line_card,
@@ -270,12 +265,10 @@ internal object WidgetExpressiveTheme {
             viewId = R.id.widget_line_headsign,
             colorRes = if (isPrimaryLine) R.color.widget_exp_on_primary_container else R.color.widget_exp_on_surface,
         )
-        applyTextColor(
-            context = context,
-            views = views,
-            viewId = R.id.widget_line_status,
-            colorRes = if (hasAnyLive) R.color.widget_exp_live_ink else R.color.widget_exp_on_surface_variant,
-        )
+        // Green is for live times only
+        applyTextColor(context, views, R.id.widget_line_eta, if (isLive) R.color.widget_exp_live_ink else R.color.widget_exp_on_surface)
+        applyTextColor(context, views, R.id.widget_line_status, if (isLive) R.color.widget_exp_live_ink else R.color.widget_exp_on_surface_variant)
+        applyTextColor(context, views, R.id.widget_line_next, if (isPrimaryLine) R.color.widget_exp_on_primary_container else R.color.widget_exp_on_surface_variant)
     }
 
     fun restoreLiquidGlassStopRowChrome(
@@ -284,7 +277,7 @@ internal object WidgetExpressiveTheme {
         palette: RouteColorPalette,
         isPrimaryLine: Boolean,
         useSecondaryBadge: Boolean,
-        hasAnyLive: Boolean,
+        isLive: Boolean,
     ) {
         views.setInt(
             R.id.widget_line_card,
@@ -306,54 +299,10 @@ internal object WidgetExpressiveTheme {
             applyTextColor(context, views, R.id.widget_line_badge, R.color.widget_glass_badge_neutral_ink)
         }
         applyTextColor(context, views, R.id.widget_line_headsign, R.color.widget_glass_on_surface)
-        applyTextColor(
-            context = context,
-            views = views,
-            viewId = R.id.widget_line_status,
-            colorRes = if (hasAnyLive) R.color.widget_glass_eta_live_ink else R.color.widget_glass_on_surface_variant,
-        )
-    }
-
-    fun applyStopEtaChip(
-        context: Context,
-        views: RemoteViews,
-        viewId: Int,
-        isRealtime: Boolean,
-        isFirst: Boolean,
-    ) {
-        val useLiveChip = isRealtime && isFirst
-        views.setInt(
-            viewId,
-            "setBackgroundResource",
-            if (useLiveChip) R.drawable.widget_exp_eta_live else R.drawable.widget_exp_eta_sched,
-        )
-        val inkRes = when {
-            useLiveChip -> R.color.widget_exp_live_ink
-            isRealtime -> R.color.widget_exp_on_surface
-            else -> R.color.widget_exp_on_surface_variant
-        }
-        applyTextColor(context, views, viewId, inkRes)
-    }
-
-    fun restoreLiquidGlassStopEtaChip(
-        context: Context,
-        views: RemoteViews,
-        viewId: Int,
-        isRealtime: Boolean,
-        isFirst: Boolean,
-    ) {
-        val useLiveChip = isRealtime && isFirst
-        views.setInt(
-            viewId,
-            "setBackgroundResource",
-            if (useLiveChip) R.drawable.widget_eta_chip_live else R.drawable.widget_eta_chip_sched,
-        )
-        val inkRes = when {
-            useLiveChip -> R.color.widget_glass_eta_live_ink
-            isRealtime -> R.color.widget_glass_eta_sched_ink_rt
-            else -> R.color.widget_glass_eta_sched_ink
-        }
-        applyTextColor(context, views, viewId, inkRes)
+        // Green is for live times only
+        applyTextColor(context, views, R.id.widget_line_eta, if (isLive) R.color.widget_glass_eta_live_ink else R.color.widget_glass_on_surface)
+        applyTextColor(context, views, R.id.widget_line_status, if (isLive) R.color.widget_glass_eta_live_ink else R.color.widget_glass_on_surface_variant)
+        applyTextColor(context, views, R.id.widget_line_next, R.color.widget_glass_on_surface_variant)
     }
 
     fun applyAlertsWidgetChrome(
