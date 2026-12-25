@@ -1150,6 +1150,7 @@ private fun ToBusApp(
                     // Unified Dynamic Island Morphing Pill <-> Map Pop-up Dock on Smartphone
                     CompactDynamicIslandDockAndInspector(
                         uiState = uiState,
+                        longRunningAlerts = longRunningAlerts,
                         isMapTabActive = currentTab == AppDestination.MAP,
                         isLightBasemap = isLightMapVisible,
                         isFollowingSelectedBus = isFollowingSelectedBus,

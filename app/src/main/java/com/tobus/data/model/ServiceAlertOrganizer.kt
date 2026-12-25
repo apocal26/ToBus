@@ -440,6 +440,7 @@ object ServiceAlertOrganizer {
             activePeriods = mergedPeriods.toList(),
             gtfsCause = bestCause,
             gtfsEffect = bestEffect,
+            affectedStopIds = group.flatMapTo(LinkedHashSet()) { it.affectedStopIds },
         )
     }
 

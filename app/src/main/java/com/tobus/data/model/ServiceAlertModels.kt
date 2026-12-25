@@ -93,7 +93,22 @@ data class ServiceAlertInfo(
     val activePeriods: List<AlertTimeRange> = emptyList(),
     val gtfsCause: Int? = null,
     val gtfsEffect: Int? = null,
+    /** Set only when the notice is about single stops ("Fermata n. 3244 sospesa"), never for a detour listing its whole route. */
+    val affectedStopIds: Set<String> = emptySet(),
 ) {
+    val isAboutSingleStops: Boolean
+        get() = affectedStopIds.isNotEmpty()
+
+    /**
+     * True for a notice about the stop with this public number. The number is read in the title: GTT writes it in all 23
+     * stop notices of 25/12/2026, while the ids of the feed are not the ones every source of the app gives to a stop.
+     */
+    fun isAboutStop(publicNumber: String): Boolean {
+        if (!isAboutSingleStops) return false
+        val number = publicNumber.trim().trimStart('0')
+        return number.isNotEmpty() && STOP_NUMBER_IN_TITLE_REGEX.findAll(headerText).any { it.groupValues[1] == number }
+    }
+
     /**
      * Keeps ONLY immediate, temporary, or upcoming GTT alerts (roadworks, temporary deviations,
      * matches, events, service boosts, recent changes) starting within [maxHorizonDays] days.
@@ -207,7 +222,8 @@ data class ServiceAlertInfo(
      */
     fun isLongRunning(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): Boolean {
         val start = activeStartSeconds(nowEpochSeconds) ?: return false
-        if (affectedLines.isEmpty() || nowEpochSeconds - start > 365L * 86_400L) return false
+        if (affectedLines.isEmpty() && !isAboutSingleStops) return false
+        if (nowEpochSeconds - start > 365L * 86_400L) return false
         if (isSingleVehicleCapacityNotice() || isCurrentOrUpcoming(nowEpochSeconds)) return false
 
         val fullText = "$headerText $descriptionText"
@@ -701,6 +717,9 @@ private val LINE_SUSPENDED_TITLE_REGEX =
 
 private val RUN_OR_STOP_SUSPENDED_TITLE_REGEX =
     Regex("\\b(?:cors[ae]|fermat[ae])\\b.*\\b(?:sospes|soppress)[ae]\\b")
+
+/** "Fermata n. 1276 ...", "Fermata 750 ...", "Fermata sospesa n. 25460 ...", "Fermata n.1120 denominata ...". */
+private val STOP_NUMBER_IN_TITLE_REGEX = Regex("\\bfermat[ae]\\b\\D{0,20}0*(\\d+)", RegexOption.IGNORE_CASE)
 
 private val FOUR_DIGIT_YEAR_REGEX = Regex("\\b(20\\d{2})\\b")
 private val ITALIAN_NUMERIC_DATE_REGEX = Regex("\\b([0-3]?\\d)[/\\-.]([01]?\\d)[/\\-.](20\\d{2})\\b")

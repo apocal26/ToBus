@@ -103,6 +103,7 @@ fun CompactDynamicIslandDockAndInspector(
     onCloseStop: () -> Unit,
     dockContent: @Composable (isInteractive: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    longRunningAlerts: List<com.tobus.data.model.ServiceAlertInfo> = emptyList(),
 ) {
     val view = LocalView.current
     val stickyLineDirections = remember {
@@ -453,6 +454,7 @@ fun CompactDynamicIslandDockAndInspector(
                             maxScrollHeight = maxCardScrollHeight,
                             oneShotRules = oneShotRules,
                             serviceAlerts = uiState.allAlerts,
+                            olderAlerts = longRunningAlerts,
                             activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
                             onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                 onQuickAlertLineClick(
