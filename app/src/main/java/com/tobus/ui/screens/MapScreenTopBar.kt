@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -62,12 +63,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.lineDisplayName
@@ -481,30 +485,54 @@ Column(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             val isSelectedTramLine = isTurinTramLine(uiState.settings.selectedLine)
-                            HeroEntranceText(
-                                text = when {
-                                    !uiState.settings.hasSelectedLine -> tr("Scegli una linea", "Select a line")
-                                    uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
-                                    isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
-                                        tr("Orari", "Schedule")
-                                    // Feeds unreachable: "No trams" would be a claim we cannot make
-                                    uiState.errorMessage != null && activeReliableCount == 0 -> tr("Dati assenti", "No data")
-                                    uiState.lineVehicles.isEmpty() ->
-                                        if (isSelectedTramLine) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
-                                    activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
-                                    activeReliableCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
-                                    activeReliableCount == 1 ->
-                                        if (isSelectedTramLine) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")
-                                    else ->
-                                        if (isSelectedTramLine) {
-                                            tr("$activeReliableCount tram attivi", "$activeReliableCount active trams")
-                                        } else {
-                                            tr("$activeReliableCount bus attivi", "$activeReliableCount active buses")
-                                        }
-                                },
+                            val status = when {
+                                !uiState.settings.hasSelectedLine ->
+                                    LineStatusText(tr("Scegli una linea", "Select a line"), tr("Scegli", "Select"))
+                                uiState.isLoadingFeed ->
+                                    LineStatusText(tr("Connessione…", "Connecting…"), tr("Attendi…", "Wait…"))
+                                isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
+                                    LineStatusText(tr("Orari", "Schedule"), tr("Orari", "Times"))
+                                // Feeds unreachable: "No trams" would be a claim we cannot make
+                                uiState.errorMessage != null && activeReliableCount == 0 ->
+                                    LineStatusText(tr("Dati assenti", "No data"), tr("No dati", "No data"))
+                                uiState.lineVehicles.isEmpty() ->
+                                    if (isSelectedTramLine) {
+                                        LineStatusText(tr("Nessun tram", "No trams"), tr("0 tram", "0 trams"))
+                                    } else {
+                                        LineStatusText(tr("Nessun mezzo", "No buses"), tr("0 bus", "0 buses"))
+                                    }
+                                activeReliableCount == 0 && depotCount > 0 ->
+                                    LineStatusText(
+                                        tr("$depotCount in deposito", "$depotCount in depot"),
+                                        tr("$depotCount dep.", "$depotCount depot"),
+                                    )
+                                activeReliableCount == 0 && offRouteCount > 0 ->
+                                    LineStatusText(
+                                        tr("$offRouteCount fuori linea", "$offRouteCount off-route"),
+                                        tr("$offRouteCount fuori", "$offRouteCount off"),
+                                    )
+                                activeReliableCount == 1 ->
+                                    if (isSelectedTramLine) {
+                                        LineStatusText(tr("1 tram attivo", "1 active tram"), "1 tram")
+                                    } else {
+                                        LineStatusText(tr("1 bus attivo", "1 active bus"), "1 bus")
+                                    }
+                                else ->
+                                    if (isSelectedTramLine) {
+                                        LineStatusText(
+                                            tr("$activeReliableCount tram attivi", "$activeReliableCount active trams"),
+                                            tr("$activeReliableCount tram", "$activeReliableCount trams"),
+                                        )
+                                    } else {
+                                        LineStatusText(
+                                            tr("$activeReliableCount bus attivi", "$activeReliableCount active buses"),
+                                            tr("$activeReliableCount bus", "$activeReliableCount buses"),
+                                        )
+                                    }
+                            }
+                            LineStatusTitle(
+                                status = status,
                                 key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
                             )
                         }
                         Text(
@@ -1054,4 +1082,45 @@ Column(
         }
     }
 }
+}
+
+private const val FULL_STATUS_MIN_SCALE = 0.88f
+
+/** What the selected line is doing: [full] wherever it fits, [short] on small phones or with large text. */
+private data class LineStatusText(val full: String, val short: String)
+
+/**
+ * The most important words of the map, never cut to "Ness…": the short text replaces the full one when that would
+ * have to shrink below [FULL_STATUS_MIN_SCALE]. Beyond that, large text is better served by fewer words than by small ones.
+ */
+@Composable
+private fun LineStatusTitle(status: LineStatusText, key: Any) {
+    val style = MaterialTheme.typography.labelLarge
+    val textMeasurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val fullFits = remember(status.full, style, constraints.maxWidth, LocalDensity.current) {
+            textMeasurer.measure(status.full, style, maxLines = 1).size.width * FULL_STATUS_MIN_SCALE <= constraints.maxWidth
+        }
+        HeroEntranceText(
+            text = if (fullFits) status.full else status.short,
+            key = key,
+            style = style,
+            color = TextPrimary,
+            modifier = Modifier.shrinkToFit(minScale = 0.75f),
+        )
+    }
+}
+
+/** Draws the content smaller, down to [minScale], when it is wider than the room it has. Its height does not change. */
+private fun Modifier.shrinkToFit(minScale: Float): Modifier = layout { measurable, constraints ->
+    val room = constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (room / minScale).toInt()))
+    val scale = (room.toFloat() / placeable.width.coerceAtLeast(1)).coerceAtMost(1f)
+    layout(placeable.width.coerceAtMost(room), placeable.height) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0.5f)
+        }
+    }
 }
