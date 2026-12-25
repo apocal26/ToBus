@@ -32,6 +32,7 @@ class WidgetMiniaturesTest {
                 "sign" to WidgetMiniatures.stopSign(context, settings, isDark, useSecondaryAccent = true, isMetro = false),
                 "metro" to WidgetMiniatures.stopSign(context, settings, isDark, useSecondaryAccent = false, isMetro = true),
                 "shelter" to WidgetMiniatures.shelter(context, settings, isDark),
+                "barrier" to WidgetMiniatures.detourBarrier(context, settings, isDark),
             )
             for ((name, picture) in pictures) {
                 val where = "$style dark=$isDark $name"

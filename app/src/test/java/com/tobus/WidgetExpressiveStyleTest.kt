@@ -588,7 +588,10 @@ class WidgetExpressiveStyleTest {
         // Readable monitored lines subtitle
         val singleSub = FavoriteAlertsWidgetProvider.formatMonitoredLinesSubtitle(listOf("4"), "08:57", isNarrow = false)
         assertTrue(singleSub == "Linea 4 · 08:57" || singleSub == "Line 4 · 08:57")
-        assertEquals("L. 4, 15 · 08:57", FavoriteAlertsWidgetProvider.formatMonitoredLinesSubtitle(listOf("4", "15"), "08:57", isNarrow = true))
+        assertEquals("L. 4 · 08:57", FavoriteAlertsWidgetProvider.formatMonitoredLinesSubtitle(listOf("4"), "08:57", isNarrow = true))
+        // Seen on screen: with two codes the time was cut
+        val twoNarrow = FavoriteAlertsWidgetProvider.formatMonitoredLinesSubtitle(listOf("4", "15"), "08:57", isNarrow = true)
+        assertTrue(twoNarrow == "2 linee · 08:57" || twoNarrow == "2 lines · 08:57")
 
         // Single-alert card expands body lines on 4x2 & 4x3 to eliminate empty space
         val standardProfile = FavoriteAlertsWidgetProvider.resolveLayoutProfile(widthDp = 300, heightDp = 150)
@@ -599,5 +602,11 @@ class WidgetExpressiveStyleTest {
         val stripProfile = FavoriteAlertsWidgetProvider.resolveLayoutProfile(widthDp = 300, heightDp = 80)
         assertEquals(1 to 1, resolveAlertLineLimits(stripProfile, isSingleAlert = true))
         assertEquals(1 to 0, resolveAlertLineLimits(stripProfile, isSingleAlert = false))
+
+        // Tall and narrow: the only notice fills the height, which was left empty; larger text takes fewer lines
+        val tallProfile = FavoriteAlertsWidgetProvider.resolveLayoutProfile(widthDp = 180, heightDp = 230)
+        assertEquals(3 to 4, resolveAlertLineLimits(tallProfile, isSingleAlert = true))
+        assertEquals(3 to 2, resolveAlertLineLimits(tallProfile, isSingleAlert = true, fontScale = 1.4f))
+        assertEquals(2 to 3, resolveAlertLineLimits(tallProfile, isSingleAlert = false))
     }
 }

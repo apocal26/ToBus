@@ -49,6 +49,8 @@ internal object FavoriteAlertsWidgetCache {
         val density: DensityMode = DensityMode.STANDARD,
         val isShortStrip: Boolean = false,
         val isNarrowWidth: Boolean = false,
+        /** 0 when not known yet (widgets placed by an older version, until their next update). */
+        val heightDp: Int = 0,
     )
 
     fun saveRows(
@@ -139,6 +141,7 @@ internal object FavoriteAlertsWidgetCache {
             .putInt(densityKey(appWidgetId), profile.density.id)
             .putBoolean(shortKey(appWidgetId), profile.isShortStrip)
             .putBoolean(narrowKey(appWidgetId), profile.isNarrowWidth)
+            .putInt(heightKey(appWidgetId), profile.heightDp)
             .apply()
     }
 
@@ -149,6 +152,7 @@ internal object FavoriteAlertsWidgetCache {
             density = DensityMode.fromId(id),
             isShortStrip = prefs.getBoolean(shortKey(appWidgetId), false),
             isNarrowWidth = prefs.getBoolean(narrowKey(appWidgetId), false),
+            heightDp = prefs.getInt(heightKey(appWidgetId), 0),
         )
     }
 
@@ -159,6 +163,7 @@ internal object FavoriteAlertsWidgetCache {
             .remove(densityKey(appWidgetId))
             .remove(shortKey(appWidgetId))
             .remove(narrowKey(appWidgetId))
+            .remove(heightKey(appWidgetId))
             .apply()
     }
 
@@ -167,6 +172,7 @@ internal object FavoriteAlertsWidgetCache {
     private fun densityKey(appWidgetId: Int): String = "density_$appWidgetId"
     private fun shortKey(appWidgetId: Int): String = "short_$appWidgetId"
     private fun narrowKey(appWidgetId: Int): String = "narrow_$appWidgetId"
+    private fun heightKey(appWidgetId: Int): String = "height_$appWidgetId"
 }
 
 /**
@@ -285,6 +291,7 @@ private class FavoriteAlertsRemoteViewsFactory(
         val (titleMaxLines, bodyMaxLines) = resolveAlertLineLimits(
             profile = activeProfile,
             isSingleAlert = isSingleAlert,
+            fontScale = context.resources.configuration.fontScale,
         )
         views.setTextViewText(R.id.widget_alert_title, row.title)
         views.setInt(R.id.widget_alert_title, "setMaxLines", titleMaxLines)
@@ -320,22 +327,32 @@ private class FavoriteAlertsRemoteViewsFactory(
     override fun hasStableIds(): Boolean = true
 }
 
+/** Header, margins and the parts of a card that are not text, in dp. */
+private const val ALERT_FIXED_HEIGHT_DP = 98f
+private const val ALERT_TITLE_LINE_DP = 19f
+private const val ALERT_BODY_LINE_DP = 17f
+
+/** Most lines of title and of text for a notice. The only notice of a tall widget takes the height there is: it was left empty. */
 internal fun resolveAlertLineLimits(
     profile: FavoriteAlertsWidgetCache.LayoutProfile,
     isSingleAlert: Boolean,
+    fontScale: Float = 1f,
 ): Pair<Int, Int> {
     if (profile.isShortStrip) {
         return if (isSingleAlert) 1 to 1 else 1 to 0
     }
-    return when (profile.density) {
-        FavoriteAlertsWidgetCache.DensityMode.COMPACT -> {
-            if (isSingleAlert) 2 to 2 else 2 to 1
-        }
-        FavoriteAlertsWidgetCache.DensityMode.STANDARD -> {
-            if (isSingleAlert) 2 to 4 else 2 to 2
-        }
-        FavoriteAlertsWidgetCache.DensityMode.EXPANDED -> {
-            if (isSingleAlert) 3 to 6 else 2 to 3
-        }
+    val isExpanded = profile.density == FavoriteAlertsWidgetCache.DensityMode.EXPANDED
+    if (!isSingleAlert) {
+        val isTall = isExpanded || profile.heightDp >= 216
+        val body = if (isTall) 3 else if (profile.density == FavoriteAlertsWidgetCache.DensityMode.STANDARD) 2 else 1
+        return 2 to body
     }
+    val title = if (isExpanded || profile.isNarrowWidth) 3 else 2
+    val least = when (profile.density) {
+        FavoriteAlertsWidgetCache.DensityMode.COMPACT -> 2
+        FavoriteAlertsWidgetCache.DensityMode.STANDARD -> 4
+        FavoriteAlertsWidgetCache.DensityMode.EXPANDED -> 6
+    }
+    val fitting = (profile.heightDp - ALERT_FIXED_HEIGHT_DP - title * ALERT_TITLE_LINE_DP * fontScale) / (ALERT_BODY_LINE_DP * fontScale)
+    return title to maxOf(least, fitting.toInt())
 }

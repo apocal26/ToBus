@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
@@ -195,9 +196,9 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             isNarrow: Boolean,
         ): String {
             if (favorites.isEmpty()) return timeStr
-            val maxLines = if (isNarrow) 2 else 4
-            val preview = favorites.take(maxLines).joinToString(", ") { lineDisplayName(it) } +
-                if (favorites.size > maxLines) "…" else ""
+            // The codes of two lines and the time do not fit in a narrow widget: the time was the part cut
+            if (isNarrow && favorites.size > 1) return "${favorites.size} ${tr("linee", "lines")} · $timeStr"
+            val preview = favorites.take(4).joinToString(", ") { lineDisplayName(it) } + if (favorites.size > 4) "…" else ""
             val prefix = when {
                 isNarrow -> "L. "
                 favorites.size == 1 -> tr("Linea ", "Line ")
@@ -310,6 +311,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 density = density,
                 isShortStrip = isShortStrip,
                 isNarrowWidth = isNarrowWidth,
+                heightDp = heightDp,
             )
         }
 
@@ -534,6 +536,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 timeStr = timeStr,
                 isNarrow = profile.isNarrowWidth,
             )
+            // Beside the barrier there is a little less room for the time
+            views.setTextViewTextSize(R.id.alerts_widget_subtitle, TypedValue.COMPLEX_UNIT_SP, if (profile.isNarrowWidth) 10.5f else 12f)
             val favFullList = favorites.take(4).joinToString(", ") { lineDisplayName(it) } + if (favorites.size > 4) "…" else ""
 
             val hasAlerts = rows.isNotEmpty()
@@ -640,7 +644,11 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     )
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
-                        if (favorites.size == 1) {
+                        // Under the shelter of a narrow widget there are two short lines of room
+                        if (profile.isNarrowWidth) {
+                            if (favorites.size == 1) tr("sulla linea $favFullList", "on line $favFullList")
+                            else tr("sulle linee $favFullList", "on lines $favFullList")
+                        } else if (favorites.size == 1) {
                             tr(
                                 "Nessun avviso o deviazione attiva sulla linea $favFullList.",
                                 "No active alerts or detours on line $favFullList.",
@@ -672,6 +680,16 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     topAlertCategory = topCategory,
                 )
             }
+            // The barrier of the app's notices takes the place of the "!" while a detour is in force on a favourite line
+            val hasBarrier = topCategory == com.tobus.data.model.ServiceAlertCategory.DISRUPTION &&
+                rows.any { it.category == topCategory && it.isActiveNow }
+            if (hasBarrier) WidgetMiniatures.showDetourBarrier(context, views, R.id.alerts_widget_barrier, settings)
+            views.setViewVisibility(R.id.alerts_widget_barrier, if (hasBarrier) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.alerts_widget_icon, if (hasBarrier) View.GONE else View.VISIBLE)
+            // All regular: the quiet shelter of the empty lists, where there is room for it
+            val hasShelter = headerState == WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR && profile.heightDp >= 180
+            if (hasShelter) WidgetMiniatures.showShelter(context, views, R.id.alerts_widget_shelter, settings)
+            views.setViewVisibility(R.id.alerts_widget_shelter, if (hasShelter) View.VISIBLE else View.GONE)
             views.setViewPadding(R.id.alerts_widget_root, padPx, padPx, padPx, padPx)
 
             // Header & empty container open ToBus directly on the Alerts dialog

@@ -29,10 +29,18 @@
             android:textSize="14sp"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/alerts_widget_barrier"
+            android:layout_width="35dp"
+            android:layout_height="30dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -45,7 +53,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_alerts_title"
                 android:textColor="@color/widget_glass_on_surface"
-                android:textSize="14.5sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -73,7 +81,7 @@
             android:paddingStart="9dp"
             android:paddingEnd="9dp"
             android:textColor="@color/widget_glass_on_surface"
-            android:textSize="10.5sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone"
             tools:text="2 avvisi" />
@@ -82,7 +90,7 @@
             android:id="@+id/alerts_widget_refresh_btn"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="3dp"
             android:background="@drawable/widget_refresh_btn_dark"
             android:contentDescription="@string/widget_tap_to_refresh"
             android:padding="10dp"
@@ -125,6 +133,15 @@
             android:padding="14dp"
             android:visibility="gone">
 
+            <ImageView
+                android:id="@+id/alerts_widget_shelter"
+                android:layout_width="96dp"
+                android:layout_height="66dp"
+                android:layout_marginBottom="6dp"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/alerts_widget_empty_title"
                 android:layout_width="match_parent"
@@ -134,7 +151,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_alerts_all_clear_title"
                 android:textColor="@color/widget_glass_alert_positive_ink"
-                android:textSize="13.5sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -145,10 +162,10 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:lineSpacingExtra="2dp"
-                android:maxLines="3"
+                android:maxLines="4"
                 android:text="@string/widget_alerts_all_clear_body"
                 android:textColor="@color/widget_glass_on_surface_secondary"
-                android:textSize="11.5sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
