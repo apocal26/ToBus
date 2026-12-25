@@ -352,12 +352,10 @@ internal class GttMatoGraphQlClient(
         private const val TAG = "GttMatoGraphQlClient"
         private const val VP_UNAVAILABLE_COOLDOWN_MS = 5L * 60L * 1000L
 
-        private val VP_ENDPOINTS = listOf(
-            "https://mato.muoversiatorino.it/otp/gtfs/v1",
-            "https://plan.muoversiatorino.it/otp/gtfs/v1",
-            "https://mato.muoversiatorino.it/otp/routers/mato/index/graphql",
-            "https://plan.muoversiatorino.it/otp/routers/mato/index/graphql",
-            "https://mato.muoversiatorino.it/otp/routers/default/index/graphql",
-        )
+        /**
+         * The only MaTO service that may know `vehiclePositions` (503 on 24-25/12/2026, asked again after each pause).
+         * The one used for stop boards does not have them: it answered 500 at every reading of a line without vehicles.
+         */
+        private val VP_ENDPOINTS = listOf("https://plan.muoversiatorino.it/otp/gtfs/v1")
     }
 }

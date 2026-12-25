@@ -85,7 +85,7 @@ class MatoEndpointFailoverTest {
         val failedAt = capturedAtMillis + 60_000L
         arrivals(client { host -> if (host.startsWith("plan.")) 503 to "" else 403 to "Forbidden" }, failedAt)
         assertEquals(false, MatoEndpointHealth.lastArrivals?.answered)
-        assertEquals("Guasto · 0 s fa (plan HTTP 503, mato HTTP 403)", MatoEndpointHealth.lastArrivals?.describe(failedAt))
+        assertEquals("Guasto · 0 s fa (plan HTTP 503)", MatoEndpointHealth.lastArrivals?.describe(failedAt))
 
         // A success ends the pause of the boards, which the other tests share
         assertTrue(arrivals(live, capturedAtMillis + 11L * 60_000L).isNotEmpty())
@@ -108,6 +108,21 @@ class MatoEndpointFailoverTest {
             .fetchVehiclePositions("4", capturedAtMillis)
 
         assertEquals(requestedUrls.distinct(), requestedUrls)
+    }
+
+    /**
+     * Ten readings of a line without vehicles, with the answers of 25/12/2026. `mato.*` is only a web page: it refuses
+     * every question. OTP on `plan.*` does not know `vehiclePositions` (500) and its GTFS service is down (503).
+     */
+    @Test
+    fun aLineWithoutVehiclesDoesNotKeepAskingServersThatCannotAnswer() = runBlocking {
+        val today = client { host -> if (host.startsWith("plan.")) (if (requestedUrls.last().endsWith("/gtfs/v1")) 503 else 500) to "" else 403 to "" }
+        val positions = GttMatoGraphQlClient({ today }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+        repeat(10) { reading ->
+            positions.resetPreferredEndpoints() // the app does it when a reading finds no vehicle
+            positions.fetchVehiclePositions("4", capturedAtMillis + reading * 25_000L)
+        }
+        assertEquals(listOf("https://plan.muoversiatorino.it/otp/gtfs/v1"), requestedUrls)
     }
 
     @Test
@@ -186,12 +201,6 @@ class MatoEndpointFailoverTest {
 
         assertEquals("An empty stop must stay empty", emptyList<StopArrival>(), palina!! + mato)
         assertEquals(setOf("1220"), asked.toSet())
-    }
-
-    @Test
-    fun geometryDoesNotUseTheMultiOperatorEndpoint() {
-        assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.isNotEmpty())
-        assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.none { it.contains("//plan.") })
     }
 
     @Test

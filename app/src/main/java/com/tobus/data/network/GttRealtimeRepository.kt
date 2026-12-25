@@ -78,12 +78,10 @@ class GttRealtimeRepository private constructor(context: Context) {
     internal val routeGeometryService: GttRouteGeometryService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttRouteGeometryService(
             cacheDirProvider = { routeCacheDir },
-            matoFastHttpClientProvider = { matoFastHttpClient },
             routeHttpClientProvider = { routeHttpClient },
             staticRouteStoreProvider = { staticRouteStore },
             stopNameCache = stopNameMemoryCache,
             userAgent = TOBUS_USER_AGENT,
-            matoEndpoints = GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS,
             overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
         )
     }

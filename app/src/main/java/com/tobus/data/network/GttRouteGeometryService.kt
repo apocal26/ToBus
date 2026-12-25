@@ -24,7 +24,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
@@ -32,18 +31,15 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Loads, simplifies, stitches, and caches Turin GTT street-by-street route geometries & stop lists:
  * 1. Same-day RAM / Disk cache (`route_v5_<LINE>_<YYYYMMDD>.json`)
- * 2. Daily-updated MaTO / 5T GraphQL with `tripsForDate(serviceDate)` + live `activeTripIds`
- * 3. Official GTT Static GTFS ZIP filtered by today's calendar & live trips
- * 4. OpenStreetMap Overpass API last-resort fallback
+ * 2. Official GTT Static GTFS ZIP filtered by today's calendar & live trips (same routes as MaTO, see DATA_SOURCES.md)
+ * 3. OpenStreetMap Overpass API last-resort fallback
  */
 internal class GttRouteGeometryService(
     private val cacheDirProvider: () -> File,
-    private val matoFastHttpClientProvider: () -> OkHttpClient,
     private val routeHttpClientProvider: () -> OkHttpClient,
     private val staticRouteStoreProvider: () -> GttStaticRouteStore,
     private val stopNameCache: ConcurrentHashMap<String, String>,
     private val userAgent: String,
-    private val matoEndpoints: List<String>,
     private val overpassEndpoints: List<String>,
 ) {
     private val routeMemoryCache = ConcurrentHashMap<String, List<RoutePattern>>()
@@ -54,18 +50,6 @@ internal class GttRouteGeometryService(
     @Volatile
     var lastRouteLoadSummary: String = "Nessun percorso caricato"
         private set
-
-    @Volatile
-    private var preferredMatoEndpointIdx: Int = 0
-
-    @Volatile
-    private var preferredMatoQueryIdx: Int = 0
-
-    @Volatile
-    private var matoRouteDownUntilMillis: Long = 0L
-
-    @Volatile
-    private var consecutiveMatoEmptyCount: Int = 0
 
     @Volatile
     private var lastPrunedRomeDate: String = ""
@@ -231,40 +215,8 @@ internal class GttRouteGeometryService(
             var routeSourceTag = "none"
 
             val staticStore = staticRouteStoreProvider()
-            val hasLocalGtfs = staticStore.hasCachedGtfsZip()
-            val skipMatoForLocalLiveVerify = forceRefresh &&
-                activeTripIds.isNotEmpty() &&
-                hasLocalGtfs &&
-                nowMillis < matoRouteDownUntilMillis
-
-            var fetched: List<RoutePattern> = emptyList()
-            if (!skipMatoForLocalLiveVerify && nowMillis >= matoRouteDownUntilMillis) {
-                fetched = queryMatoGraphQl(normalized, todayYyyyMmDd, activeTripIds, nowMillis = nowMillis)
-                if (fetched.isNotEmpty()) {
-                    routeSourceTag = "MaTO GraphQL ($normalized)"
-                }
-                if (fetched.isEmpty() && !hasLocalGtfs && nowMillis >= matoRouteDownUntilMillis) {
-                    for (altQuery in GtfsRtProtobufParser.alternateFeedQueryCodes(normalized)) {
-                        fetched = queryMatoGraphQl(
-                            lineCode = altQuery,
-                            todayYyyyMmDd = todayYyyyMmDd,
-                            activeTripIds = activeTripIds,
-                            matchTargetLine = normalized,
-                            nowMillis = nowMillis,
-                        )
-                        if (fetched.isNotEmpty()) {
-                            routeSourceTag = "MaTO GraphQL (alt:$altQuery)"
-                            break
-                        }
-                        if (nowMillis < matoRouteDownUntilMillis) break
-                    }
-                }
-            }
-
-            if (fetched.isEmpty()) {
-                fetched = staticStore.getRoutePatternsForLine(normalized, nowMillis, activeTripIds)
-                if (fetched.isNotEmpty()) routeSourceTag = "GTFS Statico"
-            }
+            var fetched = staticStore.getRoutePatternsForLine(normalized, nowMillis, activeTripIds)
+            if (fetched.isNotEmpty()) routeSourceTag = "GTFS Statico"
 
             if (fetched.isEmpty()) {
                 fetched = queryOverpassTurinRoute(normalized)
@@ -520,178 +472,6 @@ internal class GttRouteGeometryService(
         }
     }
 
-    private suspend fun queryMatoGraphQl(
-        lineCode: String,
-        todayYyyyMmDd: String,
-        activeTripIds: Set<String> = emptySet(),
-        matchTargetLine: String = lineCode,
-        nowMillis: Long = System.currentTimeMillis(),
-    ): List<RoutePattern> {
-        if (nowMillis < matoRouteDownUntilMillis) return emptyList()
-        val escapedName = lineCode.replace("\"", "")
-        val queries = listOf(
-            """
-            {
-              routes(name: "$escapedName") {
-                shortName
-                patterns {
-                  code
-                  name
-                  directionId
-                  tripsForDate(serviceDate: "$todayYyyyMmDd") {
-                    gtfsId
-                  }
-                  geometry {
-                    lat
-                    lon
-                  }
-                  stops {
-                    gtfsId
-                    code
-                    name
-                    lat
-                    lon
-                  }
-                }
-              }
-            }
-            """.trimIndent(),
-            """
-            {
-              routes(name: "$escapedName") {
-                shortName
-                patterns {
-                  id
-                  name
-                  directionId
-                  tripsForDate(serviceDate: "$todayYyyyMmDd") {
-                    gtfsId
-                  }
-                  patternGeometry {
-                    points
-                  }
-                  stops {
-                    gtfsId
-                    code
-                    name
-                    lat
-                    lon
-                  }
-                }
-              }
-            }
-            """.trimIndent(),
-            """
-            {
-              routes(name: "$escapedName") {
-                shortName
-                patterns {
-                  code
-                  name
-                  directionId
-                  trips {
-                    gtfsId
-                  }
-                  geometry {
-                    lat
-                    lon
-                  }
-                  stops {
-                    gtfsId
-                    code
-                    name
-                    lat
-                    lon
-                  }
-                }
-              }
-            }
-            """.trimIndent(),
-            """
-            {
-              routes(name: "$escapedName") {
-                shortName
-                patterns {
-                  id
-                  name
-                  directionId
-                  patternGeometry {
-                    points
-                  }
-                  stops {
-                    gtfsId
-                    code
-                    name
-                    lat
-                    lon
-                  }
-                }
-              }
-            }
-            """.trimIndent(),
-        )
-        val mediaType = "application/json; charset=utf-8".toMediaType()
-        val client = matoFastHttpClientProvider()
-
-        val endpointOrder = matoEndpoints.indices.sortedBy { if (it == preferredMatoEndpointIdx) 0 else 1 }
-        val queryOrder = queries.indices.sortedBy { if (it == preferredMatoQueryIdx) 0 else 1 }
-        var anyValidGraphQlData = false
-
-        for (epIdx in endpointOrder) {
-            val endpoint = matoEndpoints[epIdx]
-            if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) continue
-            var endpointFailed = false
-            for (qIdx in queryOrder) {
-                if (endpointFailed) break
-                val query = queries[qIdx]
-                try {
-                    val payload = JSONObject().put("query", query).toString()
-                    val request = Request.Builder()
-                        .url(endpoint)
-                        .post(payload.toRequestBody(mediaType))
-                        .header("User-Agent", userAgent)
-                        .header("Accept", "application/json")
-                        .build()
-
-                    currentCoroutineContext().ensureActive()
-                    client.newCall(request).awaitResponse().use { response ->
-                        if (!response.isSuccessful) {
-                            MatoEndpointHealth.recordHttpFailure(endpoint, response.code, nowMillis)
-                            if (response.code == 403 || response.code == 404 || response.code == 405 || response.code >= 500) {
-                                endpointFailed = true
-                            }
-                            continue
-                        }
-                        val body = response.body?.string() ?: continue
-                        val root = runCatching { JSONObject(body) }.getOrNull() ?: continue
-                        val hasErrors = root.optJSONArray("errors")?.let { it.length() > 0 } == true
-                        val hasDataRoutes = root.optJSONObject("data")?.optJSONArray("routes") != null
-                        if (!hasErrors && hasDataRoutes) {
-                            anyValidGraphQlData = true
-                        }
-                        val parsed = GttRouteGeometryParsers.parseMatoGraphQlResponse(body, matchTargetLine, activeTripIds)
-                        if (parsed.isNotEmpty()) {
-                            preferredMatoEndpointIdx = epIdx
-                            preferredMatoQueryIdx = qIdx
-                            matoRouteDownUntilMillis = 0L
-                            consecutiveMatoEmptyCount = 0
-                            return parsed
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    endpointFailed = true
-                    Log.d(TAG, "MATO GraphQL skip su $endpoint: ${e.message}")
-                }
-            }
-        }
-        if (!anyValidGraphQlData || ++consecutiveMatoEmptyCount >= 2) {
-            matoRouteDownUntilMillis = nowMillis + MATO_ROUTE_DOWN_COOLDOWN_MS
-        }
-        return emptyList()
-    }
-
     private suspend fun queryOverpassTurinRoute(lineCode: String): List<RoutePattern> {
         val safeRef = lineCode.replace(OVERPASS_SAFE_REF_REGEX, "")
         if (safeRef.isBlank()) return emptyList()
@@ -738,7 +518,6 @@ internal class GttRouteGeometryService(
     companion object {
         private const val TAG = "GttRouteGeometry"
         private const val ROUTE_CACHE_TTL_MS = 3L * 60L * 60L * 1000L
-        private const val MATO_ROUTE_DOWN_COOLDOWN_MS = 5L * 60L * 1000L
         private val SAFE_ROUTE_KEY_REGEX = Regex("[^A-Z0-9_]")
         private val OVERPASS_SAFE_REF_REGEX = Regex("[^A-Za-z0-9/+\\- ]")
 
