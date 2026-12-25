@@ -11,7 +11,7 @@ import com.tobus.data.preferences.ToBusPreferences
 
 /**
  * Dormant-first AlarmManager scheduler for scheduled bus arrival alerts.
- * - Zero background wakeups outside configured time windows.
+ * - Zero background wakeups outside configured time windows (without exact alarms, a few just before them).
  * - Uses `setExactAndAllowWhileIdle` when the user grants `SCHEDULE_EXACT_ALARM`, giving both
  *   exact window wakeups AND Android's official Foreground Service launch exemption so
  *   [StopArrivalLiveTrackingService] streams live 3-5s MaTO MQTT updates on the lock screen.
@@ -24,6 +24,8 @@ object StopArrivalAlertScheduler {
     private const val FALLBACK_LIVE_TICK_MS = 18_000L
     private const val ACTIVE_WINDOW_WAIT_TICK_MS = 45_000L
     private const val MIN_SCHEDULE_LEAD_MS = 2_000L
+    private const val MAX_INEXACT_DELAY_MS = 3_600_000L
+    private const val INEXACT_DIRECT_WAIT_MS = 5 * 60_000L
 
     fun syncSchedule(context: Context, nowMillis: Long = System.currentTimeMillis()) {
         val appContext = context.applicationContext
@@ -38,6 +40,7 @@ object StopArrivalAlertScheduler {
             win != null && win.windowKey !in completedKeys
         }
 
+        val canExact = StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)
         val nextWakeMillis: Long? = when {
             hasActiveTracks && StopArrivalLiveTrackingService.isServiceRunning ->
                 nowMillis + SERVICE_WATCHDOG_TICK_MS
@@ -49,7 +52,9 @@ object StopArrivalAlertScheduler {
                 rules = rules,
                 nowMillis = nowMillis,
                 completedWindowKeys = completedKeys,
-            )?.startEpochMillis?.coerceAtLeast(nowMillis + MIN_SCHEDULE_LEAD_MS)
+            )?.startEpochMillis
+                ?.let { start -> if (canExact) start else inexactTriggerFor(nowMillis, start) }
+                ?.coerceAtLeast(nowMillis + MIN_SCHEDULE_LEAD_MS)
         }
 
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -60,7 +65,6 @@ object StopArrivalAlertScheduler {
             return
         }
 
-        val canExact = StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)
         runCatching {
             when {
                 canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ->
@@ -83,6 +87,21 @@ object StopArrivalAlertScheduler {
                 }
             }
         }
+    }
+
+    /**
+     * When to ask for an inexact alarm so that even its latest delivery comes before [startMillis].
+     *
+     * Without `SCHEDULE_EXACT_ALARM` (denied by default to new installs since Android 14) the system may deliver up to
+     * 75% of the wait later, one hour at most: a 12:45-13:05 alert set at night could wake up at 13:45, bus gone.
+     * An early wake-up is harmless: no window is open, so the tick makes no request and just gets here again, closer to
+     * the start. In the last 5 minutes the possible delay is under 4 minutes and the start itself is used, which keeps
+     * the extra wake-ups to 4 and spares the few alarms per hour that Doze allows.
+     */
+    private fun inexactTriggerFor(nowMillis: Long, startMillis: Long): Long {
+        val wait = startMillis - nowMillis
+        if (wait <= INEXACT_DIRECT_WAIT_MS) return startMillis
+        return nowMillis + maxOf(wait - MAX_INEXACT_DELAY_MS, wait * 4 / 7)
     }
 
     private fun buildTickPendingIntent(context: Context): PendingIntent {
