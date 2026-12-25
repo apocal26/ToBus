@@ -486,6 +486,21 @@ fun List<StopSearchEntry>.linesCallingAt(stop: TransitStop): List<String> {
     return entry?.lines.orEmpty().filter { it.isNotBlank() }
 }
 
+/**
+ * [text] as it is compared in a search: lowercase, without accents or apostrophes. GTT writes both "CIRIÈ" and "CIRIE'",
+ * people type "cirie", and some keyboards insert a curly apostrophe: 137 stops out of 5129 could not be found with it.
+ */
+fun foldForSearch(text: String): String {
+    val lower = text.lowercase(java.util.Locale.ITALY)
+    // Most names are plain ASCII: no normalizer for them, the whole index is built in one go
+    val plain = if (lower.all { it.code < 128 }) {
+        lower
+    } else {
+        java.text.Normalizer.normalize(lower, java.text.Normalizer.Form.NFD)
+    }
+    return plain.filterNot { it in "'\u2018\u2019\u02BC`\u00B4" || Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
+}
+
 @Immutable
 data class StopSearchEntry(
     val stopId: String,
@@ -502,14 +517,16 @@ data class StopSearchEntry(
     val displayName: String = shortTurinPlaceName(name)
     val headsignSummary: String? = headsigns.take(2).joinToString(" · ").takeIf { it.isNotBlank() }
     internal val searchCodeLower: String = stopCode.lowercase(java.util.Locale.ITALY)
-    internal val searchNameLower: String = name.lowercase(java.util.Locale.ITALY)
-    internal val searchHeadLower: String = buildString {
-        append(headsigns.joinToString(" "))
-        if (lineHeadsigns.isNotEmpty()) {
-            append(' ')
-            append(lineHeadsigns.values.distinct().joinToString(" "))
-        }
-    }.lowercase(java.util.Locale.ITALY)
+    internal val searchNameLower: String = foldForSearch(name)
+    internal val searchHeadLower: String = foldForSearch(
+        buildString {
+            append(headsigns.joinToString(" "))
+            if (lineHeadsigns.isNotEmpty()) {
+                append(' ')
+                append(lineHeadsigns.values.distinct().joinToString(" "))
+            }
+        },
+    )
     internal val searchLinesLower: List<String> = lines.map { it.lowercase(java.util.Locale.ITALY) }
     internal val searchLinesUpper: List<String> = lines.map { it.trim().uppercase().replace(" ", "") }
     private val normalizedLineHeadsigns: Map<String, String> = if (lineHeadsigns.isEmpty()) {

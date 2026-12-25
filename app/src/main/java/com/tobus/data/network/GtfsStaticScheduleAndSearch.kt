@@ -1011,7 +1011,7 @@ object GtfsStaticScheduleAndSearch {
                 .toHashSet()
         }
         // "star 2" is one line name written in two words: joined, or it would be searched as "star" and "2".
-        val trimmed = joinStarLineName(query.trim().lowercase(java.util.Locale.ITALY))
+        val trimmed = joinStarLineName(com.tobus.data.model.foldForSearch(query).trim())
 
         fun passesFilter(entry: StopSearchEntry): Boolean = when (filterMode) {
             StopSearchFilterMode.ALL -> true

@@ -87,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.foldForSearch
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.lineDisplayName
@@ -467,25 +468,32 @@ internal fun buildHighlightedStopTitle(
     highlightColor: Color,
 ): AnnotatedString {
     if (highlightTokens.isEmpty()) return AnnotatedString(title)
-    val lowerTitle = title.lowercase(Locale.ITALY)
+    // Compared as the search does ("cirie" lights up "Ciriè"); [origin] leads each letter back to its place in the title
+    val folded = StringBuilder(title.length)
+    val origin = ArrayList<Int>(title.length)
+    title.forEachIndexed { i, ch ->
+        for (plain in foldForSearch(ch.toString())) {
+            folded.append(plain)
+            origin.add(i)
+        }
+    }
     return buildAnnotatedString {
         append(title)
         for (rawTok in highlightTokens) {
-            val tok = rawTok.trim().lowercase(Locale.ITALY)
-            if (tok.length < 2) continue
-            var start = 0
-            while (start < lowerTitle.length) {
-                val idx = lowerTitle.indexOf(tok, start)
-                if (idx < 0) break
+            val token = foldForSearch(rawTok.trim())
+            if (token.length < 2) continue
+            var idx = folded.indexOf(token)
+            while (idx >= 0) {
+                val last = idx + token.length - 1
                 addStyle(
                     style = SpanStyle(
                         color = highlightColor,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    start = idx,
-                    end = (idx + tok.length).coerceAtMost(title.length),
+                    start = origin[idx],
+                    end = origin[last] + 1,
                 )
-                start = idx + tok.length
+                idx = folded.indexOf(token, last + 1)
             }
         }
     }
