@@ -1,6 +1,8 @@
 package com.tobus.ui.theme
 
+import android.content.Context
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.tobus.data.model.AppVisualStyle
@@ -266,6 +269,41 @@ internal fun buildFallbackExpressiveScheme(
     }
 }
 
+/** The phone's Material You colours, as every Expressive screen and style preview must read them. */
+@RequiresApi(Build.VERSION_CODES.S)
+internal fun systemMaterialYouScheme(context: Context, isDark: Boolean): ColorScheme =
+    (if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).withContainersOnThemeSide(isDark)
+
+/**
+ * The whole app takes for granted that containers are pale in the light theme and deep in the dark one: it draws
+ * `primary`, the green of live data and the other inks on them. With the grey ("monochrome") palette Android does the
+ * opposite: light theme primary #000000 on primaryContainer #3B3B3B, dark theme #FFFFFF on #D4D4D4. The refresh ring
+ * vanished and the selected tab looked like the others. Only the containers on the wrong side are rebuilt, from their
+ * own accent; the coloured palettes are returned unchanged.
+ */
+internal fun ColorScheme.withContainersOnThemeSide(isDark: Boolean): ColorScheme {
+    fun isWrongSide(container: Color) =
+        if (isDark) container.luminance() > MAX_DARK_CONTAINER_LUMINANCE else container.luminance() < MIN_LIGHT_CONTAINER_LUMINANCE
+    fun containerOf(accent: Color) = if (isDark) lerp(accent, Color.Black, 0.62f) else lerp(accent, Color.White, 0.86f)
+    fun inkOf(accent: Color) = if (isDark) lerp(accent, Color.White, 0.60f) else lerp(accent, Color.Black, 0.35f)
+
+    var fixed = this
+    if (isWrongSide(primaryContainer)) {
+        fixed = fixed.copy(primaryContainer = containerOf(primary), onPrimaryContainer = inkOf(primary))
+    }
+    if (isWrongSide(secondaryContainer)) {
+        fixed = fixed.copy(secondaryContainer = containerOf(secondary), onSecondaryContainer = inkOf(secondary))
+    }
+    if (isWrongSide(tertiaryContainer)) {
+        fixed = fixed.copy(tertiaryContainer = containerOf(tertiary), onTertiaryContainer = inkOf(tertiary))
+    }
+    return fixed
+}
+
+// Coloured palettes: about 0.76 in light (tone 90) and 0.06 in dark (tone 30)
+private const val MIN_LIGHT_CONTAINER_LUMINANCE = 0.45f
+private const val MAX_DARK_CONTAINER_LUMINANCE = 0.20f
+
 @Composable
 fun ToBusTheme(
     palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
@@ -282,7 +320,7 @@ fun ToBusTheme(
     val scheme = when {
         !isExpressive -> remember(palette) { buildDarkTranslucentGlassScheme(palette) }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> remember(context, isDark, configuration) {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            systemMaterialYouScheme(context, isDark)
         }
         else -> remember(palette, isDark) { buildFallbackExpressiveScheme(palette, isDark) }
     }

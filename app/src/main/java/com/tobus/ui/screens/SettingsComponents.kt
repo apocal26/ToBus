@@ -39,8 +39,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -95,6 +93,7 @@ import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.systemMaterialYouScheme
 import com.tobus.ui.theme.visualStyle
 
 /**
@@ -215,7 +214,7 @@ internal fun AppVisualStylePickerSection(
     val activePalette = ToBusThemeTokens.palette
     val previewMaterialYouScheme = remember(context, configuration, isDarkTheme, activePalette) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            systemMaterialYouScheme(context, isDarkTheme)
         } else {
             com.tobus.ui.theme.buildFallbackExpressiveScheme(activePalette, isDarkTheme)
         }
