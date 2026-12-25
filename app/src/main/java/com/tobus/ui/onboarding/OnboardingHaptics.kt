@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.tobus.ui.glass.noteHapticRequest
 import java.util.WeakHashMap
 
 /**
@@ -136,6 +137,7 @@ internal class OnboardingHaptics(
         fallbackAmplitudes: IntArray,
         buildComposition: (Vibrator) -> VibrationEffect?,
     ) {
+        noteHapticRequest()
         if (!isSystemHapticsEnabled()) return
         val vib = vibrator
         if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
