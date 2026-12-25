@@ -1,10 +1,12 @@
 package com.tobus.data.network
 
+import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ScheduledStopDeparture
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleStopStatus
 import com.tobus.ui.viewmodel.AlertNotificationsCoordinator
@@ -147,5 +149,44 @@ class StopOutsideDrawnPathTest {
         assertNull(GttStopArrivalsMatching.directionOfScheduledRuns(runs, "Altro", directions))
         assertNull(GttStopArrivalsMatching.directionOfScheduledRuns(runs, null, directions))
         assertEquals(1, GttStopArrivalsMatching.directionOfScheduledRuns(runs.take(1), "Altro", directions))
+    }
+
+    private fun savedAlert(directionId: Int, terminus: String?, stopId: String = "734", code: String = "1659") =
+        StopArrivalAlertRule(
+            id = "a", lineCode = "12", stopId = stopId, stopCode = code, stopName = code, directionId = directionId,
+            terminusName = terminus, lat = 45.03787, lon = 7.63731,
+        )
+
+    @Test
+    fun `an alert saved with the wrong direction is corrected with its terminus`() {
+        val wrongTerminus = patterns[0].terminusName()
+        val fixed = AlertNotificationsCoordinator.withDirection(savedAlert(0, wrongTerminus), patterns, runsDirection = 1)
+        assertEquals(1, fixed.directionId)
+        assertEquals(patterns[1].terminusName(), fixed.terminusName)
+        // The headsign of an arrival was right already
+        val fromArrival = AlertNotificationsCoordinator.withDirection(savedAlert(0, "Porta Nuova"), patterns, 1)
+        assertEquals("Porta Nuova", fromArrival.terminusName)
+    }
+
+    @Test
+    fun `a saved alert follows the only path that calls at its stop`() {
+        val saved = savedAlert(0, null, stopId = "id317", code = "317")
+        assertEquals(1, AlertNotificationsCoordinator.withDirection(saved, patterns, runsDirection = null).directionId)
+    }
+
+    @Test
+    fun `a saved alert stays as it is where both directions call or nothing is known`() {
+        val bothWays = patterns.map { it.copy(stops = it.stops + TransitStop("t", "77", "Cap", 45.05, 7.65, it.directionId)) }
+        val chosen = savedAlert(0, "X", stopId = "t", code = "77")
+        assertEquals(chosen, AlertNotificationsCoordinator.withDirection(chosen, bothWays, runsDirection = null))
+        val unknown = savedAlert(0, "X")
+        assertEquals(unknown, AlertNotificationsCoordinator.withDirection(unknown, patterns, runsDirection = null))
+    }
+
+    @Test
+    fun `the days of a weekday alert skip the weekend`() {
+        val christmasFriday = 1_798_193_400_000L // 25/12/2026
+        assertEquals(listOf(0, 3, 4, 5, 6, 7), ArrivalScheduleCalculator.nextDayOffsets(setOf(1, 2, 3, 4, 5), christmasFriday))
+        assertEquals(listOf(2), ArrivalScheduleCalculator.nextDayOffsets(setOf(7), christmasFriday))
     }
 }
