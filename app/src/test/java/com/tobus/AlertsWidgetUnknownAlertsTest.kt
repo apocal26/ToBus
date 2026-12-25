@@ -2,6 +2,8 @@ package com.tobus
 
 import android.app.Application
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
@@ -53,9 +55,10 @@ class AlertsWidgetUnknownAlertsTest {
         repo.cachedAlerts = emptyList()
         val prefs = ToBusPreferences.getInstance(app)
         if ("35" !in prefs.currentFavoriteLines()) prefs.toggleFavoriteLine("35")
-        shadowOf(AppWidgetManager.getInstance(app)).createWidget(
-            FavoriteAlertsWidgetProvider::class.java,
-            R.layout.widget_favorite_alerts,
+        // Bound without running the provider, which would redraw in the background over this test
+        shadowOf(AppWidgetManager.getInstance(app)).addBoundWidget(
+            73,
+            AppWidgetProviderInfo().apply { provider = ComponentName(app, FavoriteAlertsWidgetProvider::class.java) },
         )
         FavoriteAlertsWidgetCache.saveRows(
             app,

@@ -2,6 +2,7 @@ package com.tobus.widget
 
 import android.app.Application
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
 import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -34,13 +35,13 @@ class MapWidgetOutdatedTest {
     @After
     fun tearDown() = AppLocale.setTestLocaleOverride(null)
 
+    /** The real provider would redraw the new widget in the background, over the one under test. */
+    class PlainProvider : AppWidgetProvider()
+
     private fun widgetAfterEmptyRefresh(dataAgeMinutes: Long, line: String = "4", square: Boolean = false): Pair<String, Boolean> {
-        val (provider, layout) = if (square) {
-            BusMapWidgetSquareProvider::class.java to R.layout.widget_bus_map_square
-        } else {
-            BusMapWidgetProvider::class.java to R.layout.widget_bus_map
-        }
-        val id = shadowOf(manager).createWidget(provider, layout)
+        val layout = if (square) R.layout.widget_bus_map_square else R.layout.widget_bus_map
+        // On a slow machine the real provider had time to write "Scegli linea" over "6 tram" (red CI, 25/12)
+        val id = shadowOf(manager).createWidget(PlainProvider::class.java, layout)
         val view = shadowOf(manager).getViewFor(id)
         view.findViewById<TextView>(R.id.widget_status_text).text = "6 tram"
         view.findViewById<View>(R.id.widget_live_dot).visibility = View.VISIBLE

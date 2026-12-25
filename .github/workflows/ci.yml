@@ -69,5 +69,14 @@ jobs:
             exit 1
           fi
 
+      # The full log needs a GitHub login; annotations are readable by anyone, also through the API
+      - name: Name the failed tests
+        if: failure()
+        run: |
+          if [ -f "${RUNNER_TEMP}/unit-tests.log" ]; then
+            grep -E -A1 "^[^>]+ > .+ FAILED" "${RUNNER_TEMP}/unit-tests.log" | grep -v "^--" | paste -d ' ' - - \
+              | head -10 | sed 's/^/::error title=Failed test::/' || true
+          fi
+
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
