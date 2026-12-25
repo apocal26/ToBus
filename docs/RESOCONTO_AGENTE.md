@@ -78,3 +78,15 @@
 - **Nota sul controllo automatico:** la prima scansione per sottostringhe ha segnalato `mato`, che corrispondeva soltanto alla parola italiana `"stimato"` (con verifica su confine di parola `\bmato\b`: 0 occorrenze). L'hash `f115c88` è citato intenzionalmente sia in *Aspetto e animazioni* (foto aeree 2024 della Regione Piemonte) sia in *Widget* (mappe vettoriali libere).
 - **Non verificato / limiti:** bozza redazionale da rileggere con l'altro agente prima della pubblicazione della release; nessuna modifica al codice dell'app.
 - **Dubbi / difetti notati ma non toccati:** nessuno.
+
+## Compito 5 — Aggiornamento checklist manuale
+
+- **Commit:** `4836d48` (`docs: update manual test checklist for 1.2.0`)
+- **File modificato:** `docs/MANUAL_TEST.md` (mantenuto lo stile esistente; nessuna voce precedente rimossa perché ancora valida).
+- **Voci aggiunte (10):**
+  - Sezione 1: **Due direzioni**, **Ritorno della rete**, **Messaggi di errore**.
+  - Sezione 2: **Colori sulle mappe chiare**, **Vetro e risparmio energetico**, **Goccia trascinabile**, **Interruttori**, **Biglietto nascosto**.
+  - Sezione 3: **Fermata sospesa o spostata**.
+  - Sezione 4: **Widget Fermate e Avvisi**.
+- **Non verificato / limiti:** tutte le caselle sono lasciate vuote (`- [ ]`) perché le prove non sono state eseguite su un telefono fisico.
+- **Dubbi / difetti notati ma non toccati:** nessuno.
