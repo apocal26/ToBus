@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Text of a stop widget without rows. "No departures" is a claim about GTT's service, so it is used only when
  * the board was really read: offline with nothing saved the widget said it with a run due (24/12, stop 1949).
- * [savedBoardTime] is the time of a saved board whose departures have all passed, null otherwise.
+ * [savedBoardTime] is the time of a board whose departures have all passed, or will have when this text shows.
  */
 internal fun stopWidgetEmptyMessage(
     stopName: String,
@@ -594,7 +594,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 val emptyMessage = stopWidgetEmptyMessage(
                     stopName = shortTurinPlaceName(fav.name),
                     filterLines = sortedFilterLines,
-                    savedBoardTime = timeStr.takeIf { savedBoardExpired },
+                    // With rows this text is hidden, until the launcher reads the list again by itself (it restarts, for
+                    // example) after they have all passed: that is not "no departures" either
+                    savedBoardTime = timeStr.takeIf { savedBoardExpired || groupedRows.isNotEmpty() },
                     nothingRead = nothingRead,
                 )
                 views.setTextViewText(R.id.stop_widget_empty_text, emptyMessage)
