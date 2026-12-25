@@ -221,13 +221,13 @@ fun MapOverlayGlassPill(
     Surface(
         modifier = baseMod,
         shape = PillShape,
-        color = fill,
+        color = if (isRealGlass()) Color.Transparent else fill,
         shadowElevation = shadowElevation,
-        border = BorderStroke(borderW, borderBrush),
+        border = if (isRealGlass()) null else BorderStroke(borderW, borderBrush),
     ) {
         Box(
             modifier = Modifier
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                .then(if (isRealGlass()) Modifier.realGlass({ 99.dp }) else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
                 .liquidGlassSpecularPress(
                     interactionSource = interactionSource,
                     pressAlpha = 0.22f,
@@ -709,10 +709,17 @@ fun LiquidGlassOverlaySurface(
                 this.shape = shape
                 clip = true
             }
-            .background(baseBrush, shape)
-            .background(LiquidGlassBrushes.BandTopCatchlightBrush, shape)
-            .background(topSheenBrush, shape)
-            .border(1.2.dp, borderBrush, shape),
+            .then(
+                if (isRealGlass()) {
+                    Modifier.realGlass({ 24.dp }, veil = Color(0xB810141F), blur = 14.dp, edge = 20.dp, bend = 30.dp).background(topSheenBrush, shape)
+                } else {
+                    Modifier
+                        .background(baseBrush, shape)
+                        .background(LiquidGlassBrushes.BandTopCatchlightBrush, shape)
+                        .background(topSheenBrush, shape)
+                        .border(1.2.dp, borderBrush, shape)
+                },
+            ),
         content = content,
     )
 }
