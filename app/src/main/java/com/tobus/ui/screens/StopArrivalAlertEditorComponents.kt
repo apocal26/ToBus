@@ -254,19 +254,12 @@ private fun LineSelectChip(
         animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
         label = "line_chip_corner_$lineCode",
     )
+    // A favourite is told by its star alone: with a tinted fill, like the chosen days below, it looked already chosen
     val chipBg by animateColorAsState(
         targetValue = if (isExpressive) {
-            when {
-                isChosen -> cs.primary
-                isFavorite -> cs.primaryContainer
-                else -> cs.surfaceContainerLowest
-            }
+            if (isChosen) cs.primary else cs.surfaceContainerLowest
         } else {
-            when {
-                isChosen -> primaryAccent
-                isFavorite -> primaryAccent.copy(alpha = 0.14f)
-                else -> GlassRowFill
-            }
+            if (isChosen) primaryAccent else GlassRowFill
         },
         animationSpec = when {
             isReducedMotion -> snap()
@@ -275,7 +268,6 @@ private fun LineSelectChip(
         },
         label = "line_chip_bg_$lineCode",
     )
-    val favRim = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
     Surface(
         modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -290,11 +282,7 @@ private fun LineSelectChip(
         } else {
             BorderStroke(
                 1.dp,
-                when {
-                    isChosen -> LiquidGlassBrushes.HighContrastCircleRimBrush
-                    isFavorite -> favRim
-                    else -> LiquidGlassBrushes.SubtleRowRimBrush
-                },
+                if (isChosen) LiquidGlassBrushes.HighContrastCircleRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
             )
         },
     ) {
@@ -305,7 +293,7 @@ private fun LineSelectChip(
                         Modifier
                     } else {
                         Modifier
-                            .then(if (isChosen || isFavorite) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                            .then(if (isChosen) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
                             .liquidGlassSpecularPress(chipInt, tint = if (isChosen) Color.White else primaryAccent)
                     },
                 )
@@ -317,7 +305,7 @@ private fun LineSelectChip(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = null,
                     tint = if (isExpressive) {
-                        if (isChosen) cs.onPrimary else cs.onPrimaryContainer
+                        if (isChosen) cs.onPrimary else cs.primary
                     } else {
                         if (isChosen) onPrimaryAccent else primaryAccent
                     },
@@ -331,11 +319,7 @@ private fun LineSelectChip(
                     fontWeight = FontWeight.Bold,
                 ),
                 color = if (isExpressive) {
-                    when {
-                        isChosen -> cs.onPrimary
-                        isFavorite -> cs.onPrimaryContainer
-                        else -> cs.onSurface
-                    }
+                    if (isChosen) cs.onPrimary else cs.onSurface
                 } else {
                     if (isChosen) onPrimaryAccent else TextPrimary
                 },
