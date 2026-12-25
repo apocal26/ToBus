@@ -14,6 +14,12 @@ object ArrivalScheduleCalculator {
     const val MIN_REFERENCE_DISTANCE_METERS = 500.0
     const val ARRIVAL_THRESHOLD_METERS = 115.0
     const val ARRIVAL_THRESHOLD_SECONDS = 40L
+
+    /** Up to this distance between stops the city speed of [computeLiveGpsEtaSeconds] holds. */
+    private const val CITY_STOP_GAP_METERS = 350.0
+
+    /** 43 km/h, for the metres beyond [CITY_STOP_GAP_METERS]. */
+    private const val OPEN_ROAD_SPEED_MS = 12.0
     const val LEAD_TIME_GRACE_SECONDS = 30L
     const val MANUAL_TEST_HORIZON_SECONDS = 25L * 60L
     const val PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX = "CAPOLINEA_"
@@ -151,11 +157,15 @@ object ArrivalScheduleCalculator {
      * - Distance-adaptive speed weight: instantaneous speed carries higher weight near the stop
      *   (`<= 800m`: 42%) and gradually yields to Turin's urban cruise baseline on longer stretches
      *   (`>= 2200m`: 22%) so brief traffic-light stops or green-wave bursts don't whip long ETAs.
+     * - Stops far apart ([averageStopGapMeters] over [CITY_STOP_GAP_METERS], suburban lines): the metres beyond are run at
+     *   [OPEN_ROAD_SPEED_MS]. With the city speed alone "5 minutes" left 2.4 on 25/12/2026 where stops are over 550 m apart,
+     *   and under 3 on 56% of the same stretches in the timetable of a weekday rush hour (now 18%). In the city nothing changes.
      */
     fun computeLiveGpsEtaSeconds(
         remainingMeters: Double,
         intermediateStops: Int,
         speedKmh: Float?,
+        averageStopGapMeters: Double? = null,
     ): Long {
         if (remainingMeters <= ARRIVAL_THRESHOLD_METERS) return 20L
         val urbanBaselineMs = 5.4
@@ -167,7 +177,10 @@ object ArrivalScheduleCalculator {
         } else {
             urbanBaselineMs
         }
-        val rawSec = (remainingMeters / movingSpeedMs) + (intermediateStops.coerceAtLeast(0) * 12.0)
+        // One average speed for the whole way, so the countdown does not jump when the bus passes a stop
+        val fastShare = averageStopGapMeters?.let { ((it - CITY_STOP_GAP_METERS) / it).coerceAtLeast(0.0) } ?: 0.0
+        val secondsPerMeter = (1.0 - fastShare) / movingSpeedMs + fastShare / OPEN_ROAD_SPEED_MS
+        val rawSec = remainingMeters * secondsPerMeter + (intermediateStops.coerceAtLeast(0) * 12.0)
         return rawSec.toLong().coerceIn(25L, 48L * 60L)
     }
 
@@ -512,6 +525,7 @@ object ArrivalScheduleCalculator {
                 remainingMeters = approach.remainingMeters,
                 intermediateStops = approach.intermediateStops,
                 speedKmh = approach.bus.speedKmh,
+                averageStopGapMeters = approach.averageStopGapMeters,
             )
             val arrivingNow = approach.remainingMeters <= ARRIVAL_THRESHOLD_METERS ||
                 liveGpsEtaSec <= ARRIVAL_THRESHOLD_SECONDS
@@ -551,6 +565,7 @@ object ArrivalScheduleCalculator {
                 remainingMeters = approach.remainingMeters,
                 intermediateStops = approach.intermediateStops,
                 speedKmh = approach.bus.speedKmh,
+                averageStopGapMeters = approach.averageStopGapMeters,
             )
             if (calibratedEtaSec > maxLeadSec) continue
             if (effectiveMinInitialSec > 0L &&

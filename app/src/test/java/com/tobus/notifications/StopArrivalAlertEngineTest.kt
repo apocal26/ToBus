@@ -1364,14 +1364,9 @@ class StopArrivalAlertEngineTest {
                 name = "Porta Nuova",
                 directionId = 0,
                 segments = listOf(points),
-                stops = listOf(
-                    TransitStop("s0", "100", "Capolinea", 45.0620, 7.6400, 0),
-                    TransitStop("s1", "101", "Intermedia 1", 45.0620, 7.6560, 0),
-                    TransitStop("s2", "102", "Intermedia 2", 45.0620, 7.6720, 0),
-                    TransitStop("s3", "103", "Intermedia 3", 45.0620, 7.6820, 0),
-                    targetStop,
-                    TransitStop("s5", "105", "Porta Nuova", 45.0620, 7.6950, 0),
-                ),
+                // A stop every ~310 m, as in the city: the minutes below are those of a city line
+                stops = (0..11).map { TransitStop("s$it", "${100 + it}", "Fermata $it", 45.0620, 7.6400 + it * 0.0040, 0) } +
+                    listOf(targetStop, TransitStop("s13", "113", "Porta Nuova", 45.0620, 7.6950, 0)),
             ),
         )
         val oneShotRule = sampleRule(leadMinutes = 10).copy(

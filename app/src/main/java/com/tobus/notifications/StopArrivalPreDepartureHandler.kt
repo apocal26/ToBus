@@ -401,6 +401,7 @@ internal suspend fun StopArrivalAlertEngine.processPreDepartureCapolineaTrack(
             remainingMeters = approach.remainingMeters,
             intermediateStops = approach.intermediateStops,
             speedKmh = null,
+            averageStopGapMeters = approach.averageStopGapMeters,
         )
         val promoted = existingTrack.copy(
             lockedVehicleId = approach.bus.vehicleId,

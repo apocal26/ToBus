@@ -968,6 +968,8 @@ object GttFleetAnalyzer {
          * A time of the board between the two agrees with this vehicle.
          */
         val fastestEtaSeconds: Long = estimatedEtaSeconds,
+        /** Average metres from one stop to the next on the way to the target stop; null when the stops are not known. */
+        val averageStopGapMeters: Double? = null,
     ) {
         /** Seconds between [boardEtaSeconds] and the nearest time at which this vehicle can be there; 0 when they agree. */
         fun gapSeconds(boardEtaSeconds: Long): Long =
