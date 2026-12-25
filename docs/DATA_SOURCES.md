@@ -104,6 +104,8 @@ Misura del 25/12/2026, 11:42-11:53, 2.734 letture di tutta la rete contro il mov
 
 **Regola per gli arrivi in fermata.** Se la palina GTT dà passaggi in tempo reale per una linea, per quella linea gli arrivi live di MaTO sono ignorati: prevedono gli stessi mezzi a distanza di minuti e senza matricola, quindi comparirebbero come mezzi in più (fermata 40, linea 33, 24/12/2026 ore 14:50: 6 arrivi live invece di 3). MaTO è usato per intero se la palina non risponde e completa le linee per cui la palina non ha passaggi in tempo reale.
 
+**Linee che la palina non elenca.** Alla ripresa del servizio la palina GTT aggiunge una linea solo pochi minuti prima della prima corsa, o quando è già passata. Le linee del tutto assenti si prendono quindi da MaTO, dal vivo o come "Stimato". Misurato su 12 fermate il 25/12/2026 tra le 14:00 e le 14:32 contro le posizioni dei mezzi: le righe dal vivo di MaTO su linee assenti erano seguite da un passaggio vero 21 volte su 21; delle corse solo in orario ne sono passate 8 su 9 (esclusa la 13+, che la palina elencava come 13B). A servizio normale una linea assente è rara (7 letture su circa 700).
+
 ---
 
 ## 2. Mappe, Geometrie e Sfondo Cartografico

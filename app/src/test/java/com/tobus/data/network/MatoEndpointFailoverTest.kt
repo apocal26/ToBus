@@ -239,6 +239,34 @@ class MatoEndpointFailoverTest {
         assertEquals("Without a Palina board MaTO is used in full", mato, GttStopArrivalsParser.combinePalinaAndMato(emptyList(), mato))
     }
 
+    /**
+     * Stop 200, 25/12/2026 14:06, service starting again after the Christmas break. GTT's board had only line 19, MaTO was
+     * already following the 11 that called at 14:28, and lines 4 and 27 were due before the 19.
+     */
+    @Test
+    fun linesMissingFromThePalinaComeFromMato() {
+        val nowMillis = 1_798_204_006_000L
+        val midnight = 1_798_153_200L
+        val palina = GttStopArrivalsParser.parseGttPalinaJson(
+            """[{"Linea":"19","PassaggiRT":[],"PassaggiPR":["14:39"],"Direzione":"STAZIONE BORGARO"}]""", nowMillis,
+        )
+        fun run(line: String, sec: Int, state: String) =
+            """{"scheduledArrival":$sec,"realtimeArrival":$sec,"realtime":${state == "UPDATED"},"realtimeState":"$state",
+                "serviceDay":$midnight,"trip":{"gtfsId":"gtt:$sec","route":{"shortName":"$line"}}}"""
+        val mato = GttStopArrivalsParser.parseMatoStopTimes(
+            org.json.JSONObject(
+                """{"stoptimesWithoutPatterns":[${run("11", 52_035, "UPDATED")},${run("4", 52_260, "SCHEDULED")},
+                ${run("27", 52_640, "SCHEDULED")},${run("19", 52_740, "SCHEDULED")}]}""",
+            ),
+            nowMillis / 1000, midnight,
+        )
+
+        val board = GttStopArrivalsParser.combinePalinaAndMato(palina, mato).sortedBy { it.arrivalEpochSeconds }
+
+        assertEquals(listOf("11", "4", "27", "19"), board.map { it.lineCode })
+        assertEquals("Only the vehicle MaTO follows is live", listOf("11"), board.filter { it.isRealtime }.map { it.lineCode })
+    }
+
     private companion object {
         // plan.muoversiatorino.it, stop 40, 24/12/2026 14:50, reduced to two trips of line 33.
         const val STOP_40 = """{"data":{"stop":{"stoptimesForPatterns":[{"pattern":{"headsign":"COLLEGNO, STAZIONE","route":{"shortName":"33"}},"stoptimes":[
