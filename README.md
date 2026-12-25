@@ -8,7 +8,7 @@
 [![Android](https://img.shields.io/badge/Android-7.0%2B-10B981?style=flat-square)](#come-installarla)
 [![Gratis](https://img.shields.io/badge/Gratis-Zero%20Pubblicit%C3%A0-F59E0B?style=flat-square)](#privacy-fonti-dati-e-note-legali)
 [![Lingue](https://img.shields.io/badge/Lingue-IT%20%7C%20EN-38BDF8?style=flat-square)](#dettagli-tecnici)
-[![Licenza](https://img.shields.io/badge/Licenza-MIT-94A3B8?style=flat-square)](LICENSE)
+[![Licenza](https://img.shields.io/badge/Licenza-GPLv3-94A3B8?style=flat-square)](LICENSE)
 
 <br />
 
@@ -255,4 +255,8 @@ A ogni tag `v*`, GitHub Actions esegue i test, compila gli APK firmati (`arm64-v
 
 ## Licenza
 
-Il codice di ToBus è distribuito con licenza [**MIT**](LICENSE). Dati, mappe e librerie di terze parti restano soggetti alle rispettive licenze.
+Copyright © 2026 apocal26
+
+Dalla versione 1.2.0 il codice di ToBus è distribuito con licenza [**GNU GPL versione 3**](LICENSE) (`GPL-3.0-only`): puoi usarlo, modificarlo e ridistribuirlo, ma chi distribuisce una versione modificata deve renderne disponibile il codice con la stessa licenza. È fornito senza alcuna garanzia. Le versioni fino alla 1.1.0 restano sotto licenza MIT.
+
+Dati, mappe e librerie di terze parti restano soggetti alle rispettive licenze.
