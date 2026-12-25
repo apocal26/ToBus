@@ -955,6 +955,13 @@ object GtfsStaticScheduleAndSearch {
     internal fun joinStarLineName(lowercaseQuery: String): String =
         STAR_LINE_QUERY_REGEX.replace(lowercaseQuery, "star$1")
 
+    /** "rita" starts a word in "santa rita", not in "santa margherita". */
+    private fun startsAWord(text: String, token: String): Boolean {
+        var at = text.indexOf(token)
+        while (at > 0 && text[at - 1].isLetterOrDigit()) at = text.indexOf(token, at + 1)
+        return at >= 0
+    }
+
     enum class StopSearchFilterMode {
         ALL,
         ACTIVE_LINE,
@@ -1151,8 +1158,12 @@ object GtfsStaticScheduleAndSearch {
                     lineExact -> score += 55.0
                     nameLower.startsWith(tok) -> score += 70.0
                     codeLower.startsWith(tok) -> score += 65.0
-                    nameLower.contains(tok) -> score += 45.0
-                    headLower.contains(tok) -> score += 28.0
+                    startsAWord(nameLower, tok) -> score += 62.0
+                    // Low enough that the two line bonuses below (18 + 8) never lift it above a whole word
+                    nameLower.contains(tok) -> score += 35.0
+                    // Found, but worth nothing: "molinette" with line 9 selected gave Carlo Alberto (9 to Ospedale
+                    // Molinette) before Molinette itself
+                    headLower.contains(tok) -> Unit
                     else -> {
                         allMatch = false
                         break
@@ -1162,6 +1173,9 @@ object GtfsStaticScheduleAndSearch {
             if (!allMatch) continue
             unfilteredMatches++
             if (!passesFilter(entry)) continue
+            // The name as typed goes above the bonuses below. Without this 27 stops were cut off by the limit when
+            // searched by their own full name ("Chivasso", "Susa").
+            if (nameLower == trimmed) score += 60.0 else if (nameLower.startsWith(trimmed)) score += 20.0
 
             if (normPref.isNotEmpty() && normPref in entry.searchLinesUpper) {
                 score += 18.0
