@@ -4,6 +4,7 @@ import com.tobus.data.model.AppLocale
 import com.tobus.data.model.LineSummary
 import com.tobus.data.network.GttRepositoryDiskCache
 import com.tobus.ui.components.formatLineTileCountLabel
+import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +48,23 @@ class OfflineLineCountsTest {
         assertTrue(areLineCountsExpired(now - 8 * 60 * minute, now))
         assertTrue(GttRepositoryDiskCache.ACTIVE_LINES_CACHE_TTL_MS <= 10 * minute)
         assertFalse(areLineCountsExpired(now, now))
+    }
+
+    @Test
+    fun savedCountsKeepTheirRealAge() {
+        val dir = Files.createTempDirectory("tobus").toFile()
+        try {
+            val cache = GttRepositoryDiskCache(dir)
+            assertEquals("Nothing saved", 0L, cache.activeLinesSavedAtMillis())
+            cache.saveActiveLinesCache(lines)
+            dir.listFiles()!!.single().setLastModified(now - 4 * minute)
+
+            // App opened offline 4 minutes later: still good now, too old 2 minutes after that
+            assertFalse(areLineCountsExpired(cache.activeLinesSavedAtMillis(), now))
+            assertTrue(areLineCountsExpired(cache.activeLinesSavedAtMillis(), now + 2 * minute))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

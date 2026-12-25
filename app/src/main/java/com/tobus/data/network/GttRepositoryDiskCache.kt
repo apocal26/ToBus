@@ -243,6 +243,9 @@ internal class GttRepositoryDiskCache(
         return emptyList()
     }
 
+    /** When the counts given by [getCachedActiveLinesFast] were read from the feeds; 0 = nothing saved. */
+    fun activeLinesSavedAtMillis(): Long = activeLinesCacheFile.lastModified()
+
     fun saveActiveLinesCache(lines: List<LineSummary>) {
         runCatching {
             val sb = StringBuilder(lines.size * 10)
