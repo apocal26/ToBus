@@ -623,6 +623,14 @@ internal fun InteractiveStopSignBadge(
                         startX = poleLeft,
                         endX = poleRight,
                     )
+                    // The board hides the light from the top of the post: without it the board looks glued on
+                    val boardShadeTop = iso(0f, 0f, zBot).y
+                    val boardShadeBottom = boardShadeTop + (poleRect.bottom - boardShadeTop) * 0.62f
+                    val boardShadeBrush = Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.46f), Color.Transparent),
+                        startY = boardShadeTop,
+                        endY = boardShadeBottom,
+                    )
                     val poleHighlightX = poleLeft + poleHalfW * 0.58f
                     val poleHighlightStroke = (w * 0.011f).coerceIn(0.65f, 1.3f)
 
@@ -711,6 +719,12 @@ internal fun InteractiveStopSignBadge(
                         val cy = yInnerL - ledMarginY - ledSlotY * (idx + 0.5f)
                         iso(0f, cy, ledZMid)
                     }
+                    // Light of the four LEDs on the dark glass around them
+                    val ledPanelLightBrush = Brush.radialGradient(
+                        colors = listOf(palette.ledActiveColor, palette.ledActiveColor.copy(alpha = 0f)),
+                        center = iso(0f, 0f, ledZMid),
+                        radius = STOP_SIGN_BOARD_WIDTH * 0.50f * isoScale,
+                    )
                     val ledGlowR = (isoScale * 0.068f).coerceIn(1.3f, 3.0f)
 
                     val metroPlateZTop = ledPanelZBot - boardH * 0.038f
@@ -848,6 +862,23 @@ internal fun InteractiveStopSignBadge(
                         close()
                     }
 
+                    // Soft edges and a thin second streak, as on real glass: a flat strip looked like a white sticker on the
+                    // LEDs. The gradient runs across the strip, whose sides lean by 2 * skew (0.56) over 1.24 of its height.
+                    val glintNormal = Offset(1.24f, 0.56f) / hypot(1.24f, 0.56f)
+                    val glintHalf = glintNormal * (glintW * 0.5f * glintNormal.x)
+                    fun glintStop(alpha: Float) = palette.glintColor.copy(alpha = alpha)
+                    val glintBrush = Brush.linearGradient(
+                        0.00f to glintStop(0f),
+                        0.30f to glintStop(0.80f),
+                        0.46f to glintStop(1f),
+                        0.68f to glintStop(0f),
+                        0.78f to glintStop(0f),
+                        0.87f to glintStop(0.62f),
+                        1.00f to glintStop(0f),
+                        start = faceCenter - glintHalf,
+                        end = faceCenter + glintHalf,
+                    )
+
                     // Clipped & inset catchlight ridges (zero protruding corner whiskers!)
                     val ridgeInset = bodyCornerR * 1.32f
                     val ridgeFrontTop = insetSegment(pTopFL, pTopFR, ridgeInset)
@@ -902,6 +933,12 @@ internal fun InteractiveStopSignBadge(
                                     cap = StrokeCap.Round,
                                 )
 
+                                drawRect(
+                                    brush = boardShadeBrush,
+                                    topLeft = Offset(poleLeft, boardShadeTop),
+                                    size = Size(poleHalfW * 2f, boardShadeBottom - boardShadeTop),
+                                )
+
                                 // 3. Sculpted 3D totem head (base seam seal prevents 1px corner pinhole)
                                 drawPath(path = outerOutline, color = palette.faceTop)
                                 drawPath(path = flankPath, brush = flankBrush)
@@ -928,6 +965,9 @@ internal fun InteractiveStopSignBadge(
                                 // Band 1: Recessed electronic GTT LED visor + 4 micro-LEDs
                                 // On Metro totem, keep the slim visor calm & understated at rest so the red M dominates cleanly
                                 drawPath(path = ledPanelPath, color = palette.ledPanelFill)
+                                // The metro visor stays calm at rest, so its light follows the wave and the pulse only
+                                val panelLight = if (wave >= -0.5f) 0.26f else (if (isMetro) 0f else 0.20f) + pulse * 0.16f
+                                drawPath(path = ledPanelPath, brush = ledPanelLightBrush, alpha = panelLight)
                                 drawPath(path = ledPanelPath, color = palette.ledPanelBorder, style = visorBorderStroke)
 
                                 val metroLedRestScale = if (isMetro && !hasImminentArrival && wave < -0.5f) 0.42f else 1f
@@ -1012,7 +1052,8 @@ internal fun InteractiveStopSignBadge(
                                     translate(left = glintShiftPx) {
                                         drawPath(
                                             path = frontGlintPath,
-                                            color = palette.glintColor.copy(alpha = glintAlphaBoost),
+                                            brush = glintBrush,
+                                            alpha = glintAlphaBoost,
                                         )
                                     }
                                 }
