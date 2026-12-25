@@ -225,8 +225,9 @@ internal object GttVehicleMergeEngine {
      * GTT's positions carry no run: usually BusOne or MaTO add it. Until they answer (first seconds after opening the
      * app) the run comes from GTT's own [activeTripUpdates]. Without it the direction was guessed from the heading: on
      * 25/12/2026 at 11:39 tram 1364, leaving stop 1949, was announced there "in 10 min" as live. Only a run that has
-     * already departed counts, because GTT ties the next one to the vehicle minutes before the turnaround: measured on
-     * the whole network, 503 directions right out of 503 (96% without this check).
+     * already departed counts, because GTT ties the next one to the vehicle minutes before the turnaround. Measured on the
+     * whole network (2,734 readings): vehicles taken for approaching while going the other way from 74 to 23, no new one.
+     * Known limit: a vehicle leaving its terminus early keeps the finished run for a few minutes (4 right ones lost).
      *
      * Safety guards:
      * - Never overwrites an already-declared `bus.directionId`.
