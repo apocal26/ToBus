@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,16 +96,7 @@ internal fun AlertsEmptyShelter(modifier: Modifier = Modifier) {
     val busLamps = remember { Animatable(0f) }
     val trip = remember { arrayOfNulls<Job>(1) }
 
-    suspend fun lightLamp() {
-        // A tube that catches at the second try, then goes back to its evening glow
-        lamp.animateTo(0f, keyframes {
-            durationMillis = 1500
-            0.9f at 60
-            0.1f at 130
-            1f at 220
-            1f at 800
-        })
-    }
+    suspend fun lightLamp() = lamp.flicker(rest = 0f)
 
     suspend fun arrive() = coroutineScope {
         launch { body.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 90f)) }
@@ -235,6 +227,64 @@ internal fun AlertsEmptyShelter(modifier: Modifier = Modifier) {
                     if (isAtTheEnds) {
                         drawRect(ends, Offset(roadStart, 0f), Size(roadEnd - roadStart, size.height), blendMode = BlendMode.DstIn)
                         drawContext.canvas.restore()
+                    }
+                }
+            },
+    )
+}
+
+/** A tube that catches at the second try, then goes back to [rest]. */
+private suspend fun Animatable<Float, *>.flicker(rest: Float) {
+    animateTo(rest, keyframes {
+        durationMillis = 1500
+        0.9f at 60
+        0.1f at 130
+        1f at 220
+        1f at 800
+    })
+}
+
+/** Low enough to put out the glow that [ShelterModel] has at rest. */
+private const val LAMP_OUT = -0.3f
+
+/**
+ * The shelter alone, beside the words of a stop card without arrivals. No bus here: one coming would tell what the card
+ * denies. Its lamp catches as the card opens and at each tap; with [isLit] false (feeds not answering) it goes out again.
+ * As in [AlertsEmptyShelter] nothing for TalkBack and no frames at rest.
+ */
+@Composable
+internal fun EmptyStopShelter(isLit: Boolean, modifier: Modifier = Modifier) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val accent = ToBusThemeTokens.primaryAccent
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val rest = if (isLit) 0f else LAMP_OUT
+    val lamp = remember { Animatable(rest) }
+    // The card is rebuilt at every rotation: the lamp catches only the first time
+    var hasBeenLit by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isLit) {
+        if (isLit && !hasBeenLit && !isReducedMotion) lamp.flicker(rest) else lamp.snapTo(rest)
+        hasBeenLit = true
+    }
+    val palette = rememberMiniaturePalette(accent)
+
+    Spacer(
+        modifier = modifier
+            .size(width = 74.dp, height = 52.dp)
+            .clearAndSetSemantics { testTag = "empty_stop_shelter" }
+            .pointerInput(isReducedMotion, rest) {
+                detectTapGestures {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    if (!isReducedMotion) scope.launch { lamp.flicker(rest) }
+                }
+            }
+            .drawWithCache {
+                // From the end of the shadow to the end of the roof, and from the far side of the roof to the ground
+                val u = minOf(size.width / 80f, size.height / 54f)
+                val shelter = ShelterModel(u, palette, accent)
+                onDrawBehind {
+                    translate(left = -(SHELTER_START - 18f) * u, top = size.height - 3f * u) {
+                        with(shelter) { draw(lamp.value) }
                     }
                 }
             },

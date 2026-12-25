@@ -5,8 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.TransitStop
@@ -72,5 +76,44 @@ class StopCardOfflineMessageTest {
             composeRule.onNodeWithText(none).assertDoesNotExist()
             composeRule.onNodeWithText(unknown).assertIsDisplayed()
         }
+    }
+
+    /** The shelter beside the message leaves its place to the timetables on a short card, and never stands at a metro station. */
+    @Test
+    fun theShelterStandsOnlyWhereItBelongs() {
+        var height by mutableStateOf(320.dp)
+        var stop by mutableStateOf(TransitStop("1041", "1949", "D'Azeglio", 45.05958, 7.68749, directionId = 0))
+        composeRule.setContent {
+            ToBusTheme(visualStyle = AppVisualStyle.LIQUID_GLASS, darkThemeOverride = true) {
+                SelectedStopArrivalsCard(
+                    stop = stop,
+                    terminusName = "",
+                    selectedLine = "9",
+                    arrivals = emptyList(),
+                    isLoading = false,
+                    isFavorite = false,
+                    isLightBasemap = false,
+                    nowMillis = 1_798_185_600_000L,
+                    colorByDirection = true,
+                    onToggleFavorite = {},
+                    onRefresh = {},
+                    onArrivalTap = { _, _ -> },
+                    onClose = {},
+                    maxScrollHeight = height,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("empty_stop_shelter").assertIsDisplayed().performTouchInput { click() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nessun passaggio", substring = true).assertIsDisplayed()
+
+        height = 150.dp
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("empty_stop_shelter").assertDoesNotExist()
+
+        height = 320.dp
+        stop = TransitStop("8210", "8210", "Porta Nuova", 45.0622, 7.6785, directionId = 0)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("empty_stop_shelter").assertDoesNotExist()
     }
 }
