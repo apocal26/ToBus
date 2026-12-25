@@ -2,14 +2,15 @@
 <resources>
     <!-- Liquid Glass Light (Frosted Alabaster) widget tokens -->
     <color name="widget_glass_surface">#EDF3F7FC</color>
-    <color name="widget_glass_surface_stroke">#E6FFFFFF</color>
     <color name="widget_glass_card">#D6FFFFFF</color>
     <color name="widget_glass_card_stroke">#B8CBD5E1</color>
+    <color name="widget_glass_card_light">#F2FFFFFF</color>
+    <color name="widget_glass_rim_light">#FFFFFFFF</color>
+    <color name="widget_glass_rim">#C7C3CEDC</color>
+    <color name="widget_glass_rim_reflection">#E0A3B1C4</color>
 
     <color name="widget_glass_pill">#EEF8FAFC</color>
-    <color name="widget_glass_pill_stroke">#B8CBD5E1</color>
     <color name="widget_glass_refresh_bg">#F2FFFFFF</color>
-    <color name="widget_glass_refresh_stroke">#B8CBD5E1</color>
     <color name="widget_glass_refresh_tint">#FF0F172A</color>
 
     <color name="widget_glass_on_surface">#FF0F172A</color>
@@ -69,11 +70,11 @@
 
     <!-- Fixed Light Glass tokens for explicit Light/Classic map theme override -->
     <color name="widget_glass_light_surface">#EDF3F7FC</color>
-    <color name="widget_glass_light_surface_stroke">#E6FFFFFF</color>
+    <color name="widget_glass_light_rim_light">#FFFFFFFF</color>
+    <color name="widget_glass_light_rim">#C7C3CEDC</color>
+    <color name="widget_glass_light_rim_reflection">#E0A3B1C4</color>
     <color name="widget_glass_light_map_pill">#EEF8FAFC</color>
-    <color name="widget_glass_light_map_pill_stroke">#B8CBD5E1</color>
     <color name="widget_glass_light_refresh_bg">#F2FFFFFF</color>
-    <color name="widget_glass_light_refresh_stroke">#B8CBD5E1</color>
     <color name="widget_glass_light_refresh_tint">#FF0F172A</color>
     <color name="widget_glass_light_on_surface">#FF0F172A</color>
     <color name="widget_glass_light_on_surface_variant">#FF475569</color>
@@ -81,11 +82,11 @@
 
     <!-- Fixed Dark Glass tokens for explicit Dark/Satellite map theme override -->
     <color name="widget_glass_dark_surface">#E60D1119</color>
-    <color name="widget_glass_dark_surface_stroke">#4094A3B8</color>
+    <color name="widget_glass_dark_rim_light">#B8FFFFFF</color>
+    <color name="widget_glass_dark_rim">#30FFFFFF</color>
+    <color name="widget_glass_dark_rim_reflection">#66FFFFFF</color>
     <color name="widget_glass_dark_map_pill">#E6131824</color>
-    <color name="widget_glass_dark_map_pill_stroke">#47FFFFFF</color>
     <color name="widget_glass_dark_refresh_bg">#E6131824</color>
-    <color name="widget_glass_dark_refresh_stroke">#47FFFFFF</color>
     <color name="widget_glass_dark_refresh_tint">#FFF8FAFC</color>
     <color name="widget_glass_dark_on_surface">#FFF8FAFC</color>
     <color name="widget_glass_dark_on_surface_variant">#B8CBD5E1</color>
