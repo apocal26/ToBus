@@ -659,14 +659,9 @@ private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
     bottomAlpha = 0.25f,
 )
 
-internal fun computeExpressiveBottomBarWidth(
-    isExpressive: Boolean,
-    fontScale: Float,
-): Dp = if (isExpressive) {
-    (284f + ((fontScale - 1f).coerceIn(0f, 0.4f) * 130f)).dp.coerceIn(284.dp, 336.dp)
-} else {
-    284.dp
-}
+/** Widens with the system text size, or "Impostazioni" would touch the edge of its pill. Still fits a 360 dp phone. */
+internal fun computeBottomBarWidth(fontScale: Float): Dp =
+    (284f + (fontScale - 1f).coerceAtLeast(0f) * 170f).dp.coerceAtMost(336.dp)
 
 @Composable
 internal fun FloatingGlassBottomBarContent(
@@ -682,14 +677,11 @@ internal fun FloatingGlassBottomBarContent(
     val primaryAccent = ToBusThemeTokens.primaryAccent
 
     val density = LocalDensity.current
-    val targetWidth = computeExpressiveBottomBarWidth(
-        isExpressive = isExpressive,
-        fontScale = density.fontScale,
-    )
+    val targetWidth = computeBottomBarWidth(density.fontScale)
 
     BoxWithConstraints(
         modifier = modifier
-            .widthIn(min = 284.dp, max = if (isExpressive) 336.dp else 284.dp)
+            .widthIn(min = 284.dp, max = 336.dp)
             .width(targetWidth)
             .height(60.dp)
             .padding(5.dp),

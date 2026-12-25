@@ -545,7 +545,7 @@ internal fun StopLineTimetableContent(
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = TextPrimary.copy(alpha = 0.68f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1306,7 +1306,7 @@ internal fun StopLineTimetableContent(
                                     ),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                     color = TextPrimary.copy(alpha = 0.80f),
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }

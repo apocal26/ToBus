@@ -701,7 +701,7 @@ internal fun NotificationsAlertsSettingsSection(
                                 text = tr("Avvisi di arrivo alla fermata", "Stop arrival alerts"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
