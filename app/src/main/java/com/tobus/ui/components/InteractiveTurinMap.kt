@@ -409,6 +409,9 @@ fun InteractiveTurinMap(
         { !lifecycleController.isDestroyed && !mapView.isDestroyed }
     }
 
+    val drawnLineBuses = remember { LastDrawn() }
+    val drawnExternalBus = remember { LastDrawn() }
+
     fun pushLineBusesToStyle(style: Style, t: Float = busMotionProgress.value) {
         if (!isMapAlive() || !style.isFullyLoaded) return
         runCatching {
@@ -432,7 +435,7 @@ fun InteractiveTurinMap(
                 showVehicleLabels = latestShowVehicleLabels,
                 crowdedVehicleIds = latestCrowdedVehicleIds,
             )
-            source.setGeoJson(fc)
+            if (drawnLineBuses.isNew(source, fc)) source.setGeoJson(fc)
         }
     }
 
@@ -444,7 +447,8 @@ fun InteractiveTurinMap(
             val pose = ext?.let { currentPoseForBus(it, t) }
             val isExtCrowded = ext != null &&
                 (latestCrowdedVehicleIds.contains(ext.vehicleId) || latestCrowdedVehicleIds.contains(ext.label))
-            source.setGeoJson(buildExternalBusFeatureCollection(ext, pose, isCrowded = isExtCrowded))
+            val fc = buildExternalBusFeatureCollection(ext, pose, isCrowded = isExtCrowded)
+            if (drawnExternalBus.isNew(source, fc)) source.setGeoJson(fc)
         }
     }
 

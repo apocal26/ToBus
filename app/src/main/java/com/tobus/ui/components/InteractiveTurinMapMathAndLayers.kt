@@ -65,6 +65,23 @@ internal data class AnimatedBusPose(
     val bearing: Float?,
 )
 
+/**
+ * What a map source is showing, to leave the map alone when an update changes nothing: a new position every couple of
+ * seconds, often of a stopped bus, reaches the map from two effects, and each time MapLibre draws about 20 frames.
+ */
+internal class LastDrawn {
+    private var source: Any? = null
+    private var data: Any? = null
+
+    /** True, and remembers [newData], unless [target] already shows it. A reloaded style has new, empty sources. */
+    fun isNew(target: Any, newData: Any): Boolean {
+        if (source === target && data == newData) return false
+        source = target
+        data = newData
+        return true
+    }
+}
+
 internal class CameraFollowRefs {
     var activeInitialFlyToken: Long = 0L
     var activeFollowAnimToken: Long = 0L
