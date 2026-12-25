@@ -1,5 +1,6 @@
 package com.tobus.ui
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,7 @@ import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.viewmodel.UserLocationState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -310,5 +312,40 @@ class StopSearchSheetUiTest {
         composeRule.onNodeWithTag("close_line_picker_button").assertIsDisplayed()
         composeRule.onNodeWithTag("stop_search_item_40").assertIsDisplayed()
         composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
+    }
+
+    /** The title turned into "Near you" above the stops of line 9, 2 to 5 km away, and stayed so (seen on 25/12). */
+    @Test
+    fun positionArrivingWhileTheListIsOpen_searchesAgain() {
+        val location = mutableStateOf<UserLocationState?>(null)
+        var searches = 0
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    favoriteLines = emptyList(),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = location.value,
+                    onSelectLine = {},
+                    onSearchStops = { searches += 1 },
+                    onSelectStop = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+        val before = searches
+
+        location.value = UserLocationState(lat = 45.0628, lon = 7.6788, accuracyMeters = 5f, updatedAtMillis = 1L)
+        composeRule.waitForIdle()
+        assertEquals(before + 1, searches)
+
+        // Later fixes come every few seconds: they must not restart the search under the finger
+        location.value = UserLocationState(lat = 45.0629, lon = 7.6788, accuracyMeters = 5f, updatedAtMillis = 2L)
+        composeRule.waitForIdle()
+        assertEquals(before + 1, searches)
     }
 }
