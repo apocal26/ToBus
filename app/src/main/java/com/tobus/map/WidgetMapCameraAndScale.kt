@@ -15,6 +15,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.tr
+import com.tobus.data.network.GttStopArrivalsMatching
 import com.tobus.data.preferences.ToBusPreferences
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -140,6 +141,20 @@ object WidgetMapCameraAndScale {
         val targetDir = directionFilter.directionId ?: return patterns
         val matching = patterns.filter { it.directionId == targetDir }
         return matching.ifEmpty { patterns }
+    }
+
+    /**
+     * [favoriteStops] with the direction the drawn paths of [lineCode] give to those saved on it. The saved one is a guess
+     * when the stop was starred while looking at another line: with a direction filter the stop vanished from its own map.
+     */
+    fun withDirectionOnLine(
+        favoriteStops: List<FavoriteStop>,
+        lineCode: String,
+        patterns: List<RoutePattern>,
+    ): List<FavoriteStop> = favoriteStops.map { fav ->
+        if (!fav.lineCode.equals(lineCode, ignoreCase = true)) return@map fav
+        val direction = GttStopArrivalsMatching.resolveStopDirectionOnLinePatterns(fav.toTransitStop(), patterns)
+        if (direction == null || direction == fav.directionId) fav else fav.copy(directionId = direction)
     }
 
     /**
