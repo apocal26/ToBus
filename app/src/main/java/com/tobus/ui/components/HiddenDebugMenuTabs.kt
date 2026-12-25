@@ -188,6 +188,18 @@ internal fun DebugStatusAndSourcesTab(
                     )
                 }
             }
+            // "MaTO Live" above is the positions (MQTT): the stop boards come from another server
+            runtime?.let {
+                DebugStatusRow(
+                    label = "Arrivi MaTO",
+                    value = it.matoArrivals ?: "Nessuna fermata aperta",
+                    accent = when {
+                        it.isMatoArrivalsDown -> redInk
+                        it.matoArrivals == null -> TextPrimary
+                        else -> okInk
+                    },
+                )
+            }
             runtime?.sourceMotion?.takeIf { it.isNotEmpty() }?.forEach { m ->
                 DebugDetailNote(
                     text = "${m.sourceName}: ${m.statusLabel} · nonDep=${m.observedNonDepot} · moto=${m.movingCount} · fermi=${m.stuckCount}",
@@ -758,6 +770,7 @@ internal fun buildFullDiagnosticReportText(
             add("Fonti: " + uiState.sourceStatuses.joinToString(" | ") { "${it.name}=${if (it.isOnline) "ON" else "OFF"}(${it.detail})" })
         }
         if (runtime != null) {
+            add("Arrivi MaTO: ${runtime.matoArrivals ?: "-"}")
             if (runtime.sourceMotion.isNotEmpty()) {
                 add("Motion: " + runtime.sourceMotion.joinToString(" | ") { "${it.sourceName}:${it.statusLabel} nonDep=${it.observedNonDepot} mov=${it.movingCount} stuck=${it.stuckCount}" })
             }

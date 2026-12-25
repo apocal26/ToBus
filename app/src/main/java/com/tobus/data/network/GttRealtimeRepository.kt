@@ -359,6 +359,9 @@ class GttRealtimeRepository private constructor(context: Context) {
         val depotPolygonsLoaded: Int = 0,
         val depotTotalCount: Int = 0,
         val lastDepotLoadSummary: String = "",
+        /** Last stop board asked to MaTO (GraphQL); `null` if none yet. */
+        val matoArrivals: String? = null,
+        val isMatoArrivalsDown: Boolean = false,
         val verifiedGraceCount: Int = 0,
         val kinematicTrackedCount: Int = 0,
     )

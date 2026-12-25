@@ -27,7 +27,21 @@ internal object MatoEndpointHealth {
         blockedUntilMillis[endpoint] = nowMillis + cooldownMs
     }
 
+    /** Outcome of the last stop board asked to MaTO, for the debug menu. [failures] maps each host to its reason. */
+    data class ArrivalsOutcome(val atMillis: Long, val arrivals: Int, val failures: Map<String, String>, val answered: Boolean) {
+        fun describe(nowMillis: Long): String {
+            val age = "${((nowMillis - atMillis) / 1000L).coerceAtLeast(0L)} s fa"
+            if (answered) return "$arrivals arrivi · $age"
+            return "Guasto · $age (" + failures.entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "in pausa" } + ")"
+        }
+    }
+
+    /** `null` until a stop is opened. The positions (MQTT) have their own row and can work while the boards do not. */
+    @Volatile
+    var lastArrivals: ArrivalsOutcome? = null
+
     fun reset() {
+        lastArrivals = null
         blockedUntilMillis.clear()
     }
 }

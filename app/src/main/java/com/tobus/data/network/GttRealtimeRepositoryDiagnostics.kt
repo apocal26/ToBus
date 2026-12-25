@@ -65,6 +65,8 @@ internal fun GttRealtimeRepository.getDebugRuntimeTelemetryImpl(): GttRealtimeRe
         depotPolygonsLoaded = depots.count { it.hasVerifiedPolygon },
         depotTotalCount = depots.size,
         lastDepotLoadSummary = depotGeometryService.lastDepotLoadSummary,
+        matoArrivals = MatoEndpointHealth.lastArrivals?.describe(System.currentTimeMillis()),
+        isMatoArrivalsDown = MatoEndpointHealth.lastArrivals?.answered == false,
         verifiedGraceCount = verifiedDropoutGraceCache.size,
         kinematicTrackedCount = kinematicTracker.size,
     )
