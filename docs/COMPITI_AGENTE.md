@@ -172,11 +172,38 @@ Spunta solo ciò che hai provato davvero su un telefono: se non ne hai uno, lasc
 `README.md` descrive la 1.1.0. Aggiorna le frasi non più vere e aggiungi al massimo 5 righe sulle novità più utili, prese dal compito 4.
 Non toccare le immagini, la sezione privacy, le fonti dati e le note legali.
 
+## Compito 7. Spazio sprecato nel widget mappa 2x2
+
+**Difetto (visto da chi usa l'app, 25/12, linea 4).** Nel widget mappa quadrato il percorso occupa una striscia in mezzo: ai lati resta
+molta mappa vuota, mentre il capolinea in alto finisce sotto il pulsante di aggiornamento e quello in basso sotto la pillola dell'ora.
+Sull'emulatore il "2x2" è circa 172 x 224 dp, cioè più alto che largo.
+
+**Da dove viene.** L'inquadratura si calcola in `app/src/main/java/com/tobus/map/TransitMapBitmapRenderer.kt`:
+`computeWidgetAutoFitPadding(...)` dà i margini (`isCompactSquare = true` per questo widget) e la camera li applica a tutto il rettangolo.
+È un margine uguale per tutta la larghezza, quindi non sa che in alto e in basso l'ingombro è solo negli angoli. La disposizione è in
+`app/src/main/res/layout/widget_bus_map_square.xml`: pillola della linea in alto a sinistra, pulsante in alto a destra, ora in basso a
+sinistra, credito in basso a destra. Per una linea lunga e verticale il limite è l'altezza: allargare i lati da solo non cambia nulla.
+
+**Cosa fare.**
+1. Scrivi prima un test in `WidgetFramingAndScalingTest.kt` che riproduca il difetto: percorso vero della linea 4 semplificato (una
+   decina di punti, da Falchera a Strada del Drosso), widget 172 x 224 dp, e verifica che i due capolinea **non** cadano sotto i quattro
+   elementi negli angoli. Deve fallire.
+2. Correggi spostando l'inquadratura dentro lo spazio libero: prova, a parità di zoom, piccoli spostamenti orizzontali e verticali e
+   scegli quello che lascia liberi i capolinea. Se non basta, riduci lo zoom il meno possibile.
+3. Rendi gli angoli meno ingombranti solo se resta leggibile: pulsante visibile più piccolo, ma area toccabile di almeno 48 dp.
+4. Il credito della mappa deve restare leggibile: lo chiede la licenza e lo controlla `WidgetMapCreditTest`.
+
+**Non cambiare** il widget largo (4x2, 4x3), i dati mostrati, né le altre modalità di inquadratura (intorno alla fermata o a me). Non
+togliere elementi: se pensi che uno sia di troppo, scrivilo nel resoconto con una foto.
+
+**Verifica.** Linee 4 (lunga e verticale), 15 (diagonale), una orizzontale, una circolare e la metro; dimensioni 110 x 110, 160 x 160,
+172 x 224 dp; i due stili, tema chiaro e scuro. Foto prima e dopo nel resoconto.
+
 ---
 
 ## Ordine e consegna
 
-Ordine: 1, 4, 5, 3, 2, 6. Meglio tre compiti chiusi bene che sei a metà. Fai push dopo ogni compito e controlla che la CI sia verde.
+Ordine: 1, 7, 4, 5, 3, 2, 6. Meglio tre compiti chiusi bene che sette a metà. Fai push dopo ogni compito e controlla che la CI sia verde.
 
 Alla fine crea `docs/RESOCONTO_AGENTE.md` con, per ogni compito: cosa è stato fatto e in quale commit; quali test sono stati aggiunti; cosa
 hai visto davvero e su che dispositivo; cosa resta o non hai potuto verificare; dubbi e difetti notati ma non toccati. Non unire il
