@@ -851,13 +851,21 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         }
     }
 
+    /**
+     * When the weekly refresh last failed with a usable file on disk. Every timetable, path and stop search passes through
+     * [ensureGtfsZipReady] one at a time: with GTT not answering each waited for its own attempt, up to 15 seconds.
+     * Only in memory: a new start may try again.
+     */
+    @Volatile
+    private var refreshFailedAtMillis = 0L
+
     private suspend fun ensureGtfsZipReady(): File? = downloadMutex.withLock {
         val hasExistingValidZip = gtfsZipFile.exists() && gtfsZipFile.length() > MIN_VALID_ZIP_BYTES
         val meta = if (hasExistingValidZip) readGtfsMetadata() else GtfsMetadata()
         if (hasExistingValidZip) {
             val lastFreshMs = maxOf(gtfsZipFile.lastModified(), meta.checkedAtMillis)
             val ageMs = System.currentTimeMillis() - lastFreshMs
-            if (ageMs < GTFS_TTL_MS) {
+            if (ageMs < GTFS_TTL_MS || System.currentTimeMillis() - refreshFailedAtMillis in 0L until REFRESH_RETRY_MS) {
                 return@withLock gtfsZipFile
             }
         }
@@ -926,6 +934,9 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
                     }
                     if (tmpFile.length() > MIN_VALID_ZIP_BYTES && isValidGtfsZip(tmpFile) && !isProvisional) {
                         if (replaceFileAtomically(tmpFile, gtfsZipFile)) {
+                            // BusOne has moved on from the refused copy: with its mark still here, the next check would
+                            // ask about that one and download again the file just saved
+                            if (isBusOne) runCatching { refusedCopyEtagFile.delete() }
                             saveGtfsMetadata(
                                 etag = resp.header("ETag"),
                                 lastModified = resp.header("Last-Modified"),
@@ -949,6 +960,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
 
         // Fall back to stale cached zip if network failed
         if (gtfsZipFile.exists() && gtfsZipFile.length() > MIN_VALID_ZIP_BYTES) {
+            refreshFailedAtMillis = System.currentTimeMillis()
             return@withLock gtfsZipFile
         }
         null
@@ -983,6 +995,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         private const val TAG = "GttStaticRouteStore"
         private const val MIN_VALID_ZIP_BYTES = 10_000L
         private const val GTFS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+        private const val REFRESH_RETRY_MS = 10L * 60L * 1000L
 
         private val GTFS_ZIP_URLS = listOf(
             "https://www.gtt.to.it/open_data/gtt_gtfs.zip",
