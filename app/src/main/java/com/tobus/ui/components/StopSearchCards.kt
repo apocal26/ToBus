@@ -97,9 +97,11 @@ import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.glass.PressScale
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.pressSquish
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
@@ -568,7 +570,7 @@ internal fun StopHubAccordionCard(
                 .fillMaxWidth()
                 .clickable(
                     interactionSource = null,
-                    indication = null,
+                    indication = pressSquish(PressScale.ROW),
                 ) {
                     performLightHaptic(
                         view,
@@ -777,6 +779,13 @@ internal fun StopHubAccordionCard(
                             .fillMaxWidth()
                             .padding(start = 42.dp, end = 13.dp, top = 4.dp, bottom = 2.dp)
                             .heightIn(min = 44.dp)
+                            .clickable(
+                                interactionSource = null,
+                                indication = pressSquish(PressScale.ROW),
+                            ) {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                showAllPoles = true
+                            }
                             .cachedGlassCardSurface(
                                 shape = RoundedCornerShape(11.dp),
                                 baseFill = if (styleCache.isExpressive) MaterialTheme.colorScheme.surfaceContainer else Color(0x14FFFFFF),
@@ -784,10 +793,6 @@ internal fun StopHubAccordionCard(
                                 isExpressive = styleCache.isExpressive,
                                 topSheenAlpha = 0f,
                             )
-                            .clickable {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                showAllPoles = true
-                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
@@ -935,7 +940,7 @@ internal fun HubInCardLineFilterRow(
                     .minimumInteractiveComponentSize()
                     .clickable(
                         interactionSource = null,
-                        indication = null,
+                        indication = pressSquish(PressScale.TILE),
                         role = Role.Button,
                         onClick = {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -1001,7 +1006,7 @@ internal fun HubInCardLineFilterRow(
                     .minimumInteractiveComponentSize()
                     .clickable(
                         interactionSource = null,
-                        indication = null,
+                        indication = pressSquish(PressScale.TILE),
                         role = Role.Button,
                         onClick = {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -1109,6 +1114,13 @@ internal fun StopHubTabletMasterRow(
         modifier = modifier
             .fillMaxWidth()
             .stopRowHairline(styleCache.hubDividerColor, presence = if (isSelected) 0f else 1f)
+            .clickable(
+                interactionSource = null,
+                indication = pressSquish(PressScale.ROW),
+            ) {
+                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                onSelectHub()
+            }
             .cachedGlassCardSurface(
                 shape = HubCardShape,
                 baseFill = styleCache.hubCardSelectedFill,
@@ -1133,13 +1145,6 @@ internal fun StopHubTabletMasterRow(
                     Modifier
                 },
             )
-            .clickable(
-                interactionSource = null,
-                indication = null,
-            ) {
-                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                onSelectHub()
-            }
             .padding(start = 13.dp, end = 10.dp, top = 11.dp, bottom = 10.dp)
             .selectedForAccessibility(isSelected, longList = true)
             .testTag("stop_hub_${hub.groupKey}"),
@@ -1209,7 +1214,6 @@ internal fun HubPoleSubRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clickable { onSelect() }
             .drawBehind {
                 // Transit connector rail aligned cleanly beneath the hub emblem
                 val railX = 31.dp.toPx()
@@ -1252,6 +1256,11 @@ internal fun HubPoleSubRow(
                     )
                 }
             }
+            // After the rail, which joins the poles and must stay still
+            .clickable(
+                interactionSource = null,
+                indication = pressSquish(PressScale.ROW),
+            ) { onSelect() }
             .padding(start = 46.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
             .testTag("stop_search_item_${pole.entry.stopId}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1382,6 +1391,10 @@ internal fun SingleStopGlassCard(
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .stopRowHairline(styleCache.hubDividerColor, presence = if (isHighlightedSelection) 0f else 1f)
+            .clickable(
+                interactionSource = null,
+                indication = pressSquish(PressScale.ROW),
+            ) { onSelect(pole.entry) }
             .cachedGlassCardSurface(
                 shape = HubCardShape,
                 baseFill = styleCache.hubCardSelectedFill,
@@ -1390,10 +1403,6 @@ internal fun SingleStopGlassCard(
                 topSheenAlpha = 0.12f,
                 presence = if (isHighlightedSelection) 1f else 0f,
             )
-            .clickable(
-                interactionSource = null,
-                indication = null,
-            ) { onSelect(pole.entry) }
             .padding(start = 13.dp, end = 4.dp, top = 11.dp, bottom = 11.dp)
             .testTag("stop_search_item_${pole.entry.stopId}"),
         verticalAlignment = Alignment.Top,
@@ -1671,7 +1680,7 @@ internal fun StopStarToggleButton(
             .size(48.dp)
             .clickable(
                 interactionSource = null,
-                indication = null,
+                indication = pressSquish(PressScale.ICON),
                 role = Role.Button,
                 onClick = onToggle,
             )
