@@ -849,8 +849,6 @@ class MatoMqttLiveClient(
         internal const val STATIONARY_FALLBACK_MAX_EXPLICIT_AGE_SEC = 120L
         private const val RETAINED_STAGING_TTL_MILLIS = 10 * 60_000L
         internal const val NOTIFY_DEBOUNCE_MS = 1_500L
-        internal const val BROWSER_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
         internal val BROAD_FALLBACK_TOPICS = MatoMqttCodec.BROAD_FALLBACK_TOPICS
         internal val ROOT_WILDCARD_TOPICS = MatoMqttCodec.ROOT_WILDCARD_TOPICS

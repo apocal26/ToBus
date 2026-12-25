@@ -122,7 +122,6 @@ internal class GttMatoGraphQlClient(
                         .url(endpoint)
                         .header("User-Agent", userAgent)
                         .header("Accept", "application/json")
-                        .header("Origin", "https://mato.muoversiatorino.it")
                         .post(payloadJson.toRequestBody(mediaType))
                         .build()
 
@@ -293,7 +292,6 @@ internal class GttMatoGraphQlClient(
                         .post(payload.toRequestBody(mediaType))
                         .header("User-Agent", userAgent)
                         .header("Accept", "application/json")
-                        .header("Origin", "https://mato.muoversiatorino.it")
                         .build()
 
                     currentCoroutineContext().ensureActive()

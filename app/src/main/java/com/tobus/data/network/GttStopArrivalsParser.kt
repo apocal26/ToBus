@@ -74,7 +74,6 @@ internal object GttStopArrivalsParser {
                     .url(url)
                     .header("User-Agent", userAgent)
                     .header("Accept", "application/json, text/plain, */*")
-                    .header("Referer", "https://www.gtt.to.it/cms/percorari/arrivi")
                     .build()
                 currentCoroutineContext().ensureActive()
                 httpClient.newCall(request).awaitResponse().use { resp ->
@@ -254,7 +253,6 @@ internal object GttStopArrivalsParser {
                             .post(payload.toRequestBody(mediaType))
                             .header("User-Agent", userAgent)
                             .header("Accept", "application/json")
-                            .header("Origin", "https://mato.muoversiatorino.it")
                             .build()
 
                         currentCoroutineContext().ensureActive()
