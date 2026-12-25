@@ -14,6 +14,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,6 +64,30 @@ class ProvisionalTimetableTest {
         val store = storeWithBusOneCopy("20261224+busone-provisional-20261225")
         store.prefetchGtfsZip()
         assertFalse(store.hasCachedGtfsZip())
+    }
+
+    /** The copy is 29 MB: with GTT down every stop opened downloaded it again, only to refuse it. */
+    @Test
+    fun `a refused copy is downloaded once, until BusOne publishes another`() = runBlocking {
+        var published = "20261224+busone-provisional-20261225"
+        var downloads = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            if (chain.request().url.host != "proxy.busone.app") throw IOException("GTT down")
+            val etag = "\"$published\""
+            val isKnown = chain.request().header("If-None-Match") == etag
+            if (!isKnown) downloads++
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).header("ETag", etag)
+                .code(if (isKnown) 304 else 200).message("")
+                .body((if (isKnown) ByteArray(0) else timetable(published)).toResponseBody(null)).build()
+        }.build()
+
+        repeat(2) { GttStaticRouteStore(app, client).prefetchGtfsZip() } // Also after the app restarts
+        assertEquals(1, downloads)
+        assertFalse(GttStaticRouteStore(app, client).hasCachedGtfsZip())
+
+        published = "20261226"
+        GttStaticRouteStore(app, client).prefetchGtfsZip()
+        assertTrue(GttStaticRouteStore(app, client).hasCachedGtfsZip())
     }
 
     @Test
