@@ -289,6 +289,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     consecutivePollFailures++
                     val now = System.currentTimeMillis()
                     val outageReport = repository.getCurrentOutageReport()
+                    val isDeviceOnline = repository.isDeviceOnline()
                     if (outageReport == null) {
                         dismissedOutageStableKey = null
                     }
@@ -304,10 +305,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             isRefreshing = false,
                             errorMessage = if (showOfflineBanner) {
                                 // The technical reason is in the app's own log (debug menu), never on screen
-                                tr(
-                                    "Dati in tempo reale non raggiungibili. Controlla la connessione.",
-                                    "Real-time data unreachable. Check your connection.",
-                                )
+                                liveDataErrorMessage(isDeviceOnline)
                             } else {
                                 state.errorMessage
                             },
@@ -833,4 +831,17 @@ private fun ToBusViewModel.maybeAutoRefreshRouteGeometryIfNeeded(
             }
         }
     }
+}
+
+/** "Check your connection" only when it can be the connection: with the servers down and the network fine it sent people to the wrong place. */
+internal fun liveDataErrorMessage(isDeviceOnline: Boolean): String = if (isDeviceOnline) {
+    tr(
+        "I server GTT non rispondono. Riprovo da solo tra pochi secondi.",
+        "GTT servers are not responding. Trying again on its own in a few seconds.",
+    )
+} else {
+    tr(
+        "Dati in tempo reale non raggiungibili. Controlla la connessione.",
+        "Real-time data unreachable. Check your connection.",
+    )
 }

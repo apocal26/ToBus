@@ -376,6 +376,9 @@ class GttRealtimeRepository private constructor(context: Context) {
     @Volatile
     private var simulatedVehicleCrowdingEnabled: Boolean = false
 
+    /** Whether Android says that the phone's own network reaches the internet: then missing data are not for the user to fix. */
+    fun isDeviceOnline(): Boolean = outageDetector.checkCurrentConnectivity().isHealthyForOutageCheck
+
     fun getCurrentOutageReport(): GttDataOutageReport? = outageDetector.currentActiveOutage()
 
     fun isSimulatedOutageEnabled(): Boolean = outageDetector.isSimulatedOutageEnabled()

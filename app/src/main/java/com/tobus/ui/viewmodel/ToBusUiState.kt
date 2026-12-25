@@ -19,6 +19,7 @@ import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.tr
 import com.tobus.data.network.AppUpdateInfo
 import com.tobus.data.network.UpdateInstallState
@@ -152,6 +153,20 @@ data class ToBusUiState(
     /** With no active vehicle to show, whether the reason is missing data: "No trams" would then be a false claim. */
     val isVehicleDataMissing: Boolean
         get() = errorMessage != null || (lineVehicles.isEmpty() && sourceStatuses.officialFeedsUnreachable())
+
+    /**
+     * What the banner on the map says. With GTT and BusOne both down MaTO is enough where it has vehicles; on a line where it
+     * has none the pill said "Dati assenti" and nothing told why. Only in AUTO: a source chosen by hand is the user's choice.
+     */
+    val mapErrorMessage: String?
+        get() = errorMessage ?: if (isVehicleDataMissing && !isLoadingFeed && settings.hasSelectedLine && settings.dataSourceMode == DataSourceMode.AUTO) {
+            tr(
+                "Posizioni GTT non disponibili. Su questa linea potrebbero esserci mezzi che ora non vedo.",
+                "GTT positions unavailable. There may be vehicles on this line that cannot be shown now.",
+            )
+        } else {
+            null
+        }
 
     /** An empty stop card must then say that data is missing, not that nothing is coming. */
     val areStopArrivalsUnknown: Boolean
