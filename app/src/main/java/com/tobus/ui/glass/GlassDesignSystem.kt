@@ -1,5 +1,8 @@
 package com.tobus.ui.glass
 
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -781,21 +784,10 @@ fun <T> SlidingGlassSegmentedControl(
             .padding(4.dp),
     ) {
         val density = LocalDensity.current
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val isReducedMotion = LocalToBusReducedMotion.current
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        // A drop: the front edge leaves first and the back one catches up, so it stretches on the way and closes on arrival
-        val frontState = animateFloatAsState(
-            targetValue = slotWidthPx * clampedIndex,
-            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 620f),
-            label = "segment_drop_front",
-        )
-        val backState = animateFloatAsState(
-            targetValue = slotWidthPx * clampedIndex,
-            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 300f),
-            label = "segment_drop_back",
-        )
+        val drop = rememberSlidingDrop(clampedIndex, items.size)
         val indicatorFillBrush = remember(accentColor) {
             Brush.verticalGradient(
                 colors = listOf(
@@ -817,32 +809,23 @@ fun <T> SlidingGlassSegmentedControl(
         // Sliding translucent glass lens with vertical specular reflection + theme accent tint
         Box(
             modifier = Modifier
-                .graphicsLayer {
-                    val front = frontState.value
-                    val back = backState.value
-                    val stretch = abs(front - back)
-                    val x = minOf(front, back) + stretch / 2f
-                    translationX = if (isRtl) -x else x
-                    scaleX = 1f + stretch / slotWidthPx.coerceAtLeast(1f)
-                    // Longer means thinner: the drop keeps its volume
-                    scaleY = 1f - 0.16f * (stretch / slotWidthPx.coerceAtLeast(1f)).coerceAtMost(1f)
-                }
-                .width(slotWidth)
-                .fillMaxHeight()
-                .clip(PillShape)
-                .background(brush = indicatorFillBrush, shape = PillShape)
-                .background(brush = LiquidGlassBrushes.PillSpecularSheenBrush, shape = PillShape)
-                .border(
-                    width = 1.dp,
-                    brush = indicatorRimBrush,
-                    shape = PillShape,
+                .fillMaxSize()
+                .slidingDrop(
+                    state = drop,
+                    fills = listOf(indicatorFillBrush, LiquidGlassBrushes.PillSpecularSheenBrush),
+                    rim = indicatorRimBrush,
+                    stepPx = slotWidthPx,
                 ),
         )
 
         val view = LocalView.current
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .dragsTheDrop(drop, slotWidthPx) { onSelect(it, items[it]) },
+        ) {
             items.forEachIndexed { idx, item ->
-                val isSelected = idx == clampedIndex
+                val isSelected = idx == drop.shownIndex
                 val interactionSource = remember { MutableInteractionSource() }
                 val pressed by interactionSource.collectIsPressedAsState()
                 val labelScaleState = animateFloatAsState(
@@ -872,7 +855,7 @@ fun <T> SlidingGlassSegmentedControl(
                         )
                         .testTag("${tagPrefix}_$idx")
                         .selectable(
-                            selected = isSelected,
+                            selected = idx == clampedIndex,
                             interactionSource = interactionSource,
                             indication = null,
                             role = Role.Tab,
@@ -924,15 +907,20 @@ private fun <T> ExpressiveConnectedButtonGroup(
     val innerRestingRadius = 6.dp
     val pressedInnerRadius = 4.dp
 
+    // Here the drop is not drawn: the segment under the finger blooms in its place
+    val drop = rememberSlidingDrop(selectedIndex, items.size)
+    var widthPx by remember { mutableIntStateOf(0) }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(effectiveHeight),
+            .height(effectiveHeight)
+            .onSizeChanged { widthPx = it.width }
+            .dragsTheDrop(drop, widthPx / items.size.toFloat()) { onSelect(it, items[it]) },
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { idx, item ->
-            val isSelected = idx == selectedIndex
+            val isSelected = idx == drop.shownIndex
             val isFirst = idx == 0
             val isLast = idx == items.lastIndex
             val interactionSource = remember { MutableInteractionSource() }
@@ -999,7 +987,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
                     .background(containerColor, shape)
                     .testTag("${tagPrefix}_$idx")
                     .selectable(
-                        selected = isSelected,
+                        selected = idx == selectedIndex,
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.Tab,

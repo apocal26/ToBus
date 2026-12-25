@@ -95,6 +95,8 @@ fun LiquidGlassSwitch(
     modifier: Modifier = Modifier,
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
     interactionSource: MutableInteractionSource? = null,
+    /** A finger dragged the thumb across. A row that is itself the button passes null as [onCheckedChange] and its action here. */
+    onSwiped: ((Boolean) -> Unit)? = onCheckedChange,
 ) {
     if (ToBusThemeTokens.isExpressive) {
         MaterialExpressiveSwitch(
@@ -102,6 +104,7 @@ fun LiquidGlassSwitch(
             onCheckedChange = onCheckedChange,
             modifier = modifier,
             externalInteractionSource = interactionSource,
+            onSwiped = onSwiped,
         )
         return
     }
@@ -114,11 +117,9 @@ fun LiquidGlassSwitch(
     val pressed by resolvedInteractionSource.collectIsPressedAsState()
 
     val thumbTravelPx = remember(density) { with(density) { 22.dp.toPx() } }
-    val thumbOffsetPxState = animateFloatAsState(
-        targetValue = if (checked) thumbTravelPx else 0f,
-        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
-        label = "liquid_switch_thumb_x",
-    )
+    val drop = rememberSlidingDrop(if (checked) 1 else 0, count = 2)
+    // Follows the thumb while a finger drags it; the setting itself is [checked]
+    val isOn = drop.shownIndex == 1
     val thumbScaleXState = animateFloatAsState(
         targetValue = if (pressed && !isReducedMotion) 1.10f else 1f,
         animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
@@ -130,23 +131,23 @@ fun LiquidGlassSwitch(
         label = "liquid_switch_thumb_scale_y",
     )
     val dotScaleState = animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
+        targetValue = if (isOn) 1f else 0f,
         animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_switch_dot_scale",
     )
     val colorSpec = liquidGlassEffectsSpec<Color>(200)
     val trackTopColor by animateColorAsState(
-        targetValue = if (checked) accentColor.copy(alpha = 0.44f) else GlassPillFill,
+        targetValue = if (isOn) accentColor.copy(alpha = 0.44f) else GlassPillFill,
         animationSpec = colorSpec,
         label = "liquid_switch_track_top",
     )
     val trackBottomColor by animateColorAsState(
-        targetValue = if (checked) accentColor.copy(alpha = 0.24f) else GlassRowFill,
+        targetValue = if (isOn) accentColor.copy(alpha = 0.24f) else GlassRowFill,
         animationSpec = colorSpec,
         label = "liquid_switch_track_bottom",
     )
     val rimBottomColor by animateColorAsState(
-        targetValue = if (checked) accentColor.copy(alpha = 0.88f) else GlassRowBorder,
+        targetValue = if (isOn) accentColor.copy(alpha = 0.88f) else GlassRowBorder,
         animationSpec = colorSpec,
         label = "liquid_switch_rim_bottom",
     )
@@ -172,17 +173,17 @@ fun LiquidGlassSwitch(
     }
 
     Box(
-        modifier = containerMod,
+        modifier = containerMod.swipesTheSwitch(drop, thumbTravelPx, onSwiped),
         contentAlignment = Alignment.Center,
     ) {
         val trackBrush = remember(trackTopColor, trackBottomColor) {
             Brush.verticalGradient(listOf(trackTopColor, trackBottomColor))
         }
-        val rimBrush = remember(checked, rimBottomColor) {
+        val rimBrush = remember(isOn, rimBottomColor) {
             glassRim(
-                lit = Color.White.copy(alpha = if (checked) 0.78f else 0.46f),
+                lit = Color.White.copy(alpha = if (isOn) 0.78f else 0.46f),
                 side = rimBottomColor,
-                thrown = Color.White.copy(alpha = if (checked) 0.34f else 0.20f),
+                thrown = Color.White.copy(alpha = if (isOn) 0.34f else 0.20f),
             )
         }
         Box(
@@ -198,7 +199,7 @@ fun LiquidGlassSwitch(
                     hoverAlpha = 0.08f,
                 )
                 .border(
-                    width = if (checked) 1.25.dp else 1.dp,
+                    width = if (isOn) 1.25.dp else 1.dp,
                     brush = rimBrush,
                     shape = PillShape,
                 )
@@ -208,21 +209,21 @@ fun LiquidGlassSwitch(
                 modifier = Modifier
                     .size(24.dp)
                     .graphicsLayer {
-                        val rawOffset = thumbOffsetPxState.value
+                        val rawOffset = drop.thumbPosition * thumbTravelPx
                         translationX = if (isRtl) -rawOffset else rawOffset
-                        scaleX = thumbScaleXState.value
+                        scaleX = thumbScaleXState.value * drop.thumbWidth
                         scaleY = thumbScaleYState.value
                         shadowElevation = 4.dp.toPx()
                         shape = CircleShape
                         clip = true
                     }
                     .background(
-                        if (checked) SwitchThumbCheckedBrush else SwitchThumbUncheckedBrush,
+                        if (isOn) SwitchThumbCheckedBrush else SwitchThumbUncheckedBrush,
                         CircleShape,
                     )
                     .border(
                         width = 0.9.dp,
-                        brush = if (checked) {
+                        brush = if (isOn) {
                             liquidGlassRimBrush(topAlpha = 0.95f, midAlpha = 0.55f, bottomAlpha = 0.72f)
                         } else {
                             liquidGlassRimBrush(topAlpha = 0.72f, midAlpha = 0.28f, bottomAlpha = 0.42f)
@@ -253,6 +254,7 @@ private fun MaterialExpressiveSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     externalInteractionSource: MutableInteractionSource? = null,
+    onSwiped: ((Boolean) -> Unit)? = onCheckedChange,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -261,41 +263,40 @@ private fun MaterialExpressiveSwitch(
     val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = externalInteractionSource ?: remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val drop = rememberSlidingDrop(if (checked) 1 else 0, count = 2)
+    val isOn = drop.shownIndex == 1
 
     val trackWidth = 54.dp
     val trackHeight = 32.dp
     val thumbDiameter by animateDpAsState(
         targetValue = when {
-            pressed -> 27.dp
-            checked -> 24.dp
+            pressed || drop.heldIndex >= 0 -> 27.dp
+            isOn -> 24.dp
             else -> 18.dp
         },
         animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
         label = "expressive_switch_thumb_size",
     )
     // Center of thumb moves from 16dp (start) to 38dp (end) inside 54dp track
-    val thumbCenterXState = animateFloatAsState(
-        targetValue = with(density) { (if (checked) 38.dp else 16.dp).toPx() },
-        animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
-        label = "expressive_switch_thumb_x",
-    )
+    val thumbRestPx = with(density) { 16.dp.toPx() }
+    val thumbTravelPx = with(density) { 22.dp.toPx() }
     val trackColor by animateColorAsState(
-        targetValue = if (checked) cs.primary else cs.surfaceContainerHighest,
+        targetValue = if (isOn) cs.primary else cs.surfaceContainerHighest,
         animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
         label = "expressive_switch_track",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) cs.primary else cs.outline,
+        targetValue = if (isOn) cs.primary else cs.outline,
         animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
         label = "expressive_switch_border",
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) cs.onPrimary else cs.outline,
+        targetValue = if (isOn) cs.onPrimary else cs.outline,
         animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
         label = "expressive_switch_thumb",
     )
     val iconScaleState = animateFloatAsState(
-        targetValue = if (checked) 1f else 0.76f,
+        targetValue = if (isOn) 1f else 0.76f,
         animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
         label = "expressive_switch_icon_scale",
     )
@@ -321,7 +322,7 @@ private fun MaterialExpressiveSwitch(
     }
 
     Box(
-        modifier = containerMod,
+        modifier = containerMod.swipesTheSwitch(drop, thumbTravelPx, onSwiped),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -331,7 +332,7 @@ private fun MaterialExpressiveSwitch(
                 .clip(PillShape)
                 .background(trackColor, PillShape)
                 .then(
-                    if (checked) {
+                    if (isOn) {
                         Modifier
                     } else {
                         Modifier.border(
@@ -348,20 +349,21 @@ private fun MaterialExpressiveSwitch(
                 modifier = Modifier
                     .size(thumbDiameter)
                     .graphicsLayer {
-                        val x = thumbCenterXState.value - halfThumbPx
+                        val x = thumbRestPx + drop.thumbPosition * thumbTravelPx - halfThumbPx
                         // Alignment.CenterStart already anchors at the right edge in RTL,
                         // so moving toward the end edge requires negating the offset.
                         translationX = if (isRtl) -x else x
+                        scaleX = drop.thumbWidth
                     }
                     .background(thumbColor, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+                    imageVector = if (isOn) Icons.Rounded.Check else Icons.Rounded.Close,
                     contentDescription = null,
-                    tint = if (checked) cs.primary else cs.surfaceContainerHighest,
+                    tint = if (isOn) cs.primary else cs.surfaceContainerHighest,
                     modifier = Modifier
-                        .size(if (checked) 15.dp else 11.dp)
+                        .size(if (isOn) 15.dp else 11.dp)
                         .graphicsLayer {
                             val s = iconScaleState.value
                             scaleX = s
@@ -372,6 +374,19 @@ private fun MaterialExpressiveSwitch(
         }
     }
 }
+
+/** The thumb can be dragged across like the drop of a selector: a swipe on a switch did nothing at all before. */
+@Composable
+private fun Modifier.swipesTheSwitch(drop: SlidingDropState, travelPx: Float, onSwiped: ((Boolean) -> Unit)?): Modifier =
+    if (onSwiped == null) {
+        this
+    } else {
+        dragsTheDrop(
+            state = drop,
+            stepPx = travelPx,
+            landingHaptic = { if (it == 1) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF },
+        ) { onSwiped(it == 1) }
+    }
 
 private val GlassCheckboxShape = RoundedCornerShape(8.dp)
 

@@ -145,7 +145,7 @@ import kotlinx.coroutines.withContext
 private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 /** Smoke of the sheet where it is real glass: dense, because lists scroll on it. */
-private val SheetGlassVeil = Color(0xC80E111A)
+internal val SheetGlassVeil = Color(0xC80E111A)
 // Without real glass (older phones, battery saver): fully opaque obsidian-slate sheet surface avoids cross-window / SurfaceFlinger alpha-blending overhead
 // over the OpenGL MapView while keeping the crisp Liquid Glass top rim & frosted cards.
 private val SheetOpaqueContainerColor = Color(0xFF0E111A)
