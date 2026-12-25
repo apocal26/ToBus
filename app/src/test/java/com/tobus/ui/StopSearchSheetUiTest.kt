@@ -132,6 +132,46 @@ class StopSearchSheetUiTest {
         assertTrue(dismissed)
     }
 
+    /** Recents and favorites, stacked, left no room for the poles on a tablet held in landscape (seen on 25/12). */
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-xhdpi")
+    fun landscapeTablet_showsThePolesBelowRecentsAndFavorites() {
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    favoriteStops = listOf(
+                        FavoriteStop(
+                            stopId = "317",
+                            stopCode = "317",
+                            name = "SANTA RITA",
+                            lat = 45.0435,
+                            lon = 7.6382,
+                            lineCode = "12",
+                            directionId = 0,
+                            terminusName = "Allason Cap",
+                        ),
+                    ),
+                    recentSearchedStops = sampleStops(),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("favorite_stop_search_row_317", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_40").assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
+    }
+
     @Test
     @Config(sdk = [34], qualifiers = "w1024dp-h768dp-xxhdpi")
     fun tabletStopsTab_displaysTwoPaneMasterDetailInspectorAndFiltersPolesLive() {

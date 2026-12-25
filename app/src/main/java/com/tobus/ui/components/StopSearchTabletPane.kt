@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +81,12 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.UserLocationState
+
+/**
+ * Below this height (a 10" tablet held in landscape is 800dp) the discovery strips stand side by side and the
+ * inspector drops its hint: stacked, they left the inspector about 160dp and none of the hub's poles was visible.
+ */
+private const val SHORT_WINDOW_MAX_HEIGHT_DP = 900
 
 private val InspectorPaneShape = RoundedCornerShape(22.dp)
 private val InspectorPaneFill: Color
@@ -141,6 +148,7 @@ internal fun StopSearchTabletMasterDetailContent(
         animationSpec = if (styleCache.isReducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 420f),
         label = "tablet_stops_bottom_pad",
     )
+    val isShortWindow = LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_MAX_HEIGHT_DP
     val showTopDiscovery = showDiscoverySections && !isImeVisible &&
         (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())
 
@@ -154,33 +162,54 @@ internal fun StopSearchTabletMasterDetailContent(
             enter = if (styleCache.isReducedMotion) EnterTransition.None else expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
             exit = if (styleCache.isReducedMotion) ExitTransition.None else shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (recentSearchedStops.isNotEmpty()) {
-                    RecentSearchedStopsSection(
-                        recentStops = recentSearchedStops,
-                        horizontalPadding = 24.dp,
-                        onSelectStop = onSelectStop,
-                        onClear = {
-                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            onClearRecentStops()
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+            val isSideBySide = isShortWindow && recentSearchedStops.isNotEmpty() && favoriteStops.isNotEmpty()
+            // Side by side the row itself has the padding, to line up with the two columns below
+            val stripPadding = if (isSideBySide) 0.dp else 24.dp
+            val recents: @Composable () -> Unit = {
+                RecentSearchedStopsSection(
+                    recentStops = recentSearchedStops,
+                    horizontalPadding = stripPadding,
+                    onSelectStop = onSelectStop,
+                    onClear = {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onClearRecentStops()
+                    },
+                )
+            }
+            val favorites: @Composable () -> Unit = {
+                FavoriteStopsHorizontalSection(
+                    favoriteStops = favoriteStops,
+                    userLat = userLocation?.lat,
+                    userLon = userLocation?.lon,
+                    starPath = starPath,
+                    starOutlineStroke = starOutlineStroke,
+                    cardWidthDp = 248.dp,
+                    horizontalPadding = stripPadding,
+                    onSelectStop = onSelectStop,
+                    onToggleFavoriteStop = onToggleFavoriteStop,
+                    styleCache = styleCache,
+                )
+            }
+            if (isSideBySide) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(modifier = Modifier.weight(0.46f)) { recents() }
+                    Box(modifier = Modifier.weight(0.54f)) { favorites() }
                 }
-                if (favoriteStops.isNotEmpty()) {
-                    FavoriteStopsHorizontalSection(
-                        favoriteStops = favoriteStops,
-                        userLat = userLocation?.lat,
-                        userLon = userLocation?.lon,
-                        starPath = starPath,
-                        starOutlineStroke = starOutlineStroke,
-                        cardWidthDp = 248.dp,
-                        horizontalPadding = 24.dp,
-                        onSelectStop = onSelectStop,
-                        onToggleFavoriteStop = onToggleFavoriteStop,
-                        styleCache = styleCache,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (recentSearchedStops.isNotEmpty()) {
+                        recents()
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    if (favoriteStops.isNotEmpty()) {
+                        favorites()
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
                 }
             }
         }
@@ -337,6 +366,7 @@ internal fun StopSearchTabletMasterDetailContent(
                                 onSelectStop = onSelectStop,
                                 onToggleFavoriteStop = onToggleFavoriteStop,
                                 styleCache = styleCache,
+                                showHint = !isShortWindow,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -356,6 +386,7 @@ private fun StopHubTabletInspectorPanel(
     onSelectStop: (StopSearchEntry) -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit,
     styleCache: StopCardStyleCache,
+    showHint: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -530,34 +561,36 @@ private fun StopHubTabletInspectorPanel(
             }
 
             // Subtle closing micro-footer giving clear guidance without empty dead space
-            val isExpressive = ToBusThemeTokens.isExpressive
-            val footerDividerColor = HubDividerColor
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0x0AFFFFFF),
-                    )
-                    .drawBehind {
-                        drawLine(
-                            color = footerDividerColor,
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, 0f),
-                            strokeWidth = 1.dp.toPx(),
+            if (showHint) {
+                val isExpressive = ToBusThemeTokens.isExpressive
+                val footerDividerColor = HubDividerColor
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0x0AFFFFFF),
                         )
-                    }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = tr(
-                        "Tocca una palina per aprire arrivi in tempo reale e posizione",
-                        "Tap a pole to open live arrivals & map location",
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                        .drawBehind {
+                            drawLine(
+                                color = footerDividerColor,
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, 0f),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = tr(
+                            "Tocca una palina per aprire arrivi in tempo reale e posizione",
+                            "Tap a pole to open live arrivals & map location",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         } else {
             val pole = hub.poles.first()
