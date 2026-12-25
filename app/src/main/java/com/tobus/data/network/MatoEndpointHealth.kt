@@ -19,6 +19,9 @@ internal object MatoEndpointHealth {
      */
     const val OVERLOADED_COOLDOWN_MS = 5L * 60L * 1000L
 
+    /** Pause of the stop boards when no endpoint could even be reached. */
+    const val UNREACHABLE_PAUSE_MS = 15L * 1000L
+
     private val blockedUntilMillis = ConcurrentHashMap<String, Long>()
 
     /** Pause of MaTO's stop boards after a round in which no endpoint gave one. Kept here so [reset] ends it too. */
@@ -48,6 +51,11 @@ internal object MatoEndpointHealth {
     /** `null` until a stop is opened. The positions (MQTT) have their own row and can work while the boards do not. */
     @Volatile
     var lastArrivals: ArrivalsOutcome? = null
+
+    /** The network is back: a pause this short was given for being offline. The long ones protect MaTO's servers and stay. */
+    fun forgetOfflinePause(nowMillis: Long) {
+        stopBoardsDownUntilMillis.updateAndGet { until -> if (until - nowMillis <= UNREACHABLE_PAUSE_MS) 0L else until }
+    }
 
     fun reset() {
         lastArrivals = null

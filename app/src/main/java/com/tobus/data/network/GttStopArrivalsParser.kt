@@ -40,7 +40,6 @@ internal object GttStopArrivalsParser {
     private const val MAX_EARLY_SEC = 14L * 60L
     private const val MAX_LATE_SEC = 7L * 60L
     private const val MATO_STOP_DOWN_COOLDOWN_MS = 3L * 60L * 1000L
-    private const val MATO_STOP_UNREACHABLE_COOLDOWN_MS = 15L * 1000L
 
     private val preferredMatoEndpointIdx = AtomicInteger(0)
     private val preferredMatoPrefixIdx = AtomicInteger(0)
@@ -303,7 +302,7 @@ internal object GttStopArrivalsParser {
         // 6 with a stop left open)
         if (anyEndpointAsked && !anyValidGraphQlResponse) {
             // A connection error is usually the phone briefly offline, not MaTO being down.
-            val cooldownMs = if (anyConnectionError) MATO_STOP_UNREACHABLE_COOLDOWN_MS else MATO_STOP_DOWN_COOLDOWN_MS
+            val cooldownMs = if (anyConnectionError) MatoEndpointHealth.UNREACHABLE_PAUSE_MS else MATO_STOP_DOWN_COOLDOWN_MS
             MatoEndpointHealth.stopBoardsDownUntilMillis.set(nowMillis + cooldownMs)
         }
         MatoEndpointHealth.lastArrivals =

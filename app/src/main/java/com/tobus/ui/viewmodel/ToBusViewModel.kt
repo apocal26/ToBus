@@ -22,6 +22,8 @@ import com.tobus.data.model.TerminusHysteresisTracker
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.network.MatoEndpointHealth
+import com.tobus.data.network.NetworkReturnWatcher
 import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.map.WebMercator
@@ -41,6 +43,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+/** A network that has just come back often fails its first requests: names are not resolved yet. */
+private const val NETWORK_SETTLE_MS = 700L
 
 class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -129,6 +134,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var lineCatalogJob: Job? = null
     private var foregroundPollingJob: Job? = null
+    private val networkReturnWatcher by lazy {
+        NetworkReturnWatcher(appContext) { viewModelScope.launch { onNetworkReturned() } }
+    }
     private var clockTickerJob: Job? = null
     internal var depotLoadJob: Job? = null
     @Volatile
@@ -335,12 +343,14 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 repository.stopMatoLiveStream(owner = mqttStreamOwner)
             }
             startForegroundJobs()
+            networkReturnWatcher.start()
             locationController.resumeIfEnabled()
         } else {
             if (!isConfigChange) {
                 shouldReopenOutageOnForeground = true
             }
             repository.stopMatoLiveStream(owner = mqttStreamOwner)
+            networkReturnWatcher.stop()
             foregroundPollingJob?.cancel()
             foregroundPollingJob = null
             clockTickerJob?.cancel()
@@ -438,6 +448,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         repository.stopMatoLiveStream(owner = mqttStreamOwner)
+        networkReturnWatcher.stop()
         locationController.stopLocationUpdates()
         super.onCleared()
     }
@@ -447,6 +458,17 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun onLocationPermissionResult(granted: Boolean) = locationController.onLocationPermissionResult(granted)
 
     fun onUserLocationButtonClicked() = locationController.onUserLocationButtonClicked()
+
+    /** Starts the polling again from a refresh made now, which also reconnects the MaTO stream. */
+    private suspend fun onNetworkReturned() {
+        delay(NETWORK_SETTLE_MS)
+        if (foregroundPollingJob?.isActive != true) return
+        MatoEndpointHealth.forgetOfflinePause(System.currentTimeMillis())
+        foregroundPollingJob?.cancel()
+        foregroundPollingJob = null
+        startForegroundJobs()
+        if (_uiState.value.selectedStop != null) refreshSelectedStopArrivals(silent = true)
+    }
 
     private fun startForegroundJobs() {
         if (foregroundPollingJob?.isActive != true) {
