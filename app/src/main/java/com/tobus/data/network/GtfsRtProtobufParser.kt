@@ -2,6 +2,7 @@ package com.tobus.data.network
 
 import com.tobus.data.model.AlertTimeRange
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.LiveFeedSnapshot
 import com.tobus.data.model.ServiceAlertInfo
@@ -101,8 +102,13 @@ object GtfsRtProtobufParser {
         return out
     }
 
+    /**
+     * Vehicles in service per line. Those parked in a depot are left out, as the map does: a line with nothing else is
+     * missing here, and the catalogue lists it with 0.
+     */
     fun buildLineSummaries(vehicles: List<BusVehicle>): List<LineSummary> {
         return vehicles
+            .filter { GttFleetAnalyzer.resolveVehicleDepot(it) == null }
             .groupBy { it.lineCode }
             .map { (lineCode, list) ->
                 LineSummary(

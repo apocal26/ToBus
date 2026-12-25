@@ -269,6 +269,8 @@ internal object GttVehicleMergeEngine {
         val rawIds = HashSet<String>(4)
         for (v in vehicles) {
             if (v.lineCode.equals(target, ignoreCase = true) || v.rawRouteId.equals(target, ignoreCase = true)) {
+                // Same rule as buildLineSummaries, or the count would change when the line is opened
+                if (GttFleetAnalyzer.resolveVehicleDepot(v) != null) continue
                 count++
                 if (v.rawRouteId.isNotEmpty()) rawIds.add(v.rawRouteId)
             }
