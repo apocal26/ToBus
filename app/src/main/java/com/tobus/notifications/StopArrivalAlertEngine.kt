@@ -818,14 +818,16 @@ object StopArrivalAlertEngine {
                             )
                         } else {
                             // Clear the stalled card, but keep the window open so the next tick can re-lock.
+                            val canSearchAgain = canSearchAgainAfterGpsLoss(existingTrack, nowMillis)
                             finishTrackingSilently(
                                 appContext = appContext,
                                 prefs = prefs,
                                 track = existingTrack,
                                 nowMillis = nowMillis,
                                 reason = "gps_lost(${existingTrack.lastRemainingMeters.toInt()}m,miss=${missingForMs / 1000}s)",
-                                markWindowCompleted = !canSearchAgainAfterGpsLoss(existingTrack, nowMillis),
+                                markWindowCompleted = !canSearchAgain,
                             )
+                            if (canSearchAgain) prefs.setVehicleLostByAlert(rule.id, existingTrack.lockedVehicleId)
                         }
                     } else {
                         // Still in the feed with a newer position but not matched (terminus, detour): do not guess

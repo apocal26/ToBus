@@ -167,6 +167,37 @@ class AlertSilentVehicleTest {
         assertTrue(stopped.text(Notification.EXTRA_TEXT), "Traffico" in stopped.text(Notification.EXTRA_TEXT))
     }
 
+    /**
+     * Seen on 25/12/2026 with line 9 and 15 minutes of notice: network lost with tram 1359 at 2.5 km and back a few minutes
+     * later. A quick alert refuses vehicles closer than half its notice, so it let the tram it was following go by without a
+     * word and took the next one.
+     */
+    @Test
+    fun `a quick alert takes back the vehicle it was following, however close`() {
+        val (bus, stopRule, path) = busOnLine12(1_000.0..1_200.0)
+        val quick = stopRule.copy(
+            leadMinutes = 15, isOneShot = true, oneShotStartEpochMillis = start - 60_000L, oneShotEndEpochMillis = start + 1_800_000L,
+        )
+        prefs.upsertStopArrivalAlertRule(quick)
+        fun search(seconds: Long) = runBlocking {
+            StopArrivalAlertEngine.tryAcquireNewAlertTrack(
+                appContext = app, repo = GttRealtimeRepository.getInstance(app), prefs = prefs, rule = quick,
+                liveVehicles = listOf(bus.copy(timestampSeconds = start / 1_000L + seconds)), routePatterns = listOf(path),
+                completedKeys = emptySet(), stopShort = "Politecnico", triggerTag = "TEST", allowArrivalBoardHttp = false,
+                nowMillis = start + seconds * 1_000L,
+            )
+            prefs.getActiveLiveTrackState(rule.id)?.lockedVehicleId
+        }
+
+        prefs.removeActiveLiveTrackState(rule.id)
+        assertNull("a vehicle never followed is too close to leave in time", search(10))
+
+        prefs.upsertActiveLiveTrackState(track)
+        notificationAfter(201)
+        assertNull("lost", prefs.getActiveLiveTrackState(rule.id))
+        assertEquals("7", search(210))
+    }
+
     @Test
     fun `only the very same position counts as repeated`() {
         val ts = track.lastBusTimestampSeconds
