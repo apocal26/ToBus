@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
@@ -151,6 +152,8 @@ internal fun StopArrivalAlertEditorSheet(
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
     onLoadLineStopsByDirection: suspend (String) -> Map<Int, List<TransitStop>>,
     onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
+    /** What GTT says about the stop with this number on its pole, see [stopNotices]. */
+    noticesAtStop: (String) -> List<ServiceAlertInfo> = { emptyList() },
     onSave: (StopArrivalAlertRule) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -788,6 +791,14 @@ internal fun StopArrivalAlertEditorSheet(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
+                                    // Suspended or moved: told before saving, never forbidden, as buses may call metres away
+                                    TimetableServiceNotice(
+                                        notices = noticesAtStop(chosen.displayCode),
+                                        nowSec = System.currentTimeMillis() / 1000L,
+                                        isShortWindow = false,
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                        showsFirstWords = true,
+                                    )
                                 }
 
                                 Column(modifier = Modifier.keepAboveKeyboard(contentScroll)) {
