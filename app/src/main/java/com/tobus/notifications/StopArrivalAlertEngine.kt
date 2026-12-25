@@ -533,6 +533,13 @@ object StopArrivalAlertEngine {
             abs(remainingMeters - track.lastRemainingMeters) <= 5.0
 
     /**
+     * A silent vehicle looks stopped in traffic, because its last position never changes. One that really stands still
+     * renews the time of its position every 28 s, 99% within 50 s (GTT feed of 25/12/2026, 15,340 readings).
+     */
+    private fun isTooOldForAStoppedBus(timestampSeconds: Long, nowMillis: Long): Boolean =
+        nowMillis - timestampSeconds * 1_000L >= SIGNAL_LOST_LABEL_AFTER_MS
+
+    /**
      * Seconds left while the vehicle is silent: the last live estimate minus the time gone by since.
      * Holding it still promised more time than there was. On the GTT feed of 24/12/2026, for vehicles that were moving
      * before a 45-75 s gap, the median error is about 50 s with a still countdown and 25 s with a running one.
@@ -657,7 +664,7 @@ object StopArrivalAlertEngine {
                             severity = DiagSeverity.INFO,
                         )
                     } else if (
-                        !approach.isTrafficPaused &&
+                        (!approach.isTrafficPaused || isTooOldForAStoppedBus(approach.bus.timestampSeconds, nowMillis)) &&
                         isRepeatedPosition(existingTrack, approach.bus.timestampSeconds, approach.remainingMeters)
                     ) {
                         // Silent all the same: the feed keeps sending the last position of a silent vehicle, accepted
