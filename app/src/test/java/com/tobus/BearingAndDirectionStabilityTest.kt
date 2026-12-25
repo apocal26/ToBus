@@ -274,4 +274,52 @@ class BearingAndDirectionStabilityTest {
             GttFleetAnalyzer.angleDiffDeg(corrected!!.toDouble(), 0.0) < 10.0,
         )
     }
+
+    /**
+     * Tram 1381 of line 9 on 25/12/2026, raw GTT positions: heading south, it stops and its compass jumps to 324°
+     * although it moved 2 metres; then it goes on south. On the map it appeared to turn back and changed direction.
+     */
+    @Test
+    fun compassOfAStoppedVehicleDoesNotReplaceTheHeadingSeenInMotion() {
+        val cacheDir = File(tempFolder.root, "cache_rest").apply { mkdirs() }
+        val depotService = com.tobus.data.network.GttDepotGeometryService(
+            cacheFileProvider = { File(cacheDir, "depots.json") },
+            httpClientProvider = { okhttp3.OkHttpClient() },
+            userAgent = "Test",
+            overpassEndpoints = emptyList(),
+        )
+        val tracker = GttMovementTracker(GttRepositoryDiskCache(cacheDir), depotService)
+        val t0 = 1_798_225_231L
+        fun read(second: Long, lat: Double, lon: Double, bearing: Float): Float? {
+            val bus = sampleBus(vehicleId = "1381", lineCode = "9", lat = lat, lon = lon, bearing = bearing, tripId = null)
+            return tracker.enrichWithTripUpdatesAndMovement(listOf(bus), emptyList(), second * 1000L).single().bearing
+        }
+
+        read(t0, 45.103840, 7.662280, 201f)
+        read(t0 + 28, 45.103081, 7.661970, 195f)
+        assertEquals(207f, read(t0 + 59, 45.100700, 7.660370, 207f))
+        assertEquals("Stopped: the heading seen in motion stays", 207f, read(t0 + 90, 45.100712, 7.660350, 324f))
+        assertEquals("Moving again: the compass counts again", 203f, read(t0 + 119, 45.099171, 7.659360, 203f))
+
+        // A real turn back is believed as soon as the vehicle moves
+        assertEquals(25f, read(t0 + 149, 45.100712, 7.660350, 25f))
+    }
+
+    /** Without having seen the vehicle move there is nothing better than its compass. */
+    @Test
+    fun compassOfAVehicleNeverSeenMovingIsKept() {
+        val cacheDir = File(tempFolder.root, "cache_cold").apply { mkdirs() }
+        val depotService = com.tobus.data.network.GttDepotGeometryService(
+            cacheFileProvider = { File(cacheDir, "depots.json") },
+            httpClientProvider = { okhttp3.OkHttpClient() },
+            userAgent = "Test",
+            overpassEndpoints = emptyList(),
+        )
+        val tracker = GttMovementTracker(GttRepositoryDiskCache(cacheDir), depotService)
+        val t0 = 1_798_225_290_000L
+        val bus = sampleBus(vehicleId = "1381", lineCode = "9", lat = 45.1007, lon = 7.66037, bearing = 207f, tripId = null)
+        tracker.enrichWithTripUpdatesAndMovement(listOf(bus), emptyList(), t0)
+        val second = tracker.enrichWithTripUpdatesAndMovement(listOf(bus.copy(bearing = 324f)), emptyList(), t0 + 30_000L)
+        assertEquals(324f, second.single().bearing)
+    }
 }
