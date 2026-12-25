@@ -2,6 +2,7 @@ package com.tobus.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.provider.Settings
 import com.tobus.BuildConfig
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.ActiveLiveTrackState
@@ -17,6 +18,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class ToBusPreferences private constructor(context: Context) {
+
+    private val appContext: Context = context.applicationContext
 
     internal val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -67,6 +70,7 @@ class ToBusPreferences private constructor(context: Context) {
             key.startsWith(KEY_MAP_WIDGET_LINE_PREFIX) ||
             key.startsWith(KEY_MAP_WIDGET_RENDERED_LINE_PREFIX) ||
             key.startsWith(KEY_MAP_WIDGET_SHOWN_DATA_PREFIX) ||
+            key.startsWith(KEY_MAP_WIDGET_DRAWING_EPOCH_PREFIX) ||
             key.startsWith(KEY_MAP_WIDGET_CONFIG_PREFIX) ||
             key == KEY_LAST_WIDGET_REFRESH_MS ||
             key == KEY_LAST_WIDGET_RENDERED_LINE ||
@@ -842,19 +846,32 @@ class ToBusPreferences private constructor(context: Context) {
             .commit()
     }
 
+    /**
+     * Android empties every widget when the app is updated and when the phone restarts, so a drawing made before then is
+     * no longer on screen. Believing it was, a refresh without data "kept" a blank widget whose buttons did nothing
+     * (seen on 25/12 with 1.1.0 too: update at night, while the GTT feed is empty).
+     */
+    private val widgetDrawingEpoch: String by lazy {
+        val updatedAt = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+        val boots = runCatching {
+            Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        }.getOrDefault(0)
+        "$updatedAt:$boots"
+    }
+
+    /** Line drawn on the widget, or empty when nothing of ours is on screen. */
     fun getMapWidgetRenderedLine(appWidgetId: Int): String {
-        val perWidgetKey = "${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId"
-        return if (deviceLocalPrefs.contains(perWidgetKey)) {
-            deviceLocalPrefs.getString(perWidgetKey, "")?.trim()?.uppercase().orEmpty()
-        } else {
-            getLastWidgetRenderedLine()
-        }
+        if (deviceLocalPrefs.getString(KEY_MAP_WIDGET_DRAWING_EPOCH_PREFIX + appWidgetId, null) != widgetDrawingEpoch) return ""
+        return deviceLocalPrefs.getString("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId", "")?.trim()?.uppercase().orEmpty()
     }
 
     fun setMapWidgetRenderedLine(appWidgetId: Int, lineCode: String) {
         val clean = lineCode.trim().uppercase()
         deviceLocalPrefs.edit()
             .putString("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId", clean)
+            .putString(KEY_MAP_WIDGET_DRAWING_EPOCH_PREFIX + appWidgetId, widgetDrawingEpoch)
             .putString(KEY_LAST_WIDGET_RENDERED_LINE, clean)
             .apply()
     }
@@ -872,6 +889,7 @@ class ToBusPreferences private constructor(context: Context) {
             .remove("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_SHOWN_DATA_PREFIX}$appWidgetId")
+            .remove(KEY_MAP_WIDGET_DRAWING_EPOCH_PREFIX + appWidgetId)
             .remove("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId")
             .apply()
     }
@@ -1257,6 +1275,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_MAP_WIDGET_LINE_PREFIX = "map_widget_line_"
         private const val KEY_MAP_WIDGET_RENDERED_LINE_PREFIX = "map_widget_rendered_line_"
         private const val KEY_MAP_WIDGET_SHOWN_DATA_PREFIX = "map_widget_shown_data_ms_"
+        private const val KEY_MAP_WIDGET_DRAWING_EPOCH_PREFIX = "map_widget_drawing_epoch_"
         private const val KEY_MAP_WIDGET_CONFIG_PREFIX = "map_widget_config_"
         private const val KEY_STOP_WIDGET_CONFIG_PREFIX = "stop_widget_config_"
         private const val KEY_PENDING_PIN_WIDGET_LINE = "pending_pin_widget_line"
