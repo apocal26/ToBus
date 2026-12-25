@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
 import com.tobus.ui.icons.ToBusIcons
@@ -238,11 +239,12 @@ fun LinePickerSheet(
     isInitialSetup: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember { mutableStateOf(PickerTab.LINES) }
-    var lineQuery by remember { mutableStateOf("") }
-    var stopQuery by remember { mutableStateOf("") }
-    var stopFilter by remember { mutableStateOf(StopSearchFilterMode.ALL) }
-    var showInactiveLines by remember { mutableStateOf(false) }
+    // Saveable: turning the phone in the middle of a search must not lose it
+    var activeTab by rememberSaveable { mutableStateOf(PickerTab.LINES) }
+    var lineQuery by rememberSaveable { mutableStateOf("") }
+    var stopQuery by rememberSaveable { mutableStateOf("") }
+    var stopFilter by rememberSaveable { mutableStateOf(StopSearchFilterMode.ALL) }
+    var showInactiveLines by rememberSaveable { mutableStateOf(false) }
     var reorderingLineCode by remember { mutableStateOf<String?>(null) }
 
     // Freeze activeLines snapshot while the picker is open so background telemetry never causes

@@ -99,6 +99,7 @@ import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.TransitStopSaver
 import com.tobus.ui.theme.GlassRowActiveBorder
 import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
@@ -1134,31 +1135,7 @@ internal fun TransitStop.matchesStopFilter(query: String): Boolean {
         stopCode.ifBlank { stopId }.contains(typed, ignoreCase = true)
 }
 
-/**
- * "Nothing chosen" is saved as an empty value, never as null: null reads back as "nothing was saved" and the initial alert
- * would return, putting the stop of the old line on the new one.
- */
-private val TransitStopSaver = Saver<TransitStop?, ArrayList<Any>>(
-    save = { stop ->
-        ArrayList(stop?.run { listOf<Any>(stopId, stopCode, name, lat, lon, directionId, sequence) }.orEmpty())
-    },
-    restore = { v ->
-        if (v.isEmpty()) {
-            null
-        } else {
-            TransitStop(
-                stopId = v[0] as String,
-                stopCode = v[1] as String,
-                name = v[2] as String,
-                lat = v[3] as Double,
-                lon = v[4] as Double,
-                directionId = v[5] as Int,
-                sequence = v[6] as Int,
-            )
-        }
-    },
-)
-
+/** Empty, not null, for the reason given at [TransitStopSaver]. */
 private val TerminusSaver = Saver<String?, String>(save = { it.orEmpty() }, restore = { it.ifEmpty { null } })
 
 private val DaysSaver = Saver<Set<Int>, IntArray>(save = { it.toIntArray() }, restore = { it.toSet() })

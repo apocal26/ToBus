@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -244,10 +245,10 @@ internal fun StopLineTimetableContent(
         !GtfsRtProtobufParser.isNonLiveTrackedLine(request.lineCode)
     }
 
-    var selectedDay by remember(request.stop.stopId, request.lineCode) {
+    var selectedDay by rememberSaveable(request.stop.stopId, request.lineCode) {
         mutableStateOf(TimetableDayTab.TODAY)
     }
-    var showPastDepartures by remember(request.stop.stopId, request.lineCode) {
+    var showPastDepartures by rememberSaveable(request.stop.stopId, request.lineCode) {
         mutableStateOf(false)
     }
     var selectedDeparture by remember(request.stop.stopId, request.lineCode) {
