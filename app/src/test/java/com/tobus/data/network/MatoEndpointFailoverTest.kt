@@ -150,6 +150,19 @@ class MatoEndpointFailoverTest {
         assertTrue("Hosts that refuse stay paused", requestedUrls.none { "mato.muoversiatorino" in it })
     }
 
+    /** The open stop asks again every few seconds: asking during the pause of the only endpoint must not make it longer. */
+    @Test
+    fun askingDuringThePauseDoesNotMakeItLonger() = runBlocking {
+        val live = client { 200 to STOP_40 }
+        assertTrue(arrivals(client { 503 to "" }, capturedAtMillis).isEmpty())
+
+        requestedUrls.clear()
+        for (seconds in listOf(60L, 185L, 290L)) assertTrue(arrivals(live, capturedAtMillis + seconds * 1_000L).isEmpty())
+        assertEquals("Nobody is contacted during the 5 minutes of pause", 0, requestedUrls.size)
+
+        assertTrue("MaTO is back as soon as they are over", arrivals(live, capturedAtMillis + 301_000L).isNotEmpty())
+    }
+
     @Test
     fun losingConnectivityDoesNotPauseEndpoints() = runBlocking {
         val offline = OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build()

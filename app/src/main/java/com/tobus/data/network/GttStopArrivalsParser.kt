@@ -133,6 +133,7 @@ internal object GttStopArrivalsParser {
         val prefEp = preferredMatoEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
         val orderedEndpointIndices = listOf(prefEp) + endpoints.indices.filter { it != prefEp }
         var anyValidGraphQlResponse = false
+        var anyEndpointAsked = false
         val failures = LinkedHashMap<String, String>()
         var anyConnectionError = false
 
@@ -144,6 +145,7 @@ internal object GttStopArrivalsParser {
                 failures.putIfAbsent(host, "in pausa")
                 continue
             }
+            anyEndpointAsked = true
             var endpointFailed = false
             for ((prefixIdx, gtfsStopId) in candidatePairs) {
                 if (endpointFailed) break
@@ -296,7 +298,9 @@ internal object GttStopArrivalsParser {
                 }
             }
         }
-        if (!anyValidGraphQlResponse) {
+        // Not when every endpoint was already pausing: nobody was asked, and a new pause here outlived theirs (5 minutes became
+        // 6 with a stop left open)
+        if (anyEndpointAsked && !anyValidGraphQlResponse) {
             // A connection error is usually the phone briefly offline, not MaTO being down.
             val cooldownMs = if (anyConnectionError) MATO_STOP_UNREACHABLE_COOLDOWN_MS else MATO_STOP_DOWN_COOLDOWN_MS
             MatoEndpointHealth.stopBoardsDownUntilMillis.set(nowMillis + cooldownMs)
