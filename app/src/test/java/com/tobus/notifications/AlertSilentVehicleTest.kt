@@ -85,13 +85,30 @@ class AlertSilentVehicleTest {
         assertTrue(early.text(Notification.EXTRA_TITLE), early.text(Notification.EXTRA_TITLE).startsWith("Tra 3 min"))
         assertEquals("Linea 12 · Live GPS", early.text(Notification.EXTRA_SUB_TEXT))
 
-        val late = notificationAfter(100)!!
+        // The rest of the feed goes on: it is this vehicle that is silent
+        val updatedBus = otherBus.copy(timestampSeconds = start / 1_000L + 90L)
+        val late = notificationAfter(100, updatedBus)!!
         assertTrue(late.text(Notification.EXTRA_TITLE), late.text(Notification.EXTRA_TITLE).startsWith("Tra 2 min"))
         assertEquals("Linea 12 · Stima, GPS assente", late.text(Notification.EXTRA_SUB_TEXT))
         assertEquals("the last real sighting is kept", track, prefs.getActiveLiveTrackState(rule.id))
 
-        notificationAfter(111)
+        notificationAfter(111, updatedBus)
         assertNull("given up as before", prefs.getActiveLiveTrackState(rule.id))
+    }
+
+    /**
+     * Seen on 25/12/2026 with line 33: network off, the notification vanished after 110 s instead of 200 s. The positions
+     * MaTO sent before the cut are kept for two minutes and more, so the list of vehicles was old but never empty.
+     */
+    @Test
+    fun `old positions left in memory do not hide that the phone is offline`() {
+        // Read just before the cut, but after the last sighting of the followed vehicle
+        val lastRead = otherBus.copy(timestampSeconds = start / 1_000L + 8L)
+        notificationAfter(130, lastRead)
+        assertEquals("still waiting for the network", track, prefs.getActiveLiveTrackState(rule.id))
+
+        notificationAfter(201, lastRead)
+        assertNull("not forever", prefs.getActiveLiveTrackState(rule.id))
     }
 
     /** The feed goes on sending the last position of a silent vehicle: near the stop that silence must end like any other. */
