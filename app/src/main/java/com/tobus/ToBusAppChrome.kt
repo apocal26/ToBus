@@ -1,5 +1,10 @@
 package com.tobus
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.ui.graphics.SolidColor
+import com.tobus.ui.glass.dragsTheDrop
+import com.tobus.ui.glass.slidingDrop
+import com.tobus.ui.glass.rememberSlidingDrop
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -694,19 +699,10 @@ internal fun FloatingGlassBottomBarContent(
             .height(60.dp)
             .padding(5.dp),
     ) {
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val isReducedMotion = LocalToBusReducedMotion.current
         val slotW = maxWidth / entries.size
         val slotWidthPx = with(density) { slotW.toPx() }
-        val indicatorOffsetState = animateFloatAsState(
-            targetValue = slotWidthPx * selectedIdx,
-            animationSpec = when {
-                isReducedMotion -> snap()
-                isExpressive -> ExpressiveMotion.defaultSpatial()
-                else -> LiquidGlassMotion.silkySpatial()
-            },
-            label = "bottom_nav_slider_x",
-        )
+        val drop = rememberSlidingDrop(selectedIdx, entries.size)
         val sliderAccentBrush = if (isExpressive) {
             null
         } else {
@@ -736,29 +732,30 @@ internal fun FloatingGlassBottomBarContent(
         // Sliding indicator: bold solid primary pill in Expressive (Vibrant Floating Toolbar), refracted glass pill in Glass
         Box(
             modifier = Modifier
-                .width(slotW)
-                .fillMaxHeight()
-                .graphicsLayer {
-                    val maxOffsetPx = (slotWidthPx * (entries.size - 1)).coerceAtLeast(0f)
-                    val x = indicatorOffsetState.value.coerceIn(0f, maxOffsetPx)
-                    translationX = if (isRtl) -x else x
-                }
-                .then(
-                    if (isExpressive) {
-                        Modifier.background(colorScheme.primary, NavSliderShape)
+                .fillMaxSize()
+                .slidingDrop(
+                    state = drop,
+                    fills = if (isExpressive) {
+                        listOf(SolidColor(colorScheme.primary))
                     } else {
-                        Modifier
-                            .background(sliderAccentBrush!!, NavSliderShape)
-                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, NavSliderShape)
-                            .border(1.35.dp, sliderBorderBrush!!, NavSliderShape)
+                        listOf(sliderAccentBrush!!, LiquidGlassBrushes.PillSpecularSheenBrush)
                     },
+                    rim = sliderBorderBrush,
+                    rimWidth = 1.35.dp,
+                    stepPx = slotWidthPx,
+                    isLiquid = !isExpressive,
                 ),
         )
 
         val view = LocalView.current
-        Row(modifier = Modifier.fillMaxSize()) {
-            entries.forEach { dest ->
-                val isSelected = dest == selected
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .dragsTheDrop(drop, slotWidthPx, enabled = enabled) { onSelect(entries[it]) },
+        ) {
+            entries.forEachIndexed { index, dest ->
+                // Follows the drop while a finger drags it; the choice itself is [selected]
+                val isSelected = index == drop.shownIndex
                 val label = dest.localizedLabel()
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
@@ -836,7 +833,7 @@ internal fun FloatingGlassBottomBarContent(
                         )
                         .testTag("nav_${dest.route}")
                         .selectable(
-                            selected = isSelected,
+                            selected = dest == selected,
                             interactionSource = interaction,
                             indication = null,
                             enabled = enabled,
@@ -890,15 +887,7 @@ internal fun GlassNavigationRail(
     val itemSpacing = 8.dp
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val stepPx = remember(density) { with(density) { (itemHeight + itemSpacing).toPx() } }
-    val indicatorOffsetYState = animateFloatAsState(
-        targetValue = stepPx * selectedIdx,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> ExpressiveMotion.defaultSpatial()
-            else -> LiquidGlassMotion.silkySpatial()
-        },
-        label = "rail_slider_y",
-    )
+    val drop = rememberSlidingDrop(selectedIdx, entries.size)
     val railSliderBrush = if (isExpressive) {
         null
     } else {
@@ -973,27 +962,30 @@ internal fun GlassNavigationRail(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(itemHeight)
-                        .graphicsLayer {
-                            val maxOffsetYPx = (stepPx * (entries.size - 1)).coerceAtLeast(0f)
-                            translationY = indicatorOffsetYState.value.coerceIn(0f, maxOffsetYPx)
-                        }
-                        .then(
-                            if (isExpressive) {
-                                Modifier.background(colorScheme.primary, RoundedCornerShape(24.dp))
+                        .matchParentSize()
+                        .slidingDrop(
+                            state = drop,
+                            fills = if (isExpressive) {
+                                listOf(SolidColor(colorScheme.primary))
                             } else {
-                                Modifier
-                                    .background(railSliderBrush!!, NavRailSliderShape)
-                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, NavRailSliderShape)
-                                    .border(1.35.dp, railSliderBorderBrush!!, NavRailSliderShape)
+                                listOf(railSliderBrush!!, LiquidGlassBrushes.PillSpecularSheenBrush)
                             },
+                            rim = railSliderBorderBrush,
+                            rimWidth = 1.35.dp,
+                            corner = if (isExpressive) 24.dp else 20.dp,
+                            stepPx = stepPx,
+                            gapPx = with(density) { itemSpacing.toPx() },
+                            orientation = Orientation.Vertical,
+                            isLiquid = !isExpressive,
                         ),
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
-                    entries.forEach { dest ->
-                        val isSelected = dest == selected
+                Column(
+                    modifier = Modifier.dragsTheDrop(drop, stepPx, Orientation.Vertical) { onSelect(entries[it]) },
+                    verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                ) {
+                    entries.forEachIndexed { index, dest ->
+                        val isSelected = index == drop.shownIndex
                         val label = dest.localizedLabel()
                         val interaction = remember { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
@@ -1071,7 +1063,7 @@ internal fun GlassNavigationRail(
                                 )
                                 .testTag("nav_rail_${dest.route}")
                                 .selectable(
-                                    selected = isSelected,
+                                    selected = dest == selected,
                                     interactionSource = interaction,
                                     indication = null,
                                     role = Role.Tab,
