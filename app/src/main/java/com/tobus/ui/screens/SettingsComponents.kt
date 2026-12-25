@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +83,7 @@ import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.selectedForAccessibility
+import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentOrange
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassRowActiveFill
@@ -947,7 +947,7 @@ internal fun DirectionColorsToggleRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Refresh,
+                imageVector = ToBusIcons.Directions,
                 contentDescription = null,
                 tint = dirIconTint,
                 modifier = Modifier.size(if (isExpressive) 20.dp else 17.dp),
