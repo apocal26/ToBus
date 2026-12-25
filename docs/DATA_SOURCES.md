@@ -31,6 +31,8 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 **Avviso in corso senza segnale.** Se il mezzo seguito tace, o la sua posizione è sempre la stessa, la notifica fa scorrere l'ultima stima (`etaWhileSilent` in `StopArrivalAlertEngine`) invece di tenerla ferma, e dopo 60 secondi scrive "Stima, GPS assente" al posto di "Live GPS". Misura sul feed GTT del 24/12/2026, mezzi in movimento e silenzi di 45-75 s: errore mediano circa 50 s col conto fermo, 25 s col conto che scorre.
 
+**"Nessun tram" richiede una risposta.** Zero mezzi diventa "Nessun tram" solo se GTT o BusOne hanno risposto, anche con un feed vuoto (succede ogni notte). Se entrambi sono irraggiungibili e MaTO è connesso ma muto, app e widget mappa scrivono "Dati assenti" (`officialFeedsUnreachable`). Visto il 25/12/2026 bloccando i due host nell'emulatore.
+
 Gli avvisi di arrivo seguono solo mezzi con posizione dal vivo: su queste linee non possono partire. L'editor e l'avviso rapido lo dicono prima (`looksWithoutLivePositions`), e un avviso rapido che finisce non afferma più che "la linea è senza mezzi in servizio". L'avvertimento compare solo se il registro conosce almeno 75 linee, per non accusare linee semplicemente ferme (di notte o appena installata l'app). Il 24/12/2026 le linee con mezzi erano 76-82 fino alle 20:15 e 42 alle 00:15: con la vecchia soglia di 40, una prima apertura di notte avrebbe accusato 41 linee regolari.
 
 **Nome mostrato e codice della linea.** I feed chiamano ST1 e ST2 le linee che paline e tabelle indicano come STAR 1 e STAR 2. L'app mostra sempre il nome per esteso (`lineDisplayName`) e la ricerca accetta entrambi, ma chiavi, preferiti, widget, avvisi e backup restano sul codice del feed. Ogni nuovo testo che mostra una linea deve passare da `lineDisplayName`.
@@ -78,8 +80,3 @@ Gli avvisi di arrivo seguono solo mezzi con posizione dal vivo: su queste linee 
 | `https://connectivitycheck.gstatic.com/generate_204`, `https://clients3.google.com/generate_204` | `GttServiceOutageDetector.kt` | Google Connectivity Check | Verifica se l'assenza di mezzi dipende da rete assente del dispositivo o da un disservizio GTT | Nessun dato utente inviato (`GET /generate_204`) | Segnala assenza connettività invece di falso outage GTT |
 | `https://api.github.com/repos/{owner}/{repo}/releases?per_page=20` (fallback `/releases/latest`) | `AppUpdateChecker.kt` | GitHub REST API | Controllo opzionale nuove release stabili o beta (max 1 volta ogni 24h o su richiesta manuale) | Solo lettura release pubbliche | Ignora silenziosamente se offline o rate-limitato |
 | `https://github.com/...`, `https://objects.githubusercontent.com/...`, `https://release-assets.githubusercontent.com/...` | `AppUpdateChecker.kt`, `AppUpdateDownloader.kt` | GitHub Releases CDN | Download in-app dell'APK (solo se avviato dall'utente), con verifica intera catena redirect HTTPS, dimensione attesa, header ZIP/APK (`PK\x03\x04`), `packageName`, blocco downgrade (`versionCode`) e firma certificato SHA-256 | Avvia il normale installer di sistema tramite `FileProvider` (cache `apk_updates/`) | Mostra errore esplicito e ripulisce file temporanei `.part` / `.verify.apk` |
-
-
-**"No trams" needs an answer.** Zero vehicles is shown as "No trams" only when GTT or BusOne answered, even with an
-empty feed (every night). When both are unreachable and MaTO is connected but silent, app and map widget say "No data"
-(`officialFeedsUnreachable`): seen on 25/12/2026 by blocking the two hosts.
