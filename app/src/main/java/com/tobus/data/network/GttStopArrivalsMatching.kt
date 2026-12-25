@@ -5,6 +5,7 @@ import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePassMatcher
 import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.ScheduledStopDeparture
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
 import kotlin.math.abs
@@ -141,6 +142,22 @@ internal object GttStopArrivalsMatching {
         .mapNotNull { arrival -> GtfsRtProtobufParser.normalizeTripId(arrival.tripId)?.let(tripDirections::get) }
         .distinct()
         .singleOrNull()
+
+    /**
+     * Direction of the scheduled [departures], `null` if they disagree. At a terminus served both ways the runs with
+     * the [headsign] the user tapped decide; the palina words it differently, so without a match all runs count.
+     */
+    fun directionOfScheduledRuns(
+        departures: List<ScheduledStopDeparture>,
+        headsign: String?,
+        tripDirections: Map<String, Int>,
+    ): Int? {
+        val sameHeadsign = departures.filter { it.headsign?.trim().equals(headsign?.trim(), ignoreCase = true) }
+        return sameHeadsign.ifEmpty { departures }
+            .mapNotNull { GtfsRtProtobufParser.normalizeTripId(it.tripId)?.let(tripDirections::get) }
+            .distinct()
+            .singleOrNull()
+    }
 
     /** The GTFS stop_id reuses the numbers of the public codes of other stops: never compare one with the other. */
     private fun isSamePole(a: TransitStop, b: TransitStop): Boolean {

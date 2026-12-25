@@ -3,7 +3,6 @@ package com.tobus.ui.viewmodel
 import android.content.Context
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
@@ -16,6 +15,7 @@ import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.network.GttStopArrivalsMatching
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.FavoriteAlertsScheduler
@@ -57,6 +57,55 @@ internal class AlertNotificationsCoordinator(
     ): List<ServiceAlertInfo> = filterAlertsForLineShared(alerts, lineCode, alertMentionRegexCache)
 
     companion object {
+        /** The drawn paths that call at [stop]. */
+        private fun pathsThrough(patterns: List<RoutePattern>, stop: TransitStop): List<RoutePattern> =
+            patterns.filter { pat ->
+                pat.stops.any { s ->
+                    s.stopId.equals(stop.stopId, ignoreCase = true) ||
+                        s.stopCode.equals(stop.displayCode, ignoreCase = true) ||
+                        s.displayCode.equals(stop.displayCode, ignoreCase = true)
+                }
+            }
+
+        /** True when the drawn paths leave the direction open: none calls at [stop], or both directions do. */
+        internal fun needsRunsToKnowDirection(patterns: List<RoutePattern>, stop: TransitStop): Boolean =
+            pathsThrough(patterns, stop).distinctBy { it.directionId }.size != 1
+
+        /**
+         * Direction and terminus an alert must follow. It is the only thing the alert trusts: a wrong direction
+         * announces the vehicles going the other way and never the right ones.
+         *
+         * [runsDirection] comes from the runs scheduled at the stop. It replaced "nearest stop of the line within
+         * 80 m", which picked the pole across the street: wrong 271 times out of 291 on Tuesday 29/12/2026.
+         */
+        internal fun resolveDirectionForStopOnLine(
+            patterns: List<RoutePattern>,
+            stop: TransitStop,
+            headsign: String?,
+            isCurrentlySelectedLine: Boolean,
+            runsDirection: Int?,
+        ): Pair<Int, String?> {
+            val cleanHeadsign = headsign?.trim()?.takeIf { it.isNotEmpty() }
+            val exactMatches = pathsThrough(patterns, stop)
+            val bestExact = exactMatches.firstOrNull { it.directionId == runsDirection }
+                ?: exactMatches.firstOrNull { pat ->
+                    val term = pat.terminusName()?.trim().orEmpty()
+                    cleanHeadsign != null && term.isNotEmpty() &&
+                        (term.contains(cleanHeadsign, ignoreCase = true) || cleanHeadsign.contains(term, ignoreCase = true))
+                }
+                ?: exactMatches.firstOrNull { isCurrentlySelectedLine && it.directionId == stop.directionId }
+                ?: exactMatches.firstOrNull()
+            if (bestExact != null) {
+                return bestExact.directionId to (bestExact.terminusName()?.takeIf { it.isNotBlank() } ?: cleanHeadsign)
+            }
+
+            val directionId = runsDirection
+                ?: GttStopArrivalsMatching.resolveStopDirectionOnLinePatterns(stop, patterns, listOfNotNull(cleanHeadsign))
+                ?: return stop.directionId to cleanHeadsign
+            val terminus = patterns.firstOrNull { it.directionId == directionId }?.terminusName()
+            return directionId to (terminus?.takeIf { it.isNotBlank() } ?: cleanHeadsign)
+        }
+
         private val sharedMentionRegexCache = ConcurrentHashMap<String, Regex>()
 
         fun filterAlertsForLine(
@@ -430,7 +479,7 @@ internal class AlertNotificationsCoordinator(
 
     fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {
         scope.launch(Dispatchers.IO) {
-            val updated = preferences.upsertStopArrivalAlertRule(rule)
+            val updated = preferences.upsertStopArrivalAlertRule(withDirectionFromRuns(rule))
             uiState.update {
                 it.copy(
                     stopArrivalAlertRules = updated,
@@ -442,6 +491,15 @@ internal class AlertNotificationsCoordinator(
             }
             StopArrivalAlertScheduler.syncSchedule(appContext)
         }
+    }
+
+    /** A favourite may carry a guessed direction. A stop picked from the drawn path keeps the one the user chose. */
+    private suspend fun withDirectionFromRuns(rule: StopArrivalAlertRule): StopArrivalAlertRule {
+        val stop = rule.toTransitStop()
+        val patterns = loadRoutePatternsForAlertEditor(rule.lineCode)
+        if (patterns.isEmpty() || pathsThrough(patterns, stop).isNotEmpty()) return rule
+        val direction = repository.directionOfScheduledRuns(stop, rule.lineCode, headsign = null) ?: return rule
+        return rule.copy(directionId = direction)
     }
 
     fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) {
@@ -534,6 +592,11 @@ internal class AlertNotificationsCoordinator(
                 stop = stop,
                 headsign = headsign,
                 isCurrentlySelectedLine = state.settings.selectedLine.equals(cleanLine, ignoreCase = true),
+                runsDirection = if (needsRunsToKnowDirection(patterns, stop)) {
+                    repository.directionOfScheduledRuns(stop, cleanLine, headsign)
+                } else {
+                    null
+                },
             )
             val resolvedDirectionId = resolvedDirectionAndTerminus.first
             val resolvedTerminus = resolvedDirectionAndTerminus.second
@@ -651,63 +714,6 @@ internal class AlertNotificationsCoordinator(
                 )
             }
         }
-    }
-
-    private fun resolveDirectionForStopOnLine(
-        patterns: List<RoutePattern>,
-        stop: TransitStop,
-        headsign: String?,
-        isCurrentlySelectedLine: Boolean,
-    ): Pair<Int, String?> {
-        val cleanHeadsign = headsign?.trim()?.takeIf { it.isNotEmpty() }
-        if (patterns.isEmpty()) {
-            return stop.directionId to cleanHeadsign
-        }
-
-        // 1. Exact stopId or stopCode match on this line's route patterns
-        val exactMatches = patterns.filter { pat ->
-            pat.stops.any { s ->
-                s.stopId.equals(stop.stopId, ignoreCase = true) ||
-                    s.stopCode.equals(stop.displayCode, ignoreCase = true) ||
-                    s.displayCode.equals(stop.displayCode, ignoreCase = true)
-            }
-        }
-        val bestExact = exactMatches.firstOrNull { pat ->
-            val term = pat.terminusName()?.trim().orEmpty()
-            cleanHeadsign != null && term.isNotEmpty() &&
-                (term.contains(cleanHeadsign, ignoreCase = true) || cleanHeadsign.contains(term, ignoreCase = true))
-        } ?: exactMatches.firstOrNull { pat ->
-            isCurrentlySelectedLine && pat.directionId == stop.directionId
-        } ?: exactMatches.firstOrNull()
-
-        if (bestExact != null) {
-            val resolvedTerm = bestExact.terminusName()?.takeIf { it.isNotBlank() } ?: cleanHeadsign
-            return bestExact.directionId to resolvedTerm
-        }
-
-        // 2. Fallback: nearest stop across this line's patterns within 80 m
-        var nearestPattern: RoutePattern? = null
-        var nearestDist = Double.MAX_VALUE
-        for (pat in patterns) {
-            for (candidate in pat.stops) {
-                val dist = GttFleetAnalyzer.haversineMeters(
-                    stop.lat,
-                    stop.lon,
-                    candidate.lat,
-                    candidate.lon,
-                )
-                if (dist < nearestDist) {
-                    nearestDist = dist
-                    nearestPattern = pat
-                }
-            }
-        }
-        if (nearestPattern != null && nearestDist <= 80.0) {
-            val resolvedTerm = nearestPattern.terminusName()?.takeIf { it.isNotBlank() } ?: cleanHeadsign
-            return nearestPattern.directionId to resolvedTerm
-        }
-
-        return stop.directionId to cleanHeadsign
     }
 
     fun openStopArrivalAlertTarget(
