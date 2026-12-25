@@ -178,6 +178,8 @@ internal fun SelectedStopArrivalsCard(
     /** Live feeds not answering: an empty list then means "could not read", not "no departures". */
     areFeedsUnreachable: Boolean = false,
     serviceAlerts: List<ServiceAlertInfo> = emptyList(),
+    /** Open for more than two weeks: used only for notices about this stop, see [stopNotices]. */
+    olderAlerts: List<ServiceAlertInfo> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val isAltDir = colorByDirection && stop.directionId == 1
@@ -354,6 +356,18 @@ internal fun SelectedStopArrivalsCard(
                     playHeaderButtonHaptics = playHeaderButtonHaptics,
                     expandedTouchTargets = headerTouchTargets,
                 )
+            val noticesHere = remember(serviceAlerts, olderAlerts, stop.displayCode, nowMillis / 60_000L) {
+                stopNotices(serviceAlerts, olderAlerts, stop.displayCode, nowMillis)
+            }
+            TimetableServiceNotice(
+                notices = noticesHere,
+                nowSec = nowMillis / 1000L,
+                isShortWindow = maxScrollHeight < 200.dp,
+                modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 8.dp),
+                showsFirstWords = true,
+            )
+            // The notice takes its room from the list, so the card never outgrows the screen
+            val bodyMaxHeight = if (noticesHere.isEmpty()) maxScrollHeight else (maxScrollHeight - 96.dp).coerceAtLeast(96.dp)
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {
                 isLoading && groupedLines.isEmpty() -> "loading"
@@ -534,7 +548,7 @@ internal fun SelectedStopArrivalsCard(
                                 FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = maxScrollHeight)
+                                        .heightIn(max = bodyMaxHeight)
                                         .verticalScroll(rememberScrollState())
                                         .testTag("empty_stop_timetable_lines"),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -652,7 +666,7 @@ internal fun SelectedStopArrivalsCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = maxScrollHeight)
+                                .heightIn(max = bodyMaxHeight)
                                 .drawWithContent {
                                     drawContent()
                                     val maxScroll = scrollState.maxValue
