@@ -91,8 +91,10 @@ private val ExpressiveSectionPalette: List<Pair<Shape, ExpressiveTonalRole>> = l
 )
 
 private val CanonicalSectionStyles: Map<String, Pair<Shape, ExpressiveTonalRole>> = mapOf(
-    "ASPETTO E MAPPA" to (ExpressiveCookie7Shape to ExpressiveTonalRole.PRIMARY),
-    "APPEARANCE & MAP" to (ExpressiveCookie7Shape to ExpressiveTonalRole.PRIMARY),
+    "ASPETTO" to (ExpressiveCookie7Shape to ExpressiveTonalRole.PRIMARY),
+    "APPEARANCE" to (ExpressiveCookie7Shape to ExpressiveTonalRole.PRIMARY),
+    "MAPPA" to (ExpressiveCookie9Shape to ExpressiveTonalRole.SECONDARY),
+    "MAP" to (ExpressiveCookie9Shape to ExpressiveTonalRole.SECONDARY),
     "NOTIFICHE E AVVISI" to (ExpressiveCloverShape to ExpressiveTonalRole.TERTIARY),
     "NOTIFICATIONS & ALERTS" to (ExpressiveCloverShape to ExpressiveTonalRole.TERTIARY),
     "LINEA E PREFERITI" to (ExpressiveSoftBurstShape to ExpressiveTonalRole.SECONDARY),
