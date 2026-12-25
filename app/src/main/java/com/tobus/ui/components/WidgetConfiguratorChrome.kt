@@ -1,5 +1,7 @@
 package com.tobus.ui.components
 
+import com.tobus.ui.glass.isRealGlass
+import com.tobus.ui.glass.realGlass
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -141,7 +143,9 @@ internal fun WidgetConfiguratorModalSheet(
     val activeSheetShape = if (isExpressive) WidgetSheetExpressiveShape else WidgetSheetGlassShape
     val sheetSurfaceColor = if (isExpressive) colorScheme.surfaceContainerLow else WidgetSheetGlassSurfaceColor
     val scrimBaseColor = if (isExpressive) colorScheme.scrim else Color(0xFF05070D)
-    val scrimMaxAlpha = if (isExpressive) 0.54f else 0.84f
+    // The same glass as [LinePickerSheet]: the two sheets open one after the other from the same Settings
+    val isGlass = isRealGlass()
+    val scrimMaxAlpha = if (isExpressive) 0.54f else if (isGlass) 0.46f else 0.84f
 
     val dragHandleModifier = remember(
         dismissDistancePx,
@@ -364,9 +368,21 @@ internal fun WidgetConfiguratorModalSheet(
                         )
                     }
                 }
-                .background(sheetSurfaceColor, activeSheetShape)
                 .then(
-                    if (isExpressive) {
+                    if (isGlass) {
+                        // The glass is rounded all around, the sheet only at the top: smoke fills the two corners at the bottom
+                        Modifier.drawBehind {
+                            val corner = 28.dp.toPx()
+                            drawRect(SheetGlassVeil, topLeft = Offset(0f, size.height - corner), size = Size(size.width, corner))
+                        }.realGlass(corner = { 28.dp }, veil = SheetGlassVeil, blur = 16.dp, isOverPages = true, isClipped = true)
+                    } else {
+                        Modifier.background(sheetSurfaceColor, activeSheetShape)
+                    },
+                )
+                .then(
+                    if (isGlass) {
+                        Modifier
+                    } else if (isExpressive) {
                         Modifier.border(
                             width = 1.dp,
                             color = colorScheme.outlineVariant.copy(alpha = 0.32f),

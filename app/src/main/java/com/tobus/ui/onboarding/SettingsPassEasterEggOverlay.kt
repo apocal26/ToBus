@@ -1,5 +1,20 @@
 package com.tobus.ui.onboarding
 
+import com.tobus.ui.glass.DarkScrims
+import com.tobus.ui.glass.rememberWindowGlass
+import com.tobus.ui.glass.rememberFullScreenWindow
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassRimBrush
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.BlurredWindowBrush
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -22,13 +37,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -62,8 +75,6 @@ import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.theme.GlassCardBorder
-import com.tobus.ui.theme.GlassCardFill
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import java.text.SimpleDateFormat
@@ -72,6 +83,9 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private val PassButtonShape = RoundedCornerShape(999.dp)
+private val OpaqueBackdropBrush = Brush.radialGradient(listOf(Color(0xFF10141F), Color(0xFF05060B)))
 
 /**
  * Minimal, uncluttered overlay presenting the single floating 3D ToBus Torino pass card.
@@ -161,28 +175,48 @@ fun SettingsPassEasterEggOverlay(
         }
     }
 
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var isLeaving by remember { mutableStateOf(false) }
+    // Back where it came from, instead of vanishing: a small jump up, then down and away
+    val leave: () -> Unit = {
+        if (!isLeaving) {
+            isLeaving = true
+            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+            if (isReducedMotion) {
+                onDismiss()
+            } else {
+                scope.launch {
+                    launch {
+                        enterShiftY.animateTo(-initialShiftPx * 0.12f, tween(90, easing = LinearOutSlowInEasing))
+                        enterShiftY.animateTo(initialShiftPx * 2.4f, tween(210, easing = FastOutLinearInEasing))
+                    }
+                    launch { enterScale.animateTo(0.78f, tween(300, easing = FastOutLinearInEasing)) }
+                    enterAlpha.animateTo(0f, tween(durationMillis = 190, delayMillis = 110, easing = FastOutLinearInEasing))
+                    onDismiss()
+                }
+            }
+        }
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = leave,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
+        DarkScrims.Track(isDark = true)
+        val isBlurred = rememberWindowGlass(rememberFullScreenWindow()) { enterAlpha.value }
         val backdropInteraction = remember { MutableInteractionSource() }
         val cardInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = enterAlpha.value }
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xEE0B0E16),
-                            Color(0xF604050A),
-                        ),
-                    ),
-                )
-                .clickable(interactionSource = backdropInteraction, indication = null, onClick = onDismiss)
+                // Without the blur it hides the page completely: its words showed through and ran under the pass
+                .background(if (isBlurred) BlurredWindowBrush else OpaqueBackdropBrush)
+                .clickable(interactionSource = backdropInteraction, indication = null, onClick = leave)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
@@ -217,43 +251,19 @@ fun SettingsPassEasterEggOverlay(
             }
 
             // Accessible 48.dp close button in top-right corner
-            IconButton(
-                onClick = onDismiss,
+            GlassCircleIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = tr("Chiudi", "Close"),
+                onClick = leave,
+                highContrastOverlay = true,
+                iconSize = 19.dp,
+                visualSize = 40.dp,
+                hapticKind = null,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(5f)
                     .testTag("settings_pass_easter_egg_close"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(
-                            color = if (isExpressive) {
-                                colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-                            } else {
-                                GlassCardFill
-                            },
-                            shape = CircleShape,
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (isExpressive) {
-                                colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            } else {
-                                GlassCardBorder
-                            },
-                            shape = CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = tr("Chiudi", "Close"),
-                        tint = if (isExpressive) colorScheme.onSurface else Color.White,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
+            )
 
             // Single centered hero card + one quiet flip toggle
             Column(
@@ -292,29 +302,40 @@ fun SettingsPassEasterEggOverlay(
                         .padding(horizontal = 28.dp),
                 )
 
+                val flipInteraction = remember { MutableInteractionSource() }
+                val flipInk = if (isExpressive) colorScheme.onSecondaryContainer else Color.White.copy(alpha = 0.92f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .offset(y = (-50).dp)
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0x1CFFFFFF), RoundedCornerShape(999.dp))
-                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(999.dp))
-                        .clickable { flipTriggerSeq++ }
-                        .padding(horizontal = 15.dp, vertical = 8.dp)
+                        .glassInteractive(flipInteraction) { flipTriggerSeq++ }
+                        .clip(PassButtonShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier.background(colorScheme.secondaryContainer)
+                            } else {
+                                Modifier
+                                    .background(Color(0x24FFFFFF))
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                    .liquidGlassSpecularPress(flipInteraction, tint = primaryAccent, pressAlpha = 0.22f)
+                                    .border(1.dp, liquidGlassRimBrush(topAlpha = 0.45f, midAlpha = 0.16f, bottomAlpha = 0.25f), PassButtonShape)
+                            },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
                         .testTag("secret_pass_flip_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = tr("Gira", "Flip"),
-                        tint = Color.White.copy(alpha = 0.86f),
+                        tint = flipInk,
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = if (isBackFaceVisible) tr("Fronte", "Front") else tr("Statistiche", "Stats"),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = flipInk,
                         maxLines = 1,
                     )
                 }

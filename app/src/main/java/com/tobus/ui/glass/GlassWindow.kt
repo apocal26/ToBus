@@ -1,5 +1,8 @@
 package com.tobus.ui.glass
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
 import android.os.Build
 import android.view.Window
 import android.view.WindowManager
@@ -92,6 +95,38 @@ private fun rememberSystemBlur(window: Window, amount: () -> Float): Boolean {
         }
     }
     return isEnabled
+}
+
+/** The window of the dialog around this, spread under the system bars and without Android's own darkness and animations. */
+@Composable
+internal fun rememberFullScreenWindow(): Window? {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    DisposableEffect(window) {
+        window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            decorView.setPadding(0, 0, 0, 0)
+            addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setWindowAnimations(0)
+            @Suppress("DEPRECATION")
+            statusBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                attributes = attributes.apply {
+                    layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+            }
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+        }
+        onDispose {}
+    }
+    return window
 }
 
 /** The light gathered in the rounded edge of a thick pane: without it a large window looks like a flat sheet with an outline. */
