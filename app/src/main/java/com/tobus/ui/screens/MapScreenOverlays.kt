@@ -1011,6 +1011,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                         }
                         StopLineTimetableContent(
                             request = req,
+                            serviceAlerts = uiState.allAlerts,
                             nowMillis = uiState.nowMillis,
                             existingOneShotRule = existingRule,
                             isExistingOneShotLive = existingRule != null &&

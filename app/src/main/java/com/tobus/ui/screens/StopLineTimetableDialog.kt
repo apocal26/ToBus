@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.ScheduledStopDeparture
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopLineDayTimetable
@@ -157,6 +158,7 @@ internal fun StopLineTimetableDialog(
     onOpenQuickAlertForDeparture: (ScheduledStopDeparture?) -> Unit,
     onDismiss: () -> Unit,
     colorByDirection: Boolean = true,
+    serviceAlerts: List<ServiceAlertInfo> = emptyList(),
 ) {
     val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -189,6 +191,7 @@ internal fun StopLineTimetableDialog(
             onOpenQuickAlertForDeparture = onOpenQuickAlertForDeparture,
             onClosePanel = { animatedDismiss() },
             colorByDirection = colorByDirection,
+            serviceAlerts = serviceAlerts,
             isInlineWidePanel = false,
             dragDismissModifier = dragDismissModifier,
             modifier = Modifier.fillMaxSize(),
@@ -211,6 +214,7 @@ internal fun StopLineTimetableContent(
     onOpenQuickAlertForDeparture: (ScheduledStopDeparture?) -> Unit,
     onClosePanel: () -> Unit,
     colorByDirection: Boolean = true,
+    serviceAlerts: List<ServiceAlertInfo> = emptyList(),
     isInlineWidePanel: Boolean = false,
     onBackToStop: (() -> Unit)? = null,
     dragDismissModifier: Modifier = Modifier,
@@ -584,6 +588,15 @@ internal fun StopLineTimetableContent(
 
         // 2. Day switcher, unless it is already in the header
         if (!isShortWindow) daySwitcher(Modifier.padding(horizontal = 18.dp))
+
+        val notices = remember(serviceAlerts, request.lineCode, selectedDay, nowMinuteBucket) {
+            timetableNotices(serviceAlerts, request.lineCode, selectedDay.offset, nowMillis)
+        }
+        TimetableServiceNotice(
+            notices = notices,
+            isShortWindow = isShortWindow,
+            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = if (isShortWindow) 2.dp else 10.dp),
+        )
 
         // 3. Body State + Accurately Scroll-Synced Hour Jump Rail + Editorial Timeline + Floating Dock
         val bodyKey = when {

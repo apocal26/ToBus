@@ -1,0 +1,184 @@
+package com.tobus.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.tr
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.visualStyle
+import java.util.Calendar
+import java.util.TimeZone
+
+/**
+ * Suspensions and detours of [line] in force in what is left of the day [dayOffset] days from now, worst first.
+ *
+ * The timetable cannot tell them: on 25/12/2026 the GTFS still had 51 of the 58 evening runs that GTT's notices call
+ * suspended on 31 December. The times are left as published, the reader is told.
+ */
+internal fun timetableNotices(alerts: List<ServiceAlertInfo>, line: String, dayOffset: Int, nowMillis: Long): List<ServiceAlertInfo> {
+    val nowSec = nowMillis / 1000L
+    fun midnight(days: Int): Long = Calendar.getInstance(TimeZone.getTimeZone("Europe/Rome")).apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_YEAR, days)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis / 1000L
+
+    val from = maxOf(nowSec, midnight(dayOffset))
+    val to = midnight(dayOffset + 1)
+    val ofTheDay = alerts.filter { alert ->
+        val category = alert.classifyCategory()
+        (category == ServiceAlertCategory.CRITICAL || category == ServiceAlertCategory.DISRUPTION) &&
+            ServiceAlertOrganizer.matchesLine(alert, line) &&
+            (
+                alert.activePeriods.isEmpty() || alert.activePeriods.any { p ->
+                    (p.startEpochSeconds ?: 0L) < to && (p.endEpochSeconds?.takeIf { it > 0L } ?: Long.MAX_VALUE) >= from
+                }
+                )
+    }
+    return ServiceAlertOrganizer.cleanAndDeduplicate(ofTheDay, nowEpochSeconds = nowSec)
+        .sortedByDescending { it.classifyCategory().priority }
+}
+
+/** One quiet row above the times with the title of the worst notice; a tap opens GTT's text in place. */
+@Composable
+internal fun TimetableServiceNotice(notices: List<ServiceAlertInfo>, isShortWindow: Boolean, modifier: Modifier = Modifier) {
+    val worst = notices.firstOrNull() ?: return
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val category = worst.classifyCategory()
+    val style = remember(category, isDarkSurface) { category.visualStyle(isDarkSurface = isDarkSurface) }
+    val rim = remember(style.accent) { liquidGlassTintedRimBrush(style.accent) }
+    val shape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
+    val interaction = remember { MutableInteractionSource() }
+    var isOpen by rememberSaveable(worst.id) { mutableStateOf(false) }
+    val turn by animateFloatAsState(
+        targetValue = if (isOpen) 180f else 0f,
+        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.55f, stiffness = 420f),
+        label = "timetable_notice_chevron",
+    )
+    val state = if (isOpen) tr("Aperto", "Expanded") else tr("Chiuso", "Collapsed")
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .glassInteractive(
+                interactionSource = interaction,
+                hapticKind = if (isOpen) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+            ) { isOpen = !isOpen }
+            .clip(shape)
+            .background(style.accent.copy(alpha = if (isDarkSurface) 0.16f else 0.10f))
+            .then(if (isExpressive) Modifier else Modifier.border(0.95.dp, rim, shape))
+            .semantics(mergeDescendants = true) { stateDescription = state }
+            .testTag("timetable_service_notice"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isShortWindow) 40.dp else 48.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(style.icon, contentDescription = category.label, tint = style.softText, modifier = Modifier.size(18.dp))
+            Text(
+                text = worst.headerText.trim(),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary,
+                maxLines = if (isOpen) 4 else if (isShortWindow) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (notices.size > 1 && !isOpen) {
+                Text("+${notices.size - 1}", style = MaterialTheme.typography.labelMedium, color = style.softText)
+            }
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = style.softText,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = turn },
+            )
+        }
+        AnimatedVisibility(
+            visible = isOpen,
+            enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(spring(dampingRatio = 0.78f, stiffness = 420f)),
+            exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = if (isShortWindow) 110.dp else 220.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 42.dp, end = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                notices.forEachIndexed { index, notice ->
+                    if (index > 0) {
+                        Text(
+                            text = notice.headerText.trim(),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                        )
+                    }
+                    if (notice.descriptionText.isNotBlank() && notice.descriptionText != notice.headerText) {
+                        Text(notice.descriptionText.trim(), style = MaterialTheme.typography.bodySmall, color = TextBody)
+                    }
+                }
+            }
+        }
+    }
+}
