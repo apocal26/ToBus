@@ -357,7 +357,16 @@ internal fun GttAlertsDialog(
         }
     }
 
-    val shouldFillModalHeight = deduplicatedAll.isNotEmpty() || isRefreshing
+    // After a failed reading, "Riprova" keeps the message with its light on amber: the window used to jump to full height and back
+    var wasRefreshing by remember { mutableStateOf(false) }
+    var hasFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(isRefreshing, alertsKnown) {
+        if (alertsKnown) hasFailed = false else if (wasRefreshing && !isRefreshing) hasFailed = true
+        wasRefreshing = isRefreshing
+    }
+    val isFirstReading = isRefreshing && !hasFailed
+
+    val shouldFillModalHeight = deduplicatedAll.isNotEmpty() || isFirstReading
 
     GlassModalDialog(
         onDismissRequest = onDismiss,
@@ -457,7 +466,7 @@ internal fun GttAlertsDialog(
         )
 
         val bodyState = when {
-            isRefreshing && deduplicatedAll.isEmpty() -> "loading"
+            isFirstReading && deduplicatedAll.isEmpty() -> "loading"
             deduplicatedAll.isEmpty() -> "empty_all"
             else -> "ready"
         }
@@ -517,24 +526,32 @@ internal fun GttAlertsDialog(
                                         .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
                                 },
                             )
-                            .padding(16.dp),
+                            // The area of "Riprova" that answers the finger is taller than its pill: it already leaves room below
+                            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (alertsKnown) 16.dp else 6.dp),
                     ) {
-                        Text(
-                            // Never claim "no detours" when the alerts could not be read.
-                            text = if (alertsKnown) {
-                                tr(
-                                    "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
-                                    "No GTT diversions or service alerts active today or scheduled for the next week.",
+                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                if (!alertsKnown) SignalLight(signalOf(isBack = false, isRetrying = isRefreshing), height = 58.dp)
+                                Text(
+                                    // Never claim "no detours" when the alerts could not be read.
+                                    text = if (alertsKnown) {
+                                        tr(
+                                            "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
+                                            "No GTT diversions or service alerts active today or scheduled for the next week.",
+                                        )
+                                    } else {
+                                        tr(
+                                            "Non riesco a leggere gli avvisi GTT: potrebbero esserci deviazioni in corso.",
+                                            "Unable to read GTT alerts: there may be diversions in progress.",
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextBody,
+                                    modifier = Modifier.weight(1f),
                                 )
-                            } else {
-                                tr(
-                                    "Non riesco a leggere gli avvisi GTT: potrebbero esserci deviazioni in corso. Riprova tra poco.",
-                                    "Unable to read GTT alerts: there may be diversions in progress. Try again shortly.",
-                                )
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextBody,
-                        )
+                            }
+                            if (!alertsKnown) RetryPill(onClick = onRefresh, modifier = Modifier.testTag("retry_alerts_button"))
+                        }
                     }
                 }
 
