@@ -283,7 +283,7 @@ internal class LeadRoadLayout(width: Float, private val count: Int, density: Den
     fun indexAt(x: Float): Int = ((x - button / 2f) / step).roundToInt().coerceIn(0, count - 1)
 }
 
-private fun DrawScope.drawStopSign(u: Float, ground: Float, sway: Float, accent: Color, ink: Color, palette: IsoVehiclePalette) {
+internal fun DrawScope.drawStopSign(u: Float, ground: Float, sway: Float, accent: Color, ink: Color, palette: IsoVehiclePalette) {
     val x = 7f * u
     rotate(sway, Offset(x, ground)) {
         drawOval(palette.contactShadowColor, Offset(x - 5f * u, ground - 2.6f * u), Size(11f * u, 4f * u))
@@ -311,7 +311,7 @@ private fun DrawScope.drawStopSign(u: Float, ground: Float, sway: Float, accent:
  * Bus or two-module tram seen from its left side, a little from above. The origin is the lower front corner on the road;
  * the far side is moved up and to the left. Shapes are built once for each size, not for each frame.
  */
-private class LeadVehicleModel(private val isTram: Boolean, private val u: Float, private val c: IsoVehiclePalette) {
+internal class LeadVehicleModel(private val isTram: Boolean, private val u: Float, private val c: IsoVehiclePalette) {
     val length: Float = (if (isTram) 57f else 47f) * u
     val pivot = Offset(length / 2f, -4f * u)
 
