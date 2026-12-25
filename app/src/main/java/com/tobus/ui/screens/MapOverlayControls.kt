@@ -106,6 +106,7 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.isRealGlass
 import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassFastSpec
@@ -759,9 +760,16 @@ internal fun ActiveBusDirectionGlassPill(
             modifier = Modifier
                 .shadow(elevation = pillElevation, shape = pillShape, clip = false)
                 .clip(pillShape)
-                .background(smokedBaseBrush, pillShape)
+                .then(
+                    if (isRealGlass()) {
+                        Modifier.realGlass({ 99.dp }, veil = Color(if (isSelected) 0xA010141F else 0x8C10141F))
+                    } else {
+                        Modifier
+                            .background(smokedBaseBrush, pillShape)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                    },
+                )
                 .background(glassTintBrush, pillShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
                     tint = directionAccent ?: Color.White,
@@ -1428,9 +1436,9 @@ internal fun RefreshProgressGlassButton(
     }
 }
 
-/** PROTOTYPE. */
+/** Real glass where the phone can draw it, else the smoked one filled with [fill]. */
 @Composable
-private fun Modifier.glassOr(fill: Color): Modifier = if (com.tobus.ui.glass.isRealGlass()) {
+private fun Modifier.glassOr(fill: Color): Modifier = if (isRealGlass()) {
     this.realGlass({ 99.dp })
 } else {
     background(fill, CircleShape).background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)

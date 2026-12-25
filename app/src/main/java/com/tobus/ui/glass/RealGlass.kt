@@ -15,10 +15,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -36,7 +41,7 @@ class GlassBackdrop internal constructor(internal val layer: GraphicsLayer) {
 }
 
 /**
- * PROTOTYPE. What lies behind the glass, for it to bend and blur. The [map] is under everything; a page opened over it (Settings) is
+ * What lies behind the glass, for it to bend and blur. The [map] is under everything; a page opened over it (Settings) is
  * added to [pages], and the bar at the bottom, which lies on both, is drawn through all of them: with the map alone it showed the
  * hidden streets while the finger was scrolling Settings.
  */
@@ -44,12 +49,12 @@ object MapBackdrop {
     var map by mutableStateOf<GlassBackdrop?>(null)
         internal set
     internal val pages = mutableStateListOf<GlassBackdrop>()
-    val isSupported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 }
 
 /** Records what it wraps so that [realGlass] can draw it again. Goes before the page's own entrance, to record that as well. */
 fun Modifier.glassBackdropSource(isPage: Boolean): Modifier = composed {
-    if (!MapBackdrop.isSupported) return@composed this
+    // Nobody would look at the copy: the drawn glass needs nothing from behind, and Expressive is not glass
+    if (LocalGlassQuality.current == GlassQuality.DRAWN || ToBusThemeTokens.isExpressive) return@composed this
     val layer = rememberGraphicsLayer()
     val backdrop = remember(layer) { GlassBackdrop(layer) }
     DisposableEffect(backdrop) {
@@ -65,9 +70,13 @@ fun Modifier.glassBackdropSource(isPage: Boolean): Modifier = composed {
 }
 
 @androidx.compose.runtime.Composable
-fun isRealGlass(): Boolean = MapBackdrop.isSupported && MapBackdrop.map != null && !ToBusThemeTokens.isExpressive
+fun isRealGlass(): Boolean =
+    LocalGlassQuality.current != GlassQuality.DRAWN && MapBackdrop.map != null && !ToBusThemeTokens.isExpressive
 
-/** Glass with a rounded edge that bends the map like a lens. [veil] keeps the text above readable. */
+/**
+ * Glass that shows what lies behind it, blurred and, where the phone can ([GlassQuality.LENS]), bent at the edges like a lens.
+ * [veil] is the smoke inside the glass that keeps the text above readable.
+ */
 fun Modifier.realGlass(
     corner: () -> Dp,
     veil: Color = Color(0x8C10141F),
@@ -76,7 +85,8 @@ fun Modifier.realGlass(
     bend: Dp = 20.dp,
     isOverPages: Boolean = false,
 ): Modifier = composed {
-    if (!MapBackdrop.isSupported) return@composed this
+    val quality = LocalGlassQuality.current
+    if (quality == GlassQuality.DRAWN) return@composed this
     val glass = rememberGraphicsLayer()
     val lens = remember { Lens() }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null, androidx.compose.runtime.neverEqualPolicy()) }
@@ -84,16 +94,55 @@ fun Modifier.realGlass(
         val below = listOfNotNull(MapBackdrop.map) + if (isOverPages) MapBackdrop.pages else emptyList()
         if (below.isEmpty()) return@drawBehind
         val at = coordinates?.takeIf { it.isAttached }?.positionInWindow() ?: return@drawBehind
-        if (size.minDimension < 1f || Build.VERSION.SDK_INT < 33) return@drawBehind
-        glass.renderEffect = lens.effect(size, corner().toPx(), edge.toPx(), bend.toPx(), blur.toPx(), veil, density)
+        if (size.minDimension < 1f || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@drawBehind
+        val isLens = quality == GlassQuality.LENS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val radius = corner().toPx().coerceIn(0f, size.minDimension / 2f)
+        glass.renderEffect = if (isLens) {
+            lens.effect(size, radius, edge.toPx(), bend.toPx(), blur.toPx(), veil, density)
+        } else {
+            lens.blur(blur.toPx())
+        }
         glass.record {
             below.forEach { translate(it.origin.x - at.x, it.origin.y - at.y) { drawLayer(it.layer) } }
         }
-        drawLayer(glass)
+        if (isLens) {
+            drawLayer(glass)
+        } else {
+            // Without the lens nothing cuts the corners nor lights the rim. A denser veil, too: it cannot thicken where the map is bright
+            clipPath(lens.outline(size, radius)) {
+                drawLayer(glass)
+                drawRect(veil.copy(alpha = veil.alpha + (1f - veil.alpha) * 0.42f))
+            }
+            val stroke = 1.1f * density
+            drawRoundRect(
+                brush = LiquidGlassBrushes.HighContrastCircleRimBrush,
+                topLeft = Offset(stroke / 2f, stroke / 2f),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius(radius, radius),
+                style = Stroke(stroke),
+            )
+        }
     }
 }
 
+/** Keeps the costly objects of one glass until its shape changes. */
 private class Lens {
+    private var blurred: Pair<Float, androidx.compose.ui.graphics.RenderEffect>? = null
+    private var outlined: Triple<Size, Float, Path>? = null
+
+    @RequiresApi(31)
+    fun blur(radius: Float): androidx.compose.ui.graphics.RenderEffect {
+        blurred?.let { if (it.first == radius) return it.second }
+        return RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).asComposeRenderEffect()
+            .also { blurred = radius to it }
+    }
+
+    fun outline(size: Size, radius: Float): Path {
+        outlined?.let { if (it.first == size && it.second == radius) return it.third }
+        return Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius, radius))) }
+            .also { outlined = Triple(size, radius, it) }
+    }
+
     private var key: List<Any>? = null
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
 
@@ -140,7 +189,7 @@ half4 main(float2 p) {
     half grey = dot(c, half3(0.3, 0.59, 0.11));
     c = clamp(mix(half3(grey), c, 1.45), 0.0, 1.0);
     // Thicker where the map is bright: white text must stay readable on the light map too
-    float cover = veil.a + (1.0 - veil.a) * 0.45 * grey;
+    float cover = veil.a + (1.0 - veil.a) * 0.62 * grey;
     c = mix(c, half3(veil.rgb), half(cover * (1.0 - 0.35 * slope)));
     // One light from the top left, its weaker reflection on the opposite rim
     float a = dot(n, normalize(float2(-0.55, -0.83)));
