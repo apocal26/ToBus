@@ -32,13 +32,13 @@
                 android:background="@drawable/widget_badge_amber"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:minWidth="28dp"
+                android:minWidth="32dp"
                 android:paddingStart="7dp"
                 android:paddingTop="2dp"
                 android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
                 android:textColor="#FF0D0D12"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 tools:text="4" />
 
@@ -50,13 +50,13 @@
                 android:background="@drawable/widget_badge_amber"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:minWidth="28dp"
+                android:minWidth="32dp"
                 android:paddingStart="7dp"
                 android:paddingTop="2dp"
                 android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
                 android:textColor="#FF0D0D12"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone"
                 tools:text="15" />
@@ -69,13 +69,13 @@
                 android:background="@drawable/widget_badge_amber"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:minWidth="28dp"
+                android:minWidth="32dp"
                 android:paddingStart="7dp"
                 android:paddingTop="2dp"
                 android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
                 android:textColor="#FF0D0D12"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone"
                 tools:text="13" />
@@ -93,7 +93,7 @@
                 android:paddingEnd="6dp"
                 android:paddingBottom="2dp"
                 android:textColor="@color/widget_glass_badge_neutral_ink"
-                android:textSize="10.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone"
                 tools:text="+2" />
@@ -109,7 +109,7 @@
                 android:gravity="end"
                 android:maxLines="1"
                 android:textColor="@color/widget_glass_alert_notice_ink"
-                android:textSize="10.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 tools:text="● Deviazione · fino al 20/12" />
         </LinearLayout>
@@ -125,7 +125,7 @@
             android:lineSpacingExtra="1.5dp"
             android:maxLines="2"
             android:textColor="@color/widget_glass_on_surface"
-            android:textSize="12.5sp"
+            android:textSize="14.5sp"
             android:textStyle="bold"
             tools:text="Deviazione in Corso Vittorio Emanuele II" />
 
@@ -139,7 +139,7 @@
             android:lineSpacingExtra="1.5dp"
             android:maxLines="3"
             android:textColor="@color/widget_glass_on_surface_secondary"
-            android:textSize="11.5sp"
+            android:textSize="13sp"
             tools:text="Cantiere stradale: deviazione da via Nizza a piazza Carlo Felice." />
     </LinearLayout>
 </LinearLayout>

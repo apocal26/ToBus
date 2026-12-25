@@ -279,16 +279,22 @@ internal fun EmptyStopShelter(isLit: Boolean, modifier: Modifier = Modifier) {
                 }
             }
             .drawWithCache {
-                // From the end of the shadow to the end of the roof, and from the far side of the roof to the ground
-                val u = minOf(size.width / 80f, size.height / 54f)
-                val shelter = ShelterModel(u, palette, accent)
-                onDrawBehind {
-                    translate(left = -(SHELTER_START - 18f) * u, top = size.height - 3f * u) {
-                        with(shelter) { draw(lamp.value) }
-                    }
-                }
+                val drawShelter = emptyShelterDrawing(size, palette, accent)
+                onDrawBehind { drawShelter(lamp.value) }
             },
     )
+}
+
+/** The shelter alone in a space of [size], for a given light of its lamp. The stop widget draws the same one, see `WidgetMiniatures`. */
+internal fun emptyShelterDrawing(size: Size, palette: IsoVehiclePalette, accent: Color): DrawScope.(lamp: Float) -> Unit {
+    // From the end of the shadow to the end of the roof, and from the far side of the roof to the ground
+    val u = minOf(size.width / 80f, size.height / 54f)
+    val shelter = ShelterModel(u, palette, accent)
+    return { lamp ->
+        translate(left = -(SHELTER_START - 18f) * u, top = size.height - 3f * u) {
+            with(shelter) { draw(lamp) }
+        }
+    }
 }
 
 /** Size of a unit and left edge of the scene, centred in a card [width] pixels wide. */

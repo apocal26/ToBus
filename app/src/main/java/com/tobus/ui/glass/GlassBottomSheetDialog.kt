@@ -345,6 +345,11 @@ fun GlassBottomSheetDialog(
             }
             onDispose {}
         }
+        // Clears together with the veil while the finger drags the sheet away
+        val isBlurred = rememberWindowGlass(dialogWindow) {
+            val dragged = if (measuredSheetHeightPx > 1f) (dragOffsetPx.value / measuredSheetHeightPx).coerceIn(0f, 1f) else 0f
+            scrimAlpha.value * (1f - dragged)
+        }
 
         val accentWashBrush = remember(accentTint, isExpressive) {
             if (isExpressive) {
@@ -368,12 +373,10 @@ fun GlassBottomSheetDialog(
                     ),
                 )
             } else {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        accentTint?.copy(alpha = 0.56f) ?: Color(0x52FFFFFF),
-                        Color(0x22FFFFFF),
-                        Color.Transparent,
-                    ),
+                glassRim(
+                    lit = accentTint?.copy(alpha = 0.70f) ?: Color(0x80FFFFFF),
+                    side = Color(0x24FFFFFF),
+                    thrown = Color.Transparent,
                 )
             }
         }
@@ -410,7 +413,7 @@ fun GlassBottomSheetDialog(
         val startInset = barInsets.calculateStartPadding(layoutDirection)
         val endInset = barInsets.calculateEndPadding(layoutDirection)
         val scrimColor = if (isExpressive) colorScheme.scrim else Color(0xFF04060B)
-        val maxScrimAlpha = if (isExpressive && !isDarkSurface) 0.36f else 0.78f
+        val maxScrimAlpha = if (isExpressive && !isDarkSurface) 0.36f else if (isBlurred) 0.46f else 0.78f
 
         Box(modifier = Modifier.fillMaxSize()) {
             // Synchronized translucent scrim that lightens smoothly as the user drags down
@@ -456,7 +459,7 @@ fun GlassBottomSheetDialog(
 
                 val activeSheetShape = if (isExpressive) ExpressiveBottomSheetTopShape else BottomSheetTopShape
                 val activeSheetCornerDp = if (isExpressive) 32.dp else 30.dp
-                val bottomSkirtColor = if (isExpressive) colorScheme.surfaceContainerLow else Color(0xFE090C13)
+                val bottomSkirtColor = if (isExpressive) colorScheme.surfaceContainerLow else if (isBlurred) BlurredWindowBottom else Color(0xFE090C13)
                 CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
                     Box(
                         modifier = modifier
@@ -481,8 +484,9 @@ fun GlassBottomSheetDialog(
                                     if (skirtHeightPx > 0f) {
                                         drawRect(
                                             color = bottomSkirtColor,
-                                            topLeft = Offset(0f, size.height - 1f),
-                                            size = Size(size.width, skirtHeightPx + 1f),
+                                            // The overlap hides the seam; on a clear sheet it would be a darker line
+                                            topLeft = Offset(0f, size.height - if (isBlurred) 0f else 1f),
+                                            size = Size(size.width, skirtHeightPx + if (isBlurred) 0f else 1f),
                                         )
                                     }
                                 }
@@ -493,8 +497,8 @@ fun GlassBottomSheetDialog(
                                     Modifier.background(colorScheme.surfaceContainerLow, activeSheetShape)
                                 } else {
                                     Modifier
-                                        .background(BottomSheetGlassSurfaceBrush, activeSheetShape)
-                                        .background(LiquidGlassBrushes.BandTopCatchlightBrush, activeSheetShape)
+                                        .background(if (isBlurred) BlurredWindowBrush else BottomSheetGlassSurfaceBrush, activeSheetShape)
+                                        .glassBevel(30.dp)
                                 },
                             )
                             .then(

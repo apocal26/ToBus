@@ -96,6 +96,7 @@ import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassElevation
@@ -103,6 +104,8 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.isRealGlass
+import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
@@ -704,9 +707,16 @@ internal fun ActiveBusDirectionGlassPill(
             modifier = Modifier
                 .shadow(elevation = pillElevation, shape = pillShape, clip = false)
                 .clip(pillShape)
-                .background(smokedBaseBrush, pillShape)
+                .then(
+                    if (isRealGlass()) {
+                        Modifier.realGlass({ 99.dp }, veil = Color(if (isSelected) 0xA010141F else 0x8C10141F))
+                    } else {
+                        Modifier
+                            .background(smokedBaseBrush, pillShape)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                    },
+                )
                 .background(glassTintBrush, pillShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
                     tint = directionAccent ?: Color.White,
@@ -889,8 +899,8 @@ internal fun GttAlertsGlassButton(
                 .size(44.dp)
                 .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(bgBrush, CircleShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .glassOr(if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill)
+                .background(bgBrush, CircleShape, alpha = if (lineStyle != null) 0.55f else 0f)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
                     tint = lineStyle?.accent ?: Color.White,
@@ -1106,20 +1116,17 @@ internal fun UserLocationGlassButton(
                 liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
             }
             val activeRimBrush = remember(secondaryAccent) {
-                Brush.verticalGradient(
-                    listOf(
-                        secondaryAccent.copy(alpha = 0.78f),
-                        Color.White.copy(alpha = 0.22f),
-                        secondaryAccent.copy(alpha = 0.44f),
-                    ),
+                glassRim(
+                    lit = secondaryAccent.copy(alpha = 0.90f),
+                    side = Color.White.copy(alpha = 0.22f),
+                    thrown = secondaryAccent.copy(alpha = 0.56f),
                 )
             }
             Modifier
                 .size(44.dp)
                 .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(baseFill, CircleShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .glassOr(baseFill)
                 .then(
                     if (activeSheenBrush != null) {
                         Modifier.background(activeSheenBrush, CircleShape)
@@ -1297,8 +1304,7 @@ internal fun RefreshProgressGlassButton(
                 .size(44.dp)
                 .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(fillColor, CircleShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .glassOr(fillColor)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
                     tint = if (isRefreshing) secondaryAccent else Color.White,
@@ -1375,4 +1381,12 @@ internal fun RefreshProgressGlassButton(
             )
         }
     }
+}
+
+/** Real glass where the phone can draw it, else the smoked one filled with [fill]. */
+@Composable
+private fun Modifier.glassOr(fill: Color): Modifier = if (isRealGlass()) {
+    this.realGlass({ 99.dp })
+} else {
+    background(fill, CircleShape).background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
 }

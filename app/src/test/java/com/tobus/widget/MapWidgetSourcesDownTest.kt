@@ -75,7 +75,7 @@ class MapWidgetSourcesDownTest {
 
     @Test
     fun `one official feed that answers is enough to say there are none`() {
-        assertEquals(Triple("Nessun tram", true, true), widgetWithoutVehicles(gttOnline = true, busOneOnline = false))
-        assertEquals(Triple("Nessun tram", true, true), widgetWithoutVehicles(gttOnline = false, busOneOnline = true))
+        assertEquals(Triple("Nessun tram", false, true), widgetWithoutVehicles(gttOnline = true, busOneOnline = false))
+        assertEquals(Triple("Nessun tram", false, true), widgetWithoutVehicles(gttOnline = false, busOneOnline = true))
     }
 }

@@ -246,6 +246,15 @@ class WidgetFramingAndScalingTest {
             assertEquals("An old position is not a detour", "0 attivi", label(active = 0, shown = 1))
             assertEquals("Nessun tram", label(active = 0, shown = 0))
             assertEquals("M1", label(active = 0, shown = 0, numberOnly = true, nonLive = true))
+
+            fun short(active: Int, shown: Int, depot: Int = 0, offRoute: Int = 0, tram: Boolean = true, nonLive: Boolean = false) =
+                WidgetMapCameraAndScale.vehicleStatusLabel(active, shown, depot, offRoute, tram, nonLive, true, hasRoomForShortWords = true)
+            assertEquals("8", short(active = 8, shown = 11))
+            assertEquals("2 fuori", short(active = 0, shown = 2, offRoute = 2))
+            assertEquals("2 dep.", short(active = 0, shown = 3, depot = 2, offRoute = 1))
+            assertEquals("0 attivi", short(active = 0, shown = 1))
+            assertEquals("0 bus", short(active = 0, shown = 0, tram = false))
+            assertEquals("M1", short(active = 0, shown = 0, nonLive = true))
         } finally {
             AppLocale.setTestLocaleOverride(previousLocale)
         }

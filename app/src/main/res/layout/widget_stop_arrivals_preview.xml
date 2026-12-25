@@ -13,14 +13,11 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:background="@drawable/widget_alert_count_pill"
+            android:layout_width="29dp"
+            android:layout_height="42dp"
             android:contentDescription="@null"
-            android:padding="6dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_widget_star"
-            android:tint="@color/widget_glass_accent_gold_ink" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_stop_sign_preview" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -36,7 +33,7 @@
                 android:maxLines="1"
                 android:text="Politecnico"
                 android:textColor="@color/widget_glass_on_surface"
-                android:textSize="14.5sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -46,7 +43,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_preview_stop_subtitle"
                 android:textColor="@color/widget_glass_on_surface_variant"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
@@ -63,188 +60,186 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Line 12 -->
+    <!-- Rows: same shape as widget_stop_line_item.xml -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="9dp"
         android:background="@drawable/widget_stop_row_highlight_bg"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:minHeight="54dp"
+        android:orientation="horizontal"
         android:paddingStart="10dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="8dp">
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/widget_badge_amber"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:minWidth="42dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:textColor="#FF0D0D12"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:text="12" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_badge_amber"
-                android:gravity="center"
-                android:minWidth="30dp"
-                android:paddingStart="7dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="2dp"
-                android:text="12"
-                android:textColor="#FF0D0D12"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
-                android:text="→ Allamano"
+                android:includeFontPadding="false"
+                android:maxLines="1"
                 android:textColor="@color/widget_glass_on_surface"
-                android:textSize="12.5sp" />
+                android:textSize="14sp"
+                android:text="Allamano" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="● Live"
-                android:textColor="@color/widget_glass_eta_live_ink"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:ellipsize="end"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_glass_on_surface_variant"
+                android:textSize="12sp"
+                android:text="poi 14' · ○ 26'" />
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
+            android:gravity="end"
+            android:orientation="vertical">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_eta_chip_live"
-                android:paddingStart="9dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="3dp"
-                android:text="● 3 min · 19:45"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
                 android:textColor="@color/widget_glass_eta_live_ink"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:text="3 min" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_eta_chip_sched"
-                android:paddingStart="8dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="3dp"
-                android:text="● 14'"
-                android:textColor="@color/widget_glass_eta_sched_ink_rt"
-                android:textSize="10.5sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_eta_chip_sched"
-                android:paddingStart="7dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="3dp"
-                android:text="○ 26'"
-                android:textColor="@color/widget_glass_eta_sched_ink"
-                android:textSize="10.5sp" />
+                android:layout_marginTop="2dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_glass_eta_live_ink"
+                android:textSize="11sp"
+                android:text="● 19:45" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Line 33 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:background="@drawable/widget_stop_row_bg"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:minHeight="54dp"
+        android:orientation="horizontal"
         android:paddingStart="10dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="8dp">
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/widget_badge_neutral"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:minWidth="42dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:textColor="@color/widget_glass_badge_neutral_ink"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:text="33" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_badge_neutral"
-                android:gravity="center"
-                android:minWidth="30dp"
-                android:paddingStart="7dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="2dp"
-                android:text="33"
-                android:textColor="@color/widget_glass_badge_neutral_ink"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
-                android:text="→ Collegno"
+                android:includeFontPadding="false"
+                android:maxLines="1"
                 android:textColor="@color/widget_glass_on_surface"
-                android:textSize="12.5sp" />
+                android:textSize="14sp"
+                android:text="Collegno" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="● Live"
-                android:textColor="@color/widget_glass_eta_live_ink"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:ellipsize="end"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_glass_on_surface_variant"
+                android:textSize="12sp"
+                android:text="poi ○ 19'" />
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
+            android:gravity="end"
+            android:orientation="vertical">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_eta_chip_live"
-                android:paddingStart="9dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="9dp"
-                android:paddingBottom="3dp"
-                android:text="● 6 min · 19:48"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
                 android:textColor="@color/widget_glass_eta_live_ink"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:text="6 min" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_eta_chip_sched"
-                android:paddingStart="8dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="3dp"
-                android:text="○ 19' · 20:01"
-                android:textColor="@color/widget_glass_eta_sched_ink"
-                android:textSize="10.5sp" />
+                android:layout_marginTop="2dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_glass_eta_live_ink"
+                android:textSize="11sp"
+                android:text="● 19:48" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

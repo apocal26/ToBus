@@ -93,6 +93,7 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassMotion
@@ -402,14 +403,10 @@ internal fun Modifier.cachedGlassCardSurface(
         null
     }
     val rimBrush = if (!isExpressive) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = (rimColor.alpha * 1.18f).coerceIn(0.24f, 0.56f)),
-                rimColor,
-                rimColor.copy(alpha = (rimColor.alpha * 0.45f).coerceIn(0.08f, 0.45f)),
-            ),
-            startY = 0f,
-            endY = size.height,
+        glassRim(
+            lit = Color.White.copy(alpha = (rimColor.alpha * 1.45f).coerceIn(0.30f, 0.68f)),
+            side = rimColor.copy(alpha = rimColor.alpha * 0.8f),
+            thrown = Color.White.copy(alpha = (rimColor.alpha * 0.7f).coerceIn(0.12f, 0.34f)),
         )
     } else {
         null

@@ -66,6 +66,7 @@ import com.tobus.ui.theme.LightMapScrimBottom
 import com.tobus.ui.theme.LightMapScrimTop
 import com.tobus.ui.theme.ScrimBottomEnd
 import com.tobus.ui.theme.ScrimTopStart
+import com.tobus.ui.glass.glassBackdropSource
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.flow.StateFlow
@@ -415,6 +416,7 @@ fun MapScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Full-bleed interactive Torino slippy map (clean street tiles, smooth bus motion & optional GPS dot)
+        Box(Modifier.fillMaxSize().glassBackdropSource(isPage = false)) {
         InteractiveTurinMap(
             camera = uiState.camera,
             mapStyle = effectiveMapStyle,
@@ -454,6 +456,7 @@ fun MapScreen(
             onVehicleTap = handleSelectVehicle,
             onStopTap = handleSelectStop,
         )
+        }
 
         val isLightBasemap = !effectiveMapStyle.isDark
         val isExpressive = ToBusThemeTokens.isExpressive

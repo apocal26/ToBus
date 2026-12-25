@@ -97,6 +97,9 @@ import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import com.tobus.ui.glass.LocalGlassQuality
+import com.tobus.ui.glass.glassBackdropSource
+import com.tobus.ui.glass.rememberGlassQuality
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.DarkScrims
 import com.tobus.ui.glass.LightHapticKind
@@ -755,7 +758,10 @@ private fun ToBusApp(
     }
     val isReducedMotion = isLowRamDevice || isSystemAnimatorDisabled
 
-    CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
+    CompositionLocalProvider(
+        LocalToBusReducedMotion provides isReducedMotion,
+        LocalGlassQuality provides rememberGlassQuality(isLowRamDevice),
+    ) {
     key(debugLocaleMode) {
     ToBusTheme(
         palette = uiState.settings.routeColorPalette,
@@ -1117,7 +1123,7 @@ private fun ToBusApp(
                             fadeOut(tween(150)) +
                                 slideOutVertically(tween(190)) { it / 22 }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().glassBackdropSource(isPage = true),
                     ) {
                         Box(
                             modifier = Modifier

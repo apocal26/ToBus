@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -262,21 +263,32 @@ internal fun rememberMiniaturePalette(accent: Color): IsoVehiclePalette {
     val orangeInk = ToBusThemeTokens.orangeInk
     val redInk = ToBusThemeTokens.redInk
     return remember(isExpressive, isDarkSurface, accent, cs, amberInk, orangeInk, redInk) {
-        resolveIsoVehiclePalette(
-            isExpressive = isExpressive,
-            isDarkSurface = isDarkSurface,
-            badgeAccent = accent,
-            dirColors = if (isExpressive) expressiveDirectionColors(accent, cs.surfaceContainerLow, isDarkSurface) else null,
-            colorScheme = cs,
-            motionState = VehicleBadgeMotionState.MOVING,
-            showCrowdedAccent = false,
-            amberInk = amberInk,
-            orangeInk = orangeInk,
-            redInk = redInk,
-            isInDepot = false,
-        )
+        miniaturePalette(isExpressive, isDarkSurface, accent, cs, amberInk, orangeInk, redInk)
     }
 }
+
+/** Colours of the vehicles and of the street around them, also for who draws outside a screen (the widgets). */
+internal fun miniaturePalette(
+    isExpressive: Boolean,
+    isDarkSurface: Boolean,
+    accent: Color,
+    cs: ColorScheme,
+    amberInk: Color,
+    orangeInk: Color,
+    redInk: Color,
+): IsoVehiclePalette = resolveIsoVehiclePalette(
+    isExpressive = isExpressive,
+    isDarkSurface = isDarkSurface,
+    badgeAccent = accent,
+    dirColors = if (isExpressive) expressiveDirectionColors(accent, cs.surfaceContainerLow, isDarkSurface) else null,
+    colorScheme = cs,
+    motionState = VehicleBadgeMotionState.MOVING,
+    showCrowdedAccent = false,
+    amberInk = amberInk,
+    orangeInk = orangeInk,
+    redInk = redInk,
+    isInDepot = false,
+)
 
 /** Horizontal places of the road, aligned with a row of [count] equal buttons as wide as the road. */
 internal class LeadRoadLayout(width: Float, private val count: Int, density: Density) {

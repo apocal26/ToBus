@@ -104,10 +104,14 @@ object WidgetMapCameraAndScale {
     /** Below this width the status text would be cut ("11 tr…"), so only the number is shown. */
     const val MIN_WIDTH_FOR_STATUS_TEXT_DP = 215
 
+    /** From here a word or two fit when there is no live dot before them. */
+    const val MIN_WIDTH_FOR_SHORT_WORDS_DP = 165
+
     /**
      * Text next to the line badge. [shownCount] is every vehicle on the map, [activeCount] only
      * those in service, [depotCount] and [offRouteCount] come from [countIdleVehicles]; [numberOnly] is for square and
-     * narrow widgets.
+     * narrow widgets, where a bare "0" over a map with vehicles explained nothing: with [hasRoomForShortWords] the reason
+     * is there too, in the short words of the app's top bar.
      */
     fun vehicleStatusLabel(
         activeCount: Int,
@@ -117,7 +121,14 @@ object WidgetMapCameraAndScale {
         isTram: Boolean,
         isNonLiveLine: Boolean,
         numberOnly: Boolean,
+        hasRoomForShortWords: Boolean = false,
     ): String = when {
+        numberOnly && hasRoomForShortWords && activeCount == 0 && !isNonLiveLine -> when {
+            depotCount > 0 -> tr("$depotCount dep.", "$depotCount depot")
+            offRouteCount > 0 -> tr("$offRouteCount fuori", "$offRouteCount off")
+            shownCount > 0 -> tr("0 attivi", "0 active")
+            else -> if (isTram) tr("0 tram", "0 trams") else tr("0 bus", "0 buses")
+        }
         numberOnly -> if (isNonLiveLine && shownCount == 0) "M1" else "$activeCount"
         isNonLiveLine && shownCount == 0 -> tr("Orari stimati", "Scheduled")
         // Vehicles are visible but none is in service: "Nessun tram" would contradict the map. The reason is the same

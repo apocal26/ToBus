@@ -115,6 +115,8 @@ import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
 import androidx.compose.animation.animateColorAsState
+import com.tobus.ui.glass.isRealGlass
+import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
@@ -142,7 +144,9 @@ import kotlinx.coroutines.withContext
 
 private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-// Fully opaque obsidian-slate sheet surface avoids cross-window / SurfaceFlinger alpha-blending overhead
+/** Smoke of the sheet where it is real glass: dense, because lists scroll on it. */
+private val SheetGlassVeil = Color(0xC80E111A)
+// Without real glass (older phones, battery saver): fully opaque obsidian-slate sheet surface avoids cross-window / SurfaceFlinger alpha-blending overhead
 // over the OpenGL MapView while keeping the crisp Liquid Glass top rim & frosted cards.
 private val SheetOpaqueContainerColor = Color(0xFF0E111A)
 private val SheetHeaderTopWash = Brush.verticalGradient(
@@ -494,7 +498,8 @@ fun LinePickerSheet(
         val activeSheetShape = if (isExpressive) ExpressiveSheetTopShape else SheetTopShape
         val sheetSurfaceColor = if (isExpressive) colorScheme.surfaceContainerLow else SheetOpaqueContainerColor
         val scrimBaseColor = if (isExpressive) colorScheme.scrim else Color(0xFF05070D)
-        val scrimMaxAlpha = if (isExpressive) 0.56f else 0.86f
+        val isGlass = isRealGlass()
+        val scrimMaxAlpha = if (isExpressive) 0.56f else if (isGlass) 0.46f else 0.86f
 
         val sheetDismissDragModifier = remember(
             isInitialSetup,
@@ -715,12 +720,21 @@ fun LinePickerSheet(
                         )
                     }
                 }
-                .background(
-                    sheetSurfaceColor,
-                    activeSheetShape,
+                .then(
+                    if (isGlass) {
+                        // The glass is rounded all around, the sheet only at the top: smoke fills the two corners at the bottom
+                        Modifier.drawBehind {
+                            val corner = 28.dp.toPx()
+                            drawRect(SheetGlassVeil, topLeft = Offset(0f, size.height - corner), size = Size(size.width, corner))
+                        }.realGlass(corner = { 28.dp }, veil = SheetGlassVeil, blur = 16.dp, isOverPages = true, isClipped = true)
+                    } else {
+                        Modifier.background(sheetSurfaceColor, activeSheetShape)
+                    },
                 )
                 .then(
-                    if (isExpressive) {
+                    if (isGlass) {
+                        Modifier
+                    } else if (isExpressive) {
                         Modifier.border(
                             width = 1.dp,
                             color = colorScheme.outlineVariant.copy(alpha = 0.32f),
@@ -1278,9 +1292,9 @@ fun LinePickerSheet(
                     }
                 }
             }
-            val bottomSheetFadeBrush = remember(sheetSurfaceColor) {
+            val bottomSheetFadeBrush = remember(sheetSurfaceColor, isGlass) {
                 Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, sheetSurfaceColor),
+                    colors = listOf(Color.Transparent, if (isGlass) SheetGlassVeil else sheetSurfaceColor),
                 )
             }
             Box(

@@ -1,8 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="@color/widget_glass_dark_refresh_bg" />
-    <stroke
-        android:width="1dp"
-        android:color="@color/widget_glass_dark_refresh_stroke" />
-</shape>
+<!--
+    Glass lit from the top left, like the glass of the app. A shape cannot have a shaded stroke: the light is a layer of its own,
+    and the body lies on it 1dp smaller, leaving it bare along the rim and letting a little of it through.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:angle="315"
+                android:centerColor="@color/widget_glass_dark_rim"
+                android:endColor="@color/widget_glass_dark_rim_reflection"
+                android:startColor="@color/widget_glass_dark_rim_light"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/widget_glass_dark_refresh_bg" />
+        </shape>
+    </item>
+</layer-list>
