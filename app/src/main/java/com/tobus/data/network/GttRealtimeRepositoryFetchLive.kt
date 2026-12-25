@@ -711,6 +711,13 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                 )
                 val prevSnap = lastSnapshot
                 if (!widgetFastMode || prevSnap == null || (commitNowMillis - prevSnap.fetchedAtMillis) > 120_000L) {
+                    if (widgetFastMode) {
+                        rememberOfficialInputsOfWidgetRead(
+                            gttVehicles = gttVehicles.takeIf { useGtt && gttRes?.snapshot != null },
+                            busOneVehicles = busOneVehicles.takeIf { busOneRes?.snapshot != null },
+                            atMillis = commitNowMillis,
+                        )
+                    }
                     lastSnapshot = if (widgetFastMode && !includeAlerts && prevSnap != null && prevSnap.alerts.isNotEmpty()) {
                         finalSnapshot.copy(alerts = prevSnap.alerts)
                     } else {
@@ -756,3 +763,25 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
             Result.success(committed.finalSnapshot)
         }
     }
+
+/**
+ * A read made for a widget became the app's own snapshot: the official positions it is made of must be known too. The MaTO stream
+ * rebuilds the selected line from them; not finding them, it took GTT for silent and dropped every vehicle it had not heard yet.
+ * With the network just back, line 10 went from 6 trams to 3 and took 6 seconds to recover (25/12/2026).
+ *
+ * Null means "did not answer": what is known stays, and expires by itself after [GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS].
+ */
+internal fun GttRealtimeRepository.rememberOfficialInputsOfWidgetRead(
+    gttVehicles: List<BusVehicle>?,
+    busOneVehicles: List<BusVehicle>?,
+    atMillis: Long,
+) {
+    if (gttVehicles != null) {
+        lastGttRawVehicles = gttVehicles
+        lastGttFetchedAtMillis = atMillis
+    }
+    if (busOneVehicles != null) {
+        lastBusOneRawVehicles = busOneVehicles
+        lastBusOneFetchedAtMillis = atMillis
+    }
+}
