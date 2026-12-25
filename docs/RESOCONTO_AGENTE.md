@@ -111,3 +111,28 @@
   - Dopo la modifica: `./gradlew :app:testDebugUnitTest :app:assembleDebug` verde (**855 test, 0 fallimenti, 0 errori, 0 saltati**).
 - **Non verificato / limiti:** coperto dai test Robolectric/Compose sull'albero semantico; non provato dal vivo con TalkBack su un dispositivo fisico.
 - **Dubbi / difetti notati ma non toccati:** nessuno.
+
+
+---
+
+## Compito 2 — Schermate mai viste in inglese, con testo grande e su tablet
+
+- **Commit di codice e test:**
+  - `6c3265e` — `fix(ui): wrap secret pass historic trams header at large font scale` (`SecretCommuterPassCard.kt`: `maxLines = 2`, rimosso `softWrap = false` su `"HISTORIC TRAMS"`).
+  - `68229f6` — `fix(ui): avoid clipping appearance palette and map style labels at 1.5x text` (`SettingsComponents.kt`: `RoutePalettePickerRow` passa da 1×4 a 2×2 solo con `fontScale >= 1.25f`, lasciando invariato il layout a testo normale; `SettingsSections.kt`: `"Stile mappa"` / `"Map style"` con `maxLines = 2`).
+  - `e3b7a56` — `fix(ui): allow stop notice header and empty-stop timetable button to wrap at 1.5x text` (`TimetableServiceNotice.kt`: `maxLines = if (isOpen) Int.MAX_VALUE else if (isShortWindow) 2 else 3`; `StopArrivalsInspectorCard.kt`: `empty_stop_open_timetable_button` con `maxLines = 2`).
+  - `d3f372f` — `test(ui): add Compito 2 large-text and tablet layout tests` (`app/src/test/java/com/tobus/ui/Compito2LargeTextTabletTest.kt`: 33 test Robolectric `NATIVE`).
+- **Verifica automatica:** suite completa `:app:testDebugUnitTest :app:assembleDebug` verde (**888 test**, +33 nuovi, 0 fallimenti, 0 errori, 0 saltati). Prima delle correzioni 13 test su 33 fallivano con ellissi reale (`isLineEllipsized`).
+- **Dispositivo emulatore:** `ToBus_Pixel6` (Android 36), testato con `font_scale 1.5`, lingua app `en`, sia in modalità tablet (`3360×2100 @ 320 dpi`) sia telefono (`1080×2400 @ 420 dpi`). Al termine sono stati ripristinati `font_scale 1.0`, `wm size reset`, `wm density reset`, lingua app vuota (`[]`), e AVD spento con `adb emu kill`.
+
+| Schermata | File | Liquid Glass | Material Expressive | Note |
+|---|---|---|---|---|
+| Biglietto nascosto in fondo alle Impostazioni (EN, 1.5×, tablet) | `ui/onboarding/SettingsPassEasterEggOverlay.kt`, `SecretCommuterPassCard.kt`, `PassCuriositySlip.kt` | **Corretta** (`6c3265e`) + coperta da test | **Corretta** (`6c3265e`) + coperta da test | `"HISTORIC TRAMS"` troncato a 1.5× EN (`maxLines=1, softWrap=false`) → ora va a capo. **Non aperto sull'emulatore** via `adb` (il gesto di rottura oltre il fondo delle Impostazioni non si è innescato con `input swipe`/`motionevent`). |
+| Impostazioni, sezioni Aspetto e Mappa (1.5×) | `ui/screens/SettingsSections.kt`, `SettingsComponents.kt` | **Corretta** (`68229f6`), vista sullo schermo (tablet e telefono EN 1.5×) e a posto | **Corretta** (`68229f6`), vista sullo schermo (tablet EN 1.5×) e a posto | `RoutePalettePickerRow` passa a 2×2 da `fontScale >= 1.25f`; `"Stile mappa"`/`"Map style"` con `maxLines = 2`. |
+| Avviso "fermata sospesa/spostata" nella scheda fermata (EN, 1.5×) | `ui/screens/StopArrivalsInspectorCard.kt`, `TimetableServiceNotice.kt` | **Corretta** (`e3b7a56`) + coperta da test | **Corretta** (`e3b7a56`) + coperta da test | Titolo avviso troncato a 2 righe → `3` da chiuso e senza limite da aperto. **Non visto sull'emulatore** (dipende da una fermata realmente sospesa nei dati GTT dal vivo). |
+| Scheda fermata senza arrivi, con la pensilina (1.5×) | `ui/screens/StopArrivalsInspectorCard.kt` | **Corretta** (`e3b7a56`), vista sullo schermo (telefono EN 1.5×, multi-linea D'Azeglio) e coperta da test (singola linea) | **Corretta** (`e3b7a56`) + coperta da test | Pulsante orari singola linea troncato a 1 riga → `maxLines = 2`. |
+| Avvisi salvati con una fermata sospesa (tablet, 1.5×) | `ui/screens/StopArrivalAlertsScreen.kt` | Vista sullo schermo vuota (telefono EN 1.5×) e **a posto**; regola con fermata sospesa coperta da test (tablet e telefono 1.5×) | Vista sullo schermo vuota (tablet EN 1.5×) e **a posto**; regola con fermata sospesa coperta da test (tablet e telefono 1.5×) | Nessun troncamento rilevato; avviso sospeso nella regola non visto dal vivo sull'emulatore (nessuna regola salvata su fermata sospesa). |
+| Messaggi "dati mancanti" con il semaforo (EN, tablet) | `ui/screens/SignalLight.kt`, `MapScreenOverlays.kt`, `MapAlertsDialog.kt` | `GttAlertsDialog` visto sullo schermo con dati presenti (telefono EN 1.5×); stati `outage` / `error` / `alertsKnown = false` coperti da test (tablet EN 1.5×) | `GttAlertsDialog` visto sullo schermo con dati presenti (tablet EN 1.5×); stati `outage` / `error` / `alertsKnown = false` coperti da test (tablet EN 1.5×) | Nessun troncamento rilevato. Gli stati di disservizio GTT non sono stati simulati live sull'emulatore. |
+| Aggiunta di un widget dalle Impostazioni (EN, 1.5×, tablet) | `ui/components/WidgetConfiguratorChrome.kt`, `WidgetLinePicker.kt` | **Vista sullo schermo** (telefono EN 1.5×) e **a posto**; coperta da test (telefono e tablet EN 1.5×) | **Vista sullo schermo** (tablet EN 1.5×) e **a posto**; coperta da test (telefono e tablet EN 1.5×) | Nessun troncamento né overflow del pulsante di chiusura. |
+
+- **Dubbi / note:** nessuna modifica effettuata fuori dai file UI consentiti (`ui/glass/`, `data/`, `map/`, `notifications/`, `widget/` intatti). Il selettore `SlidingGlassSegmentedControl` degli stili mappa (`Dark` / `Light` / `Classic` / `Satellite`) è risultato leggibile senza tagli sul telefono 1.5× EN.
