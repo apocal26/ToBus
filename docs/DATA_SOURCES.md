@@ -35,6 +35,11 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 **Copia BusOne degli orari con calendario provvisorio: rifiutata.** A volte il mirror aggiunge date di servizio proprie (`feed_version` con `busone-provisional`). Il 25/12/2026 le corse di Natale diventavano 14.318 invece di 3.285, e raddoppiavano quasi tutti i giorni fino all'1/1. MaTO coincide con il file GTT su tutte le corse (fermate 1949 e 40; 25, 26 e 28/12): il calendario giusto è quello GTT. `GttStaticRouteStore` scarta queste copie, anche se già salvate; le copie senza quella dicitura restano valide come ripiego.
 
+**Fonti valutate il 25/12/2026 e scartate.** Nessuna può fare da seconda riserva per gli orari GTT:
+- Mobility Database (`files.mobilitydatabase.org/mdb-2687/latest.zip`), copia del file GTT: ferma al 23/10/2026. A Natale darebbe 6.741 corse invece di 3.285, dal 1° gennaio quasi nessuna.
+- GTFS autobus della Regione Piemonte (CC BY 4.0): la sua descrizione esclude il servizio urbano di Torino.
+- BusOne Piemonte (`proxy.busone.app/piemonte/`): 35 gestori e 753 linee, nessuna GTT; stesso calendario provvisorio. Servirebbe solo per aprire l'app ad altri gestori.
+
 Gli avvisi di arrivo seguono solo mezzi con posizione dal vivo: su queste linee non possono partire. L'editor e l'avviso rapido lo dicono prima (`looksWithoutLivePositions`), e un avviso rapido che finisce non afferma più che "la linea è senza mezzi in servizio". L'avvertimento compare solo se il registro conosce almeno 75 linee, per non accusare linee semplicemente ferme (di notte o appena installata l'app). Il 24/12/2026 le linee con mezzi erano 76-82 fino alle 20:15 e 42 alle 00:15: con la vecchia soglia di 40, una prima apertura di notte avrebbe accusato 41 linee regolari.
 
 **Nome mostrato e codice della linea.** I feed chiamano ST1 e ST2 le linee che paline e tabelle indicano come STAR 1 e STAR 2. L'app mostra sempre il nome per esteso (`lineDisplayName`) e la ricerca accetta entrambi, ma chiavi, preferiti, widget, avvisi e backup restano sul codice del feed. Ogni nuovo testo che mostra una linea deve passare da `lineDisplayName`.
