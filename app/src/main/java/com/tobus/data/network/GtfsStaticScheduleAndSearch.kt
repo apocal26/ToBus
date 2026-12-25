@@ -958,6 +958,12 @@ object GtfsStaticScheduleAndSearch {
 
     private val STAR_LINE_QUERY_REGEX = Regex("\\bstar\\s+(\\d+)\\b")
 
+    /**
+     * "fermata 317", "palina 317": what is written on the pole. The word is in no stop's own name (GTFS of 24/12/2026) and
+     * [StopSearchEntry] leaves out GTT's "Fermata N - ", so searched as a word it found nothing.
+     */
+    private val STOP_WORD_REGEX = Regex("^(fermata|palina)\\s+(?=\\S)")
+
     internal fun joinStarLineName(lowercaseQuery: String): String =
         STAR_LINE_QUERY_REGEX.replace(lowercaseQuery, "star$1")
 
@@ -1024,7 +1030,7 @@ object GtfsStaticScheduleAndSearch {
                 .toHashSet()
         }
         // "star 2" is one line name written in two words: joined, or it would be searched as "star" and "2".
-        val trimmed = joinStarLineName(com.tobus.data.model.foldForSearch(query).trim())
+        val trimmed = joinStarLineName(com.tobus.data.model.foldForSearch(query).trim()).replaceFirst(STOP_WORD_REGEX, "")
 
         fun passesFilter(entry: StopSearchEntry): Boolean = when (filterMode) {
             StopSearchFilterMode.ALL -> true
@@ -1132,6 +1138,8 @@ object GtfsStaticScheduleAndSearch {
         if (tokStart >= 0) {
             tokens.add(trimmed.substring(tokStart))
         }
+        // The dash of a pasted "Fermata 317 - SANTA RITA" is not something to look for
+        tokens.removeAll { tok -> tok.none { it.isLetterOrDigit() } }
         if (tokens.isEmpty()) return StopSearchOutcome(emptyList(), 0)
         // Lines are indexed by code, people type what they read at the stop: "13+", "17/", "star2".
         val lineTokens = tokens.map { GtfsStaticCsvAndCalendar.normalizeLineKey(it).lowercase(java.util.Locale.ITALY) }
