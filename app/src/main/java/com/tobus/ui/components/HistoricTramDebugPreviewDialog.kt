@@ -34,6 +34,7 @@ import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LightHapticKind
@@ -168,7 +169,7 @@ internal fun HistoricTramDebugPreviewDialog(
                 }
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
-                    contentDescription = "Chiudi anteprima tram storico",
+                    contentDescription = tr("Chiudi anteprima tram storico", "Close historic tram preview"),
                     onClick = dismissModal,
                     modifier = Modifier.testTag("close_historic_preview_dialog"),
                 )
