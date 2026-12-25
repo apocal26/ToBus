@@ -53,6 +53,11 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
     private val gtfsMetaFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         File(gtfsDir, "gtt_gtfs.meta")
     }
+
+    /** ETag of the last BusOne copy refused by [hasProvisionalCalendar]: 29 MB not to be downloaded again at every request. */
+    private val refusedCopyEtagFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        File(gtfsDir, "refused_copy.etag")
+    }
     private val stopIndexCacheFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         File(gtfsDir, "stop_search_index_v1.tsv")
     }
@@ -855,13 +860,24 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
                     .url(url)
                     .header("User-Agent", USER_AGENT)
                     .header("Accept", "application/zip, application/octet-stream, */*")
-                if (!savedEtag.isNullOrBlank()) {
-                    reqBuilder.header("If-None-Match", savedEtag)
+                val isBusOne = url.contains("busone.app")
+                val refusedEtag = if (isBusOne) {
+                    runCatching { refusedCopyEtagFile.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
                 }
-                if (!savedLastMod.isNullOrBlank()) {
-                    reqBuilder.header("If-Modified-Since", savedLastMod)
+                if (refusedEtag != null) {
+                    // In place of the saved file's own headers: here a 304 must mean only "still the refused copy"
+                    reqBuilder.header("If-None-Match", refusedEtag)
+                } else {
+                    if (!savedEtag.isNullOrBlank()) {
+                        reqBuilder.header("If-None-Match", savedEtag)
+                    }
+                    if (!savedLastMod.isNullOrBlank()) {
+                        reqBuilder.header("If-Modified-Since", savedLastMod)
+                    }
                 }
-                if (url.contains("busone.app")) {
+                if (isBusOne) {
                     reqBuilder
                         .header("X-BusOne-Client", "ToBusTorino; tobus.support@gmail.com")
                         .header("X-BusOne-Use", "nonprofit")
@@ -869,6 +885,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
 
                 currentCoroutineContext().ensureActive()
                 downloadClient.newCall(reqBuilder.build()).awaitResponse().use { resp ->
+                    if (resp.code == 304 && refusedEtag != null) continue
                     if (resp.code == 304 && hasExistingValidZip) {
                         // Upstream GTFS zip is unchanged -> refresh check timestamp only, leaving
                         // zip mtime untouched so on-disk stop/line caches stay warm.
@@ -892,7 +909,11 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
                     }
 
                     // Validate zip integrity before promoting
-                    if (tmpFile.length() > MIN_VALID_ZIP_BYTES && isValidGtfsZip(tmpFile) && !hasProvisionalCalendar(tmpFile)) {
+                    val isProvisional = hasProvisionalCalendar(tmpFile)
+                    if (isBusOne && isProvisional) {
+                        runCatching { refusedCopyEtagFile.writeText(resp.header("ETag").orEmpty()) }
+                    }
+                    if (tmpFile.length() > MIN_VALID_ZIP_BYTES && isValidGtfsZip(tmpFile) && !isProvisional) {
                         if (replaceFileAtomically(tmpFile, gtfsZipFile)) {
                             saveGtfsMetadata(
                                 etag = resp.header("ETag"),
