@@ -388,6 +388,15 @@ fun boardRows(arrivals: List<StopArrival>): List<Pair<String, List<StopArrival>>
     }
     .map { (row, rowArrivals) -> row.first to rowArrivals.sortedBy { it.arrivalEpochSeconds } }
 
+/**
+ * [headsign] as written next to the badge of its line. The metro badge already says "METRO", and in a narrow widget
+ * "Metro Bengasi" and "Metro Fermi" were both cut to "Metro…".
+ */
+fun headsignBesideLineBadge(lineCode: String, headsign: String): String =
+    if (isTurinMetroLine(lineCode)) headsign.replaceFirst(METRO_PREFIX_REGEX, "") else headsign
+
+private val METRO_PREFIX_REGEX = Regex("^metro\\s+", RegexOption.IGNORE_CASE)
+
 /** Destination of a metro train, `null` if the source does not name it. */
 fun metroDestination(arrival: StopArrival): String? =
     arrival.headsign.takeUnless(::isGenericDirectionLabel)?.let(::shortTurinPlaceName)?.uppercase()
