@@ -1,5 +1,7 @@
 package com.tobus
 
+import com.tobus.ui.screens.LeadVehicle
+import com.tobus.ui.screens.LeadVehicleModel
 import com.tobus.ui.screens.loadingRoadCreep
 import com.tobus.ui.screens.loadingRoadTarget
 import org.junit.Assert.assertEquals
@@ -19,5 +21,13 @@ class LoadingRoadTest {
             assertTrue(loadingRoadTarget(ready, 3) < loadingRoadCreep(ready, 3))
             assertTrue(loadingRoadCreep(ready, 3) < loadingRoadTarget(ready + 1, 3))
         }
+    }
+
+    /** The metro used to be drawn as a bus. */
+    @Test
+    fun `each line has its own vehicle`() {
+        for (code in listOf("METRO", "M1", "metro")) assertEquals(code, LeadVehicle.METRO, LeadVehicleModel.kindOf(code))
+        assertEquals(LeadVehicle.TRAM, LeadVehicleModel.kindOf("4"))
+        for (code in listOf("35", "VEN1", "")) assertEquals(code, LeadVehicle.BUS, LeadVehicleModel.kindOf(code))
     }
 }

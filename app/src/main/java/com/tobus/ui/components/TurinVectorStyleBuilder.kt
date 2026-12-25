@@ -22,6 +22,7 @@ internal object TurinVectorStyleBuilder {
 
     const val VECTOR_SOURCE_ID = "openmaptiles"
     const val SATELLITE_SOURCE_ID = "piedmont_orthophoto"
+    const val SATELLITE_LAYER_ID = "satellite-imagery"
     const val TILEJSON_URL = "https://tiles.openfreemap.org/planet"
     const val GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
 
@@ -213,7 +214,7 @@ internal object TurinVectorStyleBuilder {
         if (isSatellite) {
             layers.put(
                 JSONObject().apply {
-                    put("id", "satellite-imagery")
+                    put("id", SATELLITE_LAYER_ID)
                     put("type", "raster")
                     put("source", SATELLITE_SOURCE_ID)
                     put("minzoom", 0)

@@ -3,6 +3,8 @@ package com.tobus.ui.glass
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
+import android.graphics.ComposeShader
+import android.graphics.PorterDuff
 import android.os.Build
 import android.view.Window
 import android.view.WindowManager
@@ -18,12 +20,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -129,23 +133,49 @@ internal fun rememberFullScreenWindow(): Window? {
     return window
 }
 
-/** The light gathered in the rounded edge of a thick pane: without it a large window looks like a flat sheet with an outline. */
+/**
+ * The light gathered in the rounded edge of a thick pane: without it a large window looks like a flat sheet with an outline.
+ *
+ * It must be a real gradient: it was three nested strokes, and on a phone each of them ended in a line, like coloured bands along
+ * the edge. Four sides and four corners meet without a seam, because all of them depend only on the distance from the edge; what
+ * lies outside the round corners is cut by whoever uses this. No pixel is painted twice. Before Android 9 the graphics card cannot
+ * multiply two gradients: those phones keep the outline alone.
+ */
 internal fun Modifier.glassBevel(corner: Dp): Modifier = drawWithCache {
-    val glow = glassRim(lit = Color(0x12FFFFFF), side = Color(0x05FFFFFF), thrown = Color(0x0AFFFFFF))
-    val radius = corner.toPx()
+    val w = size.width
+    val h = size.height
+    val r = corner.toPx().coerceAtMost(size.minDimension / 2f)
+    val depth = BEVEL_DEPTH.toPx().coerceAtMost(r)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || depth < 1f) return@drawWithCache onDrawBehind {}
+
+    val light = GlassLightBrush(at = listOf(0f, 0.20f, 0.46f, 0.72f, 1f), colors = BEVEL_LIGHT).createShader(size)
+    val stops = List(BEVEL_STOPS + 1) { it / BEVEL_STOPS.toFloat() }
+    val fades = stops.map { Color.Black.copy(alpha = bevelFade(it)) }
+    // DST_IN keeps the colour of the light and takes how much of it from the distance
+    fun lit(fade: Shader): Brush = ShaderBrush(ComposeShader(light, fade, PorterDuff.Mode.DST_IN))
+    fun side(from: Offset, to: Offset) = lit(LinearGradientShader(from, to, fades, stops))
+    fun round(center: Offset) = lit(
+        RadialGradientShader(center, r, fades.reversed(), stops.map { 1f - (1f - it) * depth / r }),
+    )
+    val square = Size(r, r)
+    val pieces = listOf(
+        Triple(side(Offset.Zero, Offset(0f, depth)), Offset(r, 0f), Size(w - 2 * r, depth)),
+        Triple(side(Offset(0f, h), Offset(0f, h - depth)), Offset(r, h - depth), Size(w - 2 * r, depth)),
+        Triple(side(Offset.Zero, Offset(depth, 0f)), Offset(0f, r), Size(depth, h - 2 * r)),
+        Triple(side(Offset(w, 0f), Offset(w - depth, 0f)), Offset(w - depth, r), Size(depth, h - 2 * r)),
+        Triple(round(Offset(r, r)), Offset.Zero, square),
+        Triple(round(Offset(w - r, r)), Offset(w - r, 0f), square),
+        Triple(round(Offset(r, h - r)), Offset(0f, h - r), square),
+        Triple(round(Offset(w - r, h - r)), Offset(w - r, h - r), square),
+    )
     onDrawBehind {
-        // Three nested strokes fade inwards: far cheaper than a blur, and drawn once
-        for (width in BEVEL_WIDTHS) {
-            val stroke = width.toPx()
-            drawRoundRect(
-                brush = glow,
-                topLeft = Offset(stroke / 2f, stroke / 2f),
-                size = Size(size.width - stroke, size.height - stroke),
-                cornerRadius = CornerRadius((radius - stroke / 2f).coerceAtLeast(0f)),
-                style = Stroke(stroke),
-            )
-        }
+        for ((brush, topLeft, area) in pieces) drawRect(brush, topLeft, area)
     }
 }
 
-private val BEVEL_WIDTHS = listOf(3.dp, 7.dp, 12.dp)
+/** How much light is left at [t] of the way from the edge (0) to the flat glass (1): it dies out with no visible end. */
+internal fun bevelFade(t: Float): Float = (1f - t.coerceIn(0f, 1f)).let { it * it * it }
+
+private val BEVEL_DEPTH = 20.dp
+private const val BEVEL_STOPS = 10
+private val BEVEL_LIGHT = listOf(Color(0x34FFFFFF), Color(0x22FFFFFF), Color(0x10FFFFFF), Color(0x10FFFFFF), Color(0x1EFFFFFF))

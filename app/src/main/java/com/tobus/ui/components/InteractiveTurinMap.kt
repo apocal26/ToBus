@@ -709,10 +709,17 @@ fun InteractiveTurinMap(
                 getOrCreateTransitSprites(density = density, palette = paletteAtLoad, isDarkBasemap = mapStyle.isDark),
             )
         }
+        val clouds = if (mapStyle == MapStyle.SATELLITE) {
+            withContext(Dispatchers.Default) { SatelliteClouds.decode(context.resources) }
+        } else {
+            null
+        }
         if (reqSeq != styleLoadRequestSeq.get() || !isMapAlive()) return@LaunchedEffect
         runCatching {
             map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
                 if (reqSeq != styleLoadRequestSeq.get() || !isMapAlive() || !style.isFullyLoaded) return@setStyle
+                // On its own: were the clouds to fail, lines and stops must still appear
+                clouds?.let { runCatching { SatelliteClouds.install(style, it) } }
                 runCatching {
                     val depotsAtLoad = latestDepotZones
                     val showDepotsAtLoad = latestShowDepotsOnMap

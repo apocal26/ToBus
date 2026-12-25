@@ -183,7 +183,7 @@ internal fun AlertsEmptyShelter(modifier: Modifier = Modifier) {
                 val scene = ShelterScene(size.width, 1.dp.toPx())
                 val u = scene.u
                 val ground = size.height - 9f * u
-                val bus = LeadVehicleModel(isTram = false, u, palette)
+                val bus = LeadVehicleModel(LeadVehicle.BUS, u, palette)
                 val shelter = ShelterModel(u, palette, accent)
                 // No longer than the trip of the bus, or on a tablet it would appear halfway
                 val roadStart = maxOf(u, scene.left - 7f * u)
