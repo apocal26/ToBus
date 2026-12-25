@@ -7,6 +7,7 @@ import com.tobus.data.model.RoutePassMatcher
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.eitherDestination
 import com.tobus.data.model.isGenericDirectionLabel
 import kotlin.math.abs
 
@@ -621,7 +622,9 @@ internal object GttStopArrivalsReconciler {
             }
         }
 
-        fun withHeadsignOfItsVehicle(row: StopArrival): StopArrival {
+        fun withHeadsignOfItsVehicle(boardRow: StopArrival): StopArrival {
+            val otherHeadsign = boardRow.otherPossibleHeadsign
+            val row = boardRow.copy(otherPossibleHeadsign = null)
             val lineKey = row.lineCode.trim().uppercase()
             val isPref = lineKey.equals(normPref, ignoreCase = true)
             val otherCtx = otherLineContexts[lineKey]
@@ -630,12 +633,20 @@ internal object GttStopArrivalsReconciler {
             val vehicleId = GtfsRtProtobufParser.canonicalFleetId(row.vehicleId)
             val patterns = if (isPref) routePatterns else otherCtx?.patterns.orEmpty()
             val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId)
-                // No vehicle to follow: the destination left on the board's row is all there is
-                ?: return row.copy(
-                    directionAtSharedStop = GttStopArrivalsMatching.directionsNamedBy(row.headsign, patterns).singleOrNull(),
-                )
+                // No vehicle to follow. A live time GTT gives for both destinations keeps both: every way of choosing one
+                // was wrong too often (measured on real passages, see "Fermata servita nei due versi" in DATA_SOURCES.md)
+                ?: return if (otherHeadsign != null) {
+                    row.copy(headsign = eitherDestination(row.headsign, otherHeadsign), otherPossibleHeadsign = otherHeadsign)
+                } else {
+                    row.copy(
+                        directionAtSharedStop = GttStopArrivalsMatching.directionsNamedBy(row.headsign, patterns).singleOrNull(),
+                    )
+                }
+            // GTT's own name for that way when the board gives it ("Moncalieri"), as on the other rows of the line
+            val boardHeadsign = listOfNotNull(row.headsign, otherHeadsign)
+                .firstOrNull { direction in GttStopArrivalsMatching.directionsNamedBy(it, patterns) } ?: row.headsign
             return row.copy(
-                headsign = GttStopArrivalsMatching.headsignOfVehicle(row.headsign, direction, patterns),
+                headsign = GttStopArrivalsMatching.headsignOfVehicle(boardHeadsign, direction, patterns),
                 directionAtSharedStop = direction,
             )
         }

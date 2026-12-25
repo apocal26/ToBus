@@ -278,7 +278,10 @@ internal fun StopArrivalLineCard(
             ),
         verticalArrangement = Arrangement.spacedBy(if (isExpressive) 8.dp else 3.dp),
     ) {
-        val supportsLiveQuickAlert = !GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+        // An alert follows one direction only: from a time that may go either way it could announce the wrong vehicles.
+        // The rows of the line with a sure destination keep their bell.
+        val isDestinationUnsure = lineArrivals.any { it.otherPossibleHeadsign != null }
+        val supportsLiveQuickAlert = !isDestinationUnsure && !GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
         val activeOneShot = if (supportsLiveQuickAlert) {
             oneShotRules.firstOrNull { rule ->
                 rule.enabled &&
@@ -817,7 +820,7 @@ internal fun StopArrivalLineCard(
                 accent = badgeAccent,
                 isTrackedLine = isTrackedLine,
                 playHaptics = playHaptics,
-                onClick = { onOpenTimetableClick(lineCode, headsign, lineArrivals) },
+                onClick = { onOpenTimetableClick(lineCode, headsign.takeUnless { isDestinationUnsure }, lineArrivals) },
             )
         }
     }

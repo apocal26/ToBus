@@ -544,7 +544,19 @@ internal object GttStopArrivalsParser {
             }
         }
 
-        return out
+        return out.map { row -> row.copy(otherPossibleHeadsign = otherHeadsignOfSameLiveTime(row, out)) }
+    }
+
+    /**
+     * At stops served both ways the board repeats every live time under both destinations (76 boards out of 76 on
+     * 25/12/2026), so the one a time is read from proves nothing. Not for the metro, whose trains have their own rows.
+     */
+    private fun otherHeadsignOfSameLiveTime(row: StopArrival, board: List<StopArrival>): String? {
+        if (!row.isRealtime || isTurinMetroLine(row.lineCode)) return null
+        return board.firstOrNull {
+            it.isRealtime && it.lineCode == row.lineCode && it.arrivalEpochSeconds == row.arrivalEpochSeconds &&
+                it.headsign != row.headsign
+        }?.headsign
     }
 
     /**

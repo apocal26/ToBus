@@ -231,6 +231,11 @@ data class StopArrival(
     val sourceLabel: String = "GTT Live",
     /** Set only at a stop where the line calls both ways: the direction this vehicle takes. See [boardRows]. */
     val directionAtSharedStop: Int? = null,
+    /**
+     * GTT lists this live time under this destination too: at a stop served both ways it repeats every live time under
+     * both. On a finished board it is set only if nothing proved which one is right, and [headsign] names both.
+     */
+    val otherPossibleHeadsign: String? = null,
 ) {
     fun minutesUntil(nowMillis: Long): Int {
         val diffMs = (arrivalEpochSeconds * 1000L) - nowMillis
@@ -387,6 +392,14 @@ fun boardRows(arrivals: List<StopArrival>): List<Pair<String, List<StopArrival>>
         line to destination
     }
     .map { (row, rowArrivals) -> row.first to rowArrivals.sortedBy { it.arrivalEpochSeconds } }
+
+/** Short name of both destinations of a live time that may belong to either, for example "Rivalta / Moncalieri". */
+fun eitherDestination(first: String, second: String): String {
+    fun town(raw: String) = shortTurinPlaceName(raw.substringBefore(','))
+    val names = listOf(first, second)
+    return names.map(::town).distinct().takeIf { it.size == 2 }?.joinToString(" / ")
+        ?: names.joinToString(" / ", transform = ::shortTurinPlaceName)
+}
 
 /**
  * [headsign] as written next to the badge of its line. The metro badge already says "METRO", and in a narrow widget
