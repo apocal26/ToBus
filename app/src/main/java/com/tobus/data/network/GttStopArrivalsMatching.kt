@@ -28,6 +28,12 @@ internal object GttStopArrivalsMatching {
         return abs(gpsEtaSec - clampedFeed) <= maxGap
     }
 
+    /** The same for a vehicle on its path: a time between its fastest and its city estimate is as good as either. */
+    fun isPlausibleRealtimeEtaMatch(feedEtaSec: Long, approach: GttFleetAnalyzer.BusStopApproach): Boolean =
+        approach.gapSeconds(feedEtaSec) == 0L ||
+            isPlausibleRealtimeEtaMatch(feedEtaSec, approach.estimatedEtaSeconds) ||
+            isPlausibleRealtimeEtaMatch(feedEtaSec, approach.fastestEtaSeconds)
+
     private fun extractDistinctiveHeadsignTokens(raw: String?): Set<String> {
         if (raw.isNullOrBlank()) return emptySet()
         return raw.uppercase()
