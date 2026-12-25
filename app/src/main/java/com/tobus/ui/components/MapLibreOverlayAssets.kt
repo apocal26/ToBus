@@ -252,8 +252,8 @@ internal fun applyTransitPaletteToStyle(
     registerTransitSprites(style, density, palette = palette, preRendered = preRenderedSprites)
     val routeColorExpr = Expression.match(
         Expression.get("dir"),
-        Expression.literal(palette.primaryHex),
-        Expression.stop(1, Expression.literal(palette.secondaryHex)),
+        Expression.literal(palette.lineHex(0, isDarkBasemap)),
+        Expression.stop(1, Expression.literal(palette.lineHex(1, isDarkBasemap))),
     )
     val routeGlowExpr = Expression.match(
         Expression.get("dir"),
@@ -319,8 +319,8 @@ internal fun installTransitLayers(
 
     val routeColorExpr = Expression.match(
         Expression.get("dir"),
-        Expression.literal(palette.primaryHex),
-        Expression.stop(1, Expression.literal(palette.secondaryHex)),
+        Expression.literal(palette.lineHex(0, isDarkBasemap)),
+        Expression.stop(1, Expression.literal(palette.lineHex(1, isDarkBasemap))),
     )
     val routeGlowExpr = Expression.match(
         Expression.get("dir"),
@@ -579,8 +579,8 @@ internal fun installTransitLayers(
     )
     val stopStrokeColor = Expression.match(
         Expression.get("dir"),
-        Expression.literal(palette.primaryHex),
-        Expression.stop(1, Expression.literal(palette.secondaryHex)),
+        Expression.literal(palette.lineHex(0, isDarkBasemap)),
+        Expression.stop(1, Expression.literal(palette.lineHex(1, isDarkBasemap))),
     )
 
     if (style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER) == null) {
