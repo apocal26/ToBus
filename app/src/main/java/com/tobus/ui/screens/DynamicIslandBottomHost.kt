@@ -452,6 +452,7 @@ fun CompactDynamicIslandDockAndInspector(
                             routeColorPalette = palette,
                             maxScrollHeight = maxCardScrollHeight,
                             oneShotRules = oneShotRules,
+                            serviceAlerts = uiState.allAlerts,
                             activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
                             onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                 onQuickAlertLineClick(

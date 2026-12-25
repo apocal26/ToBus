@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -79,9 +82,8 @@ internal fun timetableNotices(alerts: List<ServiceAlertInfo>, line: String, dayO
     val from = maxOf(nowSec, midnight(dayOffset))
     val to = midnight(dayOffset + 1)
     val ofTheDay = alerts.filter { alert ->
-        val category = alert.classifyCategory()
-        (category == ServiceAlertCategory.CRITICAL || category == ServiceAlertCategory.DISRUPTION) &&
-            ServiceAlertOrganizer.matchesLine(alert, line) &&
+        ServiceAlertOrganizer.matchesLine(alert, line) &&
+            alert.classifyCategory().let { it == ServiceAlertCategory.CRITICAL || it == ServiceAlertCategory.DISRUPTION } &&
             (
                 alert.activePeriods.isEmpty() || alert.activePeriods.any { p ->
                     (p.startEpochSeconds ?: 0L) < to && (p.endEpochSeconds?.takeIf { it > 0L } ?: Long.MAX_VALUE) >= from
@@ -90,6 +92,35 @@ internal fun timetableNotices(alerts: List<ServiceAlertInfo>, line: String, dayO
     }
     return ServiceAlertOrganizer.cleanAndDeduplicate(ofTheDay, nowEpochSeconds = nowSec)
         .sortedByDescending { it.classifyCategory().priority }
+}
+
+/**
+ * Small warning beside a line of the stop card: its arrivals, above all the estimated ones, come from times that ignore
+ * suspensions and detours. A tap opens the timetable, where [TimetableServiceNotice] says what is going on.
+ */
+@Composable
+internal fun LineNoticeMark(notice: ServiceAlertInfo, lineCode: String, playHaptics: Boolean, onClick: () -> Unit) {
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val category = notice.classifyCategory()
+    val style = remember(category, isDarkSurface) { category.visualStyle(isDarkSurface = isDarkSurface) }
+    val description = tr(
+        "${category.label} sulla linea ${lineDisplayName(lineCode)}: apri orari e avviso",
+        "${category.label} on line ${lineDisplayName(lineCode)}: open timetable and notice",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = 36.dp, height = 48.dp)
+            .glassInteractive(
+                interactionSource = remember(lineCode) { MutableInteractionSource() },
+                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description }
+            .testTag("line_notice_mark_$lineCode"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(style.icon, contentDescription = null, tint = style.softText, modifier = Modifier.size(18.dp))
+    }
 }
 
 /** One quiet row above the times with the title of the worst notice; a tap opens GTT's text in place. */

@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.tobus.data.model.AlertTimeRange
 import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TransitStop
+import com.tobus.ui.screens.SelectedStopArrivalsCard
 import com.tobus.ui.screens.TimetableServiceNotice
 import com.tobus.ui.screens.timetableNotices
 import com.tobus.ui.theme.ToBusTheme
@@ -70,5 +73,25 @@ class TimetableServiceNoticeTest {
         composeRule.onNodeWithText("Il giorno 25 dicembre 2026.", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("timetable_service_notice").performClick()
         composeRule.onNodeWithText("Il giorno 25 dicembre 2026.", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theStopCardMarksOnlyTheLineWithANoticeAndTheMarkOpensItsTimetable() {
+        val opened = mutableListOf<String>()
+        fun run(line: String) = StopArrival(line, "Capolinea", now + 600, isRealtime = false)
+        composeRule.setContent {
+            ToBusTheme {
+                SelectedStopArrivalsCard(
+                    stop = TransitStop("1093", "1093", "Largo delle Alpi", 45.0, 7.6, directionId = 0),
+                    terminusName = null, selectedLine = "9", arrivals = listOf(run("4154"), run("9")), isLoading = false,
+                    isFavorite = false, isLightBasemap = false, nowMillis = now * 1000, colorByDirection = false,
+                    serviceAlerts = all, onOpenLineTimetableClick = { line, _, _ -> opened += line },
+                    onToggleFavorite = {}, onRefresh = {}, onArrivalTap = { _, _ -> }, onClose = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("line_notice_mark_9").assertDoesNotExist()
+        composeRule.onNodeWithTag("line_notice_mark_4154").performClick()
+        assertEquals(listOf("4154"), opened)
     }
 }
