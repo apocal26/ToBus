@@ -395,16 +395,7 @@ fun WidgetStopConfigurator(
                         candidates = stopSearchCandidates,
                         canQuickAdd = onAddFavoriteStop != null,
                         onQuickAddStop = { entry ->
-                            val newFav = FavoriteStop(
-                                stopId = entry.stopId,
-                                stopCode = entry.stopCode.ifBlank { entry.stopId },
-                                name = entry.name,
-                                lat = entry.lat,
-                                lon = entry.lon,
-                                lineCode = entry.lines.firstOrNull().orEmpty(),
-                                directionId = 0,
-                                terminusName = entry.headsigns.firstOrNull(),
-                            )
+                            val newFav = entry.toFavoriteStop()
                             onAddFavoriteStop?.invoke(newFav)
                             selectedStopId = newFav.stopId
                             stopSearchQuery = ""

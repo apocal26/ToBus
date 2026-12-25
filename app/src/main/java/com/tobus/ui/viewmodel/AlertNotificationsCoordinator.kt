@@ -7,6 +7,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
@@ -57,6 +58,12 @@ internal class AlertNotificationsCoordinator(
     ): List<ServiceAlertInfo> = filterAlertsForLineShared(alerts, lineCode, alertMentionRegexCache)
 
     companion object {
+        /** Destination of the first run of [lineCode] that declares one: another line's would be shown as its own. */
+        internal fun destinationOfLine(arrivals: List<StopArrival>, lineCode: String): String? = arrivals.firstOrNull {
+            it.lineCode.trim().equals(lineCode, ignoreCase = true) &&
+                it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
+        }?.headsign
+
         /** The drawn paths that call at [stop]. */
         private fun pathsThrough(patterns: List<RoutePattern>, stop: TransitStop): List<RoutePattern> =
             patterns.filter { pat ->
@@ -184,9 +191,7 @@ internal class AlertNotificationsCoordinator(
                 else -> ""
             }
             resolvedDirId = stop.directionId
-            resolvedTerminus = currentArrivals.firstOrNull {
-                it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
-            }?.headsign
+            resolvedTerminus = destinationOfLine(currentArrivals, resolvedLineCode)
         }
         val fav = FavoriteStop(
             stopId = stop.stopId,

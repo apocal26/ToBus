@@ -514,6 +514,26 @@ data class StopSearchEntry(
         return normalizedLineHeadsigns[norm] ?: headsignSummary
     }
 
+    /**
+     * Favourite on the first line of the stop, with the destination of that line. The first of [headsigns] may belong to
+     * another one: 610 stops out of 5,129 on 24/12/2026 (stop 1005 read "Line 40 → Galimberti", where the 40 does not go).
+     */
+    fun toFavoriteStop(): FavoriteStop {
+        val line = lines.firstOrNull().orEmpty()
+        return FavoriteStop(
+            stopId = stopId,
+            stopCode = stopCode.ifBlank { stopId },
+            name = name,
+            lat = lat,
+            lon = lon,
+            lineCode = line,
+            directionId = 0,
+            // Not directionForLine: for a line without a known destination it falls back on those of the others
+            terminusName = normalizedLineHeadsigns[line.trim().uppercase().replace(" ", "")]
+                ?: headsigns.firstOrNull()?.takeIf { lines.size == 1 },
+        )
+    }
+
     fun toTransitStop(directionId: Int = 0): TransitStop = TransitStop(
         stopId = stopId,
         stopCode = stopCode.ifBlank { stopId },
