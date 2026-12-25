@@ -86,6 +86,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1099,6 +1101,7 @@ if (sortedVehicles.isNotEmpty()) {
         state = chipsListState,
         modifier = Modifier
             .fillMaxWidth()
+            .roomForShadow(ChipShadowTop, ChipShadowBottom)
             .then(
                 if (hasEdgeFade) {
                     Modifier
@@ -1142,7 +1145,7 @@ if (sortedVehicles.isNotEmpty()) {
                     Modifier
                 },
             ),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = ChipShadowTop, bottom = ChipShadowBottom),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(sortedVehicles, key = { "${it.vehicleId}_${it.lineCode}" }) { bus ->
@@ -1414,4 +1417,18 @@ internal fun MapAttributionBadge(
             )
         }
     }
+}
+
+private val ChipShadowTop = 6.dp
+private val ChipShadowBottom = 16.dp
+
+/**
+ * Takes [top] and [bottom] more than it tells its parent. The faded row is drawn in a layer as tall as itself, which cut the shadow
+ * of the chips along a straight line, plain to see on the light map. With the same room as padding inside, nothing moves.
+ */
+private fun Modifier.roomForShadow(top: Dp, bottom: Dp): Modifier = layout { measurable, constraints ->
+    val above = top.roundToPx()
+    val extra = above + bottom.roundToPx()
+    val placeable = measurable.measure(constraints.offset(vertical = extra))
+    layout(placeable.width, (placeable.height - extra).coerceAtLeast(0)) { placeable.place(0, -above) }
 }
