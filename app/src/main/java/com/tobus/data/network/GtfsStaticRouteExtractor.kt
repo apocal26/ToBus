@@ -4,6 +4,7 @@ import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.mergeStopSequences
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -366,6 +367,51 @@ internal object GtfsStaticRouteExtractor {
                 }
             }
             result
+        }
+    }
+
+    /**
+     * Every stop [targetLine] serves in the whole timetable, by direction, each once and in travel order.
+     * [extractPatternsBatchFromZip] keeps only today's main path: right for the map, but on 25/12/2026 it left out 3961 of
+     * the 16118 line-stop pairs, among them Settembrini, terminus of line 10 on weekdays.
+     */
+    fun extractLineStopsByDirection(zipFile: File, targetLine: String): Map<Int, List<TransitStop>> {
+        val target = GtfsStaticCsvAndCalendar.normalizeLineKey(targetLine)
+        if (target.isEmpty()) return emptyMap()
+        return ZipFile(zipFile).use { zip ->
+            val routeIds = HashSet<String>()
+            forEachCsvRow(zip, "routes.txt") { row ->
+                val id = row("route_id")
+                if (GtfsStaticCsvAndCalendar.matchesTargetLine(id, row("route_short_name"), target)) routeIds.add(id)
+            }
+            if (routeIds.isEmpty()) return emptyMap()
+
+            // One run for each path is enough: runs with the same shape_id call at the same stops
+            class Path(val tripId: String, val directionId: Int, var runs: Int)
+            val paths = LinkedHashMap<String, Path>()
+            forEachCsvRow(zip, "trips.txt") { row ->
+                if (row("route_id") !in routeIds) return@forEachCsvRow
+                val tripId = row("trip_id")
+                val direction = (row("direction_id").toIntOrNull() ?: 0).coerceIn(0, 1)
+                paths.getOrPut("$direction|${row("shape_id").ifEmpty { tripId }}") { Path(tripId, direction, 0) }.runs++
+            }
+            val stopsByTrip = extractStopsForTrips(zip, paths.values.associate { it.tripId to it.directionId })
+            paths.values.groupBy { it.directionId }.mapValues { (_, all) ->
+                mergeStopSequences(all.sortedByDescending { it.runs }.map { stopsByTrip[it.tripId].orEmpty() })
+            }
+        }
+    }
+
+    /** Calls [onRow] with a reader of the fields by column name (empty when missing). */
+    private fun forEachCsvRow(zip: ZipFile, file: String, onRow: ((String) -> String) -> Unit) {
+        val entry = zip.getEntry(file) ?: return
+        BufferedReader(InputStreamReader(zip.getInputStream(entry), StandardCharsets.UTF_8), 64 * 1024).use { reader ->
+            val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(reader.readLine() ?: return)
+            reader.forEachLine { line ->
+                if (line.isBlank()) return@forEachLine
+                val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                onRow { name -> cols[name]?.let { fields.getOrNull(it) }?.trim().orEmpty() }
+            }
         }
     }
 

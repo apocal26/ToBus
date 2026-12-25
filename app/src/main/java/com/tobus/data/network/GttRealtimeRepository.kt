@@ -736,6 +736,9 @@ class GttRealtimeRepository private constructor(context: Context) {
         forceRefresh = forceRefresh,
     )
 
+    suspend fun getLineStopsByDirection(lineCode: String): Map<Int, List<TransitStop>> =
+        staticRouteStore.getLineStopsByDirection(lineCode)
+
     suspend fun getFastRoutePatternsForLine(
         lineCode: String,
         activeTripIds: Set<String> = emptySet(),

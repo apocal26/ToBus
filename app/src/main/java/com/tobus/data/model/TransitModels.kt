@@ -487,6 +487,31 @@ fun List<StopSearchEntry>.linesCallingAt(stop: TransitStop): List<String> {
 }
 
 /**
+ * One list out of the [paths] a line can follow in one direction, each stop once. The first path keeps its order; a stop
+ * found only on another one goes right after the stop that precedes it there, so the list still reads along the street.
+ */
+fun mergeStopSequences(paths: List<List<TransitStop>>): List<TransitStop> {
+    fun key(stop: TransitStop) = stop.stopId.substringAfterLast(":")
+    val merged = ArrayList<TransitStop>()
+    val known = HashSet<String>()
+    for (path in paths) {
+        // A path that starts elsewhere: its first stops go before the first one it shares with the list
+        val firstShared = path.firstOrNull { key(it) in known }
+        var at = if (firstShared == null) merged.size else merged.indexOfFirst { key(it) == key(firstShared) }
+        for (stop in path) {
+            if (known.add(key(stop))) {
+                merged.add(at, stop)
+                at++
+            } else {
+                // Never backwards: a run that calls twice at a stop goes on from the second time
+                at = maxOf(at, merged.indexOfFirst { key(it) == key(stop) } + 1)
+            }
+        }
+    }
+    return merged
+}
+
+/**
  * [text] as it is compared in a search: lowercase, without accents or apostrophes. GTT writes both "CIRIÈ" and "CIRIE'",
  * people type "cirie", and some keyboards insert a curly apostrophe: 137 stops out of 5129 could not be found with it.
  */

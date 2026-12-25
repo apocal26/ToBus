@@ -159,6 +159,17 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         }
     }
 
+    /** See [GtfsStaticRouteExtractor.extractLineStopsByDirection]. Empty without a saved timetable: never downloads it. */
+    suspend fun getLineStopsByDirection(lineCode: String): Map<Int, List<TransitStop>> = withContext(Dispatchers.IO) {
+        if (!hasCachedGtfsZip()) return@withContext emptyMap()
+        try {
+            GtfsStaticRouteExtractor.extractLineStopsByDirection(gtfsZipFile, lineCode)
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "Fermate linea $lineCode non lette dal GTFS: ${e.message}")
+            emptyMap()
+        }
+    }
+
     /**
      * Extracts route patterns for multiple lines in a SINGLE pass over the cached GTFS zip
      * (`routes.txt`, `trips.txt`, `stop_times.txt`, `stops.txt`, `shapes.txt` each read once),

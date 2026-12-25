@@ -76,6 +76,7 @@ import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.foldForSearch
+import com.tobus.data.model.mergeStopSequences
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
@@ -132,6 +133,7 @@ internal fun StopArrivalAlertEditorSheet(
     favoriteStops: List<FavoriteStop>,
     isLoadingLines: Boolean,
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
+    onLoadLineStopsByDirection: suspend (String) -> Map<Int, List<TransitStop>>,
     onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
     onSave: (StopArrivalAlertRule) -> Unit,
     onDismiss: () -> Unit,
@@ -241,10 +243,17 @@ internal fun StopArrivalAlertEditorSheet(
             }
     }
 
-    val stopsForSelectedDirection = remember(loadedPatterns, selectedDirectionId) {
+    // The patterns are today's main path: an alert set on a holiday for Mon-Fri also needs the weekday stops. They take a
+    // moment longer, so the list opens with today's path and completes itself.
+    var allStopsByDirection by remember(selectedLine) { mutableStateOf<Map<Int, List<TransitStop>>>(emptyMap()) }
+    LaunchedEffect(selectedLine) {
+        if (selectedLine.isNotBlank()) allStopsByDirection = onLoadLineStopsByDirection(selectedLine)
+    }
+
+    val stopsForSelectedDirection = remember(loadedPatterns, selectedDirectionId, allStopsByDirection) {
         val pats = loadedPatterns.filter { it.directionId == selectedDirectionId }
         val main = pats.maxByOrNull { it.stops.size } ?: pats.firstOrNull()
-        main?.stops.orEmpty()
+        mergeStopSequences(listOf(main?.stops.orEmpty(), allStopsByDirection[selectedDirectionId].orEmpty()))
     }
 
     val filteredStops = remember(stopsForSelectedDirection, stopSearchQuery) {

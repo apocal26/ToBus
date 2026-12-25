@@ -282,6 +282,7 @@ internal fun ToBusAppOverlays(
             isLoadingLines = uiState.isLoadingLines,
             onEnsureLinesLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
             onLoadRoutePatternsForLine = viewModel::loadRoutePatternsForAlertEditor,
+            onLoadLineStopsByDirection = viewModel::loadLineStopsByDirection,
             onCheckLineWithoutLivePositions = viewModel::looksWithoutLivePositions,
             onSaveRule = { rule ->
                 if (rule.enabled) {
