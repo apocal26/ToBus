@@ -692,6 +692,8 @@ fun MapScreen(
                 )
                 MapErrorBanner(
                     errorMessage = uiState.errorMessage,
+                    isRetrying = uiState.isRefreshing || uiState.isLoadingFeed,
+                    lastUpdatedMillis = uiState.lastUpdatedMillis,
                     hasVisibleOutage = visibleOutage != null,
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
@@ -840,6 +842,8 @@ fun MapScreen(
                         )
                         MapErrorBanner(
                             errorMessage = uiState.errorMessage,
+                            isRetrying = uiState.isRefreshing || uiState.isLoadingFeed,
+                            lastUpdatedMillis = uiState.lastUpdatedMillis,
                             hasVisibleOutage = visibleOutage != null,
                             isWideScreen = isWideScreen,
                             isLightBasemap = isLightBasemap,
