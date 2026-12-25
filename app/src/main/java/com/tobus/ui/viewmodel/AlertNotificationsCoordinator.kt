@@ -11,7 +11,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
-import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -230,7 +230,7 @@ internal class AlertNotificationsCoordinator(
             terminusName = resolvedTerminus,
         )
         val (updated, added) = preferences.toggleFavoriteStop(fav)
-        val label = formatTurinLabel(stop.name)
+        val label = stopNameLabel(stop.name)
         uiState.update {
             it.copy(
                 favoriteStops = updated,
@@ -543,8 +543,8 @@ internal class AlertNotificationsCoordinator(
                 it.copy(
                     stopArrivalAlertRules = updated,
                     statusToast = tr(
-                        "Avviso salvato · Linea ${lineDisplayName(rule.lineCode)} (${formatTurinLabel(rule.stopName)})",
-                        "Alert saved · Line ${lineDisplayName(rule.lineCode)} (${formatTurinLabel(rule.stopName)})",
+                        "Avviso salvato · Linea ${lineDisplayName(rule.lineCode)} (${stopNameLabel(rule.stopName)})",
+                        "Alert saved · Line ${lineDisplayName(rule.lineCode)} (${stopNameLabel(rule.stopName)})",
                     ),
                 )
             }

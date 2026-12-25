@@ -70,7 +70,7 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
@@ -461,7 +461,7 @@ private fun DeleteArrivalRuleConfirmDialog(
                     color = TextPrimary,
                 )
                 Text(
-                    text = "L.${lineDisplayName(rule.lineCode)} · ${formatTurinLabel(rule.stopName)} (#${rule.stopCode})",
+                    text = "L.${lineDisplayName(rule.lineCode)} · ${stopNameLabel(rule.stopName)} (#${rule.stopCode})",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSubtitle,
                     maxLines = 1,
@@ -940,7 +940,7 @@ private fun StopArrivalRuleCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = formatTurinLabel(rule.stopName),
+                            text = stopNameLabel(rule.stopName),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = if (rule.enabled) TextPrimary else TextSubtitle,
                             maxLines = 1,

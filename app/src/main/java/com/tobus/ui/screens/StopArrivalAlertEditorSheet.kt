@@ -75,7 +75,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
-import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.shortTurinPlaceName
@@ -747,7 +747,7 @@ internal fun StopArrivalAlertEditorSheet(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = formatTurinLabel(chosen.name),
+                                                text = stopNameLabel(chosen.name),
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isExpressive) cs.onPrimaryContainer else TextPrimary,
                                                 maxLines = 1,
@@ -869,7 +869,7 @@ internal fun StopArrivalAlertEditorSheet(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     Text(
-                                                        text = formatTurinLabel(st.name),
+                                                        text = stopNameLabel(st.name),
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
                                                         maxLines = 1,
