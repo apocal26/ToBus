@@ -52,7 +52,7 @@ class MatoEndpointFailoverTest {
             endpoints = GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS,
             stop = stop40,
             nowMillis = nowMillis,
-        )
+        ).orEmpty()
 
     @Test
     fun stopBoardUsesTheLiveEndpointAndRefusedOnesAreNotRetried() = runBlocking {
@@ -212,7 +212,7 @@ class MatoEndpointFailoverTest {
             client, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS, pastrengo, capturedAtMillis + 3_600_000L,
         )
 
-        assertEquals("An empty stop must stay empty", emptyList<StopArrival>(), palina!! + mato)
+        assertEquals("An empty stop must stay empty", emptyList<StopArrival>(), palina!! + mato!!)
         assertEquals(setOf("1220"), asked.toSet())
     }
 

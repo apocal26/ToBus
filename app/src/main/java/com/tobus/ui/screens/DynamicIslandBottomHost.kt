@@ -446,7 +446,7 @@ fun CompactDynamicIslandDockAndInspector(
                             isFavorite = stopFav,
                             isStopOnTrackedLine = isStopOnTrackedLine,
                             stopLines = uiState.selectedStopLines,
-                            areFeedsUnreachable = uiState.errorMessage != null,
+                            areFeedsUnreachable = uiState.areStopArrivalsUnknown,
                             isLightBasemap = isLightBasemap,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,

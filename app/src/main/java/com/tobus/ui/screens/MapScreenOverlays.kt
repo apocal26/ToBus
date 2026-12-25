@@ -956,7 +956,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             isFavorite = target.isFavorite,
                             isStopOnTrackedLine = target.isOnTrackedLine,
                             stopLines = uiState.selectedStopLines,
-                            areFeedsUnreachable = uiState.errorMessage != null,
+                            areFeedsUnreachable = uiState.areStopArrivalsUnknown,
                             isLightBasemap = isLightBasemap,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
