@@ -72,6 +72,33 @@ class LinePickerOfflineTest {
         composeRule.onNodeWithTag("retry_load_lines_button").assertDoesNotExist()
     }
 
+    /** At night only the metro can be left: it is always counted, because it has no live vehicles to count. */
+    @Test
+    fun `one active line is written in the singular`() {
+        val lines = listOf(metro, LineSummary("4", setOf("4U"), 0), LineSummary("10", setOf("10U"), 0))
+        var firstSetup by mutableStateOf(false)
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "",
+                    activeLines = lines,
+                    stopSearchResults = emptyList(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = {},
+                    onDismiss = {},
+                    isInitialSetup = firstSetup,
+                )
+            }
+        }
+        composeRule.onNodeWithText("1 linea attiva ora su Torino").assertIsDisplayed()
+        firstSetup = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 linea attiva ora · usata su mappa e widget").assertIsDisplayed()
+    }
+
     @Test
     fun `widget line picker offers a retry too`() {
         composeRule.setContent {
