@@ -1,5 +1,7 @@
 package com.tobus.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import kotlinx.coroutines.launch
 
 /**
  * Shared Savoy burgundy ("Granata Sabaudo") & brushed antique-gold palette for Turin's
@@ -217,6 +222,10 @@ internal fun VintageTramTicketStub(
 ) {
     val ticketShape = remember { VintageTicketShape(cornerRadius = 6.dp, notchRadius = 5.5.dp) }
     val interaction = remember { MutableInteractionSource() }
+    // The conductor stamps the ticket at every tap: 1 = the stamp is up in the air, below 0 = pressed into the paper
+    val stampLift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val isReducedMotion = LocalToBusReducedMotion.current
     val parchmentBrush = remember {
         Brush.verticalGradient(
             colors = listOf(
@@ -232,7 +241,15 @@ internal fun VintageTramTicketStub(
             .glassInteractive(
                 interactionSource = interaction,
                 hapticKind = LightHapticKind.TRAM_BELL,
-                onClick = onClick,
+                onClick = {
+                    if (!isReducedMotion) {
+                        scope.launch {
+                            stampLift.snapTo(1f)
+                            stampLift.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                        }
+                    }
+                    onClick()
+                },
             )
             .testTag("historic_tram_badge"),
         contentAlignment = Alignment.CenterStart,
@@ -375,7 +392,13 @@ internal fun VintageTramTicketStub(
                         modifier = Modifier
                             .padding(start = 8.dp, end = 2.dp)
                             .size(sealSizeDp)
-                            .graphicsLayer { rotationZ = -10f }
+                            .graphicsLayer {
+                                val scale = 1f + 0.55f * stampLift.value
+                                scaleX = scale
+                                scaleY = scale
+                                rotationZ = -10f + 16f * stampLift.value
+                                alpha = (1f - 0.65f * stampLift.value).coerceIn(0f, 1f)
+                            }
                             .drawBehind {
                                 val outerRadius = size.minDimension * 0.5f - 0.8.dp.toPx()
                                 val center = Offset(size.width * 0.5f, size.height * 0.5f)
