@@ -27,6 +27,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -135,6 +137,14 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
+/** The line on screen first, then the others of the stop, once each: the metro has more than one code. */
+internal fun timetableLinesForEmptyStop(trackedLine: String, stopLines: List<String>): List<String> =
+    (listOf(trackedLine) + stopLines)
+        .map { it.trim().uppercase() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { if (isTurinMetroLine(it)) GtfsRtProtobufParser.LINE_CODE_METRO else it }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelectedStopArrivalsCard(
     stop: TransitStop,
@@ -161,6 +171,8 @@ internal fun SelectedStopArrivalsCard(
     highlightQuickAlertBell: Boolean = false,
     playHeaderButtonHaptics: Boolean = true,
     isStopOnTrackedLine: Boolean = true,
+    /** Every line that calls here: with no departure to show, their timetables are the only useful answer. */
+    stopLines: List<String> = emptyList(),
     /** Live feeds not answering: an empty list then means "could not read", not "no departures". */
     areFeedsUnreachable: Boolean = false,
     modifier: Modifier = Modifier,
@@ -498,8 +510,45 @@ internal fun SelectedStopArrivalsCard(
                                 isStopOnTrackedLine -> selectedLine.trim().uppercase()
                                 else -> ""
                             }
-                            if (fallbackLine.isNotEmpty()) {
-                                val emptyTimetableInt = remember(stop.stopId, fallbackLine) {
+                            val timetableLines = remember(fallbackLine, stopLines) {
+                                timetableLinesForEmptyStop(fallbackLine, stopLines)
+                            }
+                            if (timetableLines.size > 1) {
+                                // Real case: stop 1142 at night, away from the drawn path of the 38, gave no way to
+                                // know when the first bus would come
+                                Text(
+                                    text = tr("Orari programmati", "Scheduled timetables"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                )
+                                FlowRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = maxScrollHeight)
+                                        .verticalScroll(rememberScrollState())
+                                        .testTag("empty_stop_timetable_lines"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    timetableLines.forEach { line ->
+                                        key(line) {
+                                            StopLineTimetableEntryChip(
+                                                lineCode = line,
+                                                accent = badgeAccent,
+                                                isTrackedLine = line == fallbackLine,
+                                                playHaptics = playHeaderButtonHaptics,
+                                                lineLabel = lineDisplayName(line),
+                                                onClick = {
+                                                    val headsign = shortTerminus.takeIf { line == fallbackLine }
+                                                    onOpenLineTimetableClick(line, headsign, emptyList())
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (timetableLines.isNotEmpty()) {
+                                val onlyLine = timetableLines.first()
+                                val emptyTimetableInt = remember(stop.stopId, onlyLine) {
                                     MutableInteractionSource()
                                 }
                                 val btnShape = RoundedCornerShape(if (isExpressiveEmpty) 16.dp else 12.dp)
@@ -519,7 +568,7 @@ internal fun SelectedStopArrivalsCard(
                                             emptyTimetableInt,
                                             hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
                                         ) {
-                                            onOpenLineTimetableClick(fallbackLine, shortTerminus, emptyList())
+                                            onOpenLineTimetableClick(onlyLine, shortTerminus.takeIf { onlyLine == fallbackLine }, emptyList())
                                         }
                                         .then(
                                             if (isExpressiveEmpty) {
@@ -546,8 +595,8 @@ internal fun SelectedStopArrivalsCard(
                                     )
                                     Text(
                                         text = tr(
-                                            "Orari programmati · Linea ${lineDisplayName(fallbackLine)}",
-                                            "Scheduled timetable · Line ${lineDisplayName(fallbackLine)}",
+                                            "Orari programmati · Linea ${lineDisplayName(onlyLine)}",
+                                            "Scheduled timetable · Line ${lineDisplayName(onlyLine)}",
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (isExpressiveEmpty) cs.onPrimaryContainer else TextPrimary,

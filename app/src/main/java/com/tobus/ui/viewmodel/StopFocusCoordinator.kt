@@ -8,16 +8,21 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isGenericDirectionLabel
+import com.tobus.data.model.linesCallingAt
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GtfsStaticScheduleAndSearch
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.GttStaticRouteStore
+import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,6 +84,17 @@ internal class StopFocusCoordinator(
     private var returnStopAfterBus: TransitStop? = null
     private var returnStopArrivalsSnapshot: List<StopArrival> = emptyList()
     private var returnStopZoom: Double = 15.6
+
+    /** Keeps [ToBusUiState.selectedStopLines] in step with the selected stop, whichever way it was selected. */
+    suspend fun followSelectedStopLines() {
+        uiState.map { it.selectedStop }.distinctUntilChanged().collectLatest { stop ->
+            // Never the lines of the previous stop, not even while the index is being read
+            uiState.update { if (it.selectedStopLines.isEmpty()) it else it.copy(selectedStopLines = emptyList()) }
+            if (stop == null) return@collectLatest
+            val lines = runSuspendCatching { repository.getStopSearchIndex() }.getOrDefault(emptyList()).linesCallingAt(stop)
+            uiState.update { if (it.selectedStop == stop) it.copy(selectedStopLines = lines) else it }
+        }
+    }
 
     fun clearReturnOriginStop() {
         returnStopAfterBus = null

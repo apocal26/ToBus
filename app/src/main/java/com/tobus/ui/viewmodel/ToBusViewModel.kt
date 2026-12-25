@@ -274,6 +274,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 processMatoLivePushImpl()
             }
         }
+        viewModelScope.launch(Dispatchers.Default) { stopFocusCoordinator.followSelectedStopLines() }
         updateCoordinator.scheduleStartupCheck()
     }
 
