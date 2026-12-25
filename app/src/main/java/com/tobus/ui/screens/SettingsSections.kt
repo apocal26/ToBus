@@ -493,6 +493,12 @@ internal fun MapSettingsSection(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
+            MapStylePreviews(
+                selected = effectiveMapStyle,
+                palette = settings.routeColorPalette,
+                onSelect = onSelectMapStyle,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
             val styles = MapStyle.entries
             SlidingGlassSegmentedControl(
                 items = styles,
