@@ -96,6 +96,25 @@ object ArrivalScheduleCalculator {
         return baseMinSec
     }
 
+    /**
+     * "Today", "Tomorrow" or "Sun 27". The late runs of tomorrow's timetable leave after midnight, the day after
+     * tomorrow: "Tomorrow 00:31" would read as one night too early.
+     */
+    fun turinDayName(epochMillis: Long, nowMillis: Long, timeZone: TimeZone = TurinTimeZone): String {
+        fun day(offset: Int, millis: Long) = Calendar.getInstance(timeZone).apply {
+            timeInMillis = millis
+            add(Calendar.DAY_OF_YEAR, offset)
+        }
+        fun sameDay(a: Calendar, b: Calendar) =
+            a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+        val target = day(0, epochMillis)
+        return when {
+            sameDay(target, day(0, nowMillis)) -> tr("Oggi", "Today")
+            sameDay(target, day(1, nowMillis)) -> tr("Domani", "Tomorrow")
+            else -> "${StopArrivalAlertRule.isoDayShortLabel(calendarToIsoDay(target.get(Calendar.DAY_OF_WEEK)))} ${target.get(Calendar.DAY_OF_MONTH)}"
+        }
+    }
+
     fun formatOneShotSummary(
         startEpochMillis: Long,
         endEpochMillis: Long,
@@ -107,28 +126,19 @@ object ArrivalScheduleCalculator {
         }
         val startCal = Calendar.getInstance(timeZone).apply { timeInMillis = startEpochMillis }
         val endCal = Calendar.getInstance(timeZone).apply { timeInMillis = endEpochMillis }
-        val nowCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val startStr = TimeWindow.formatMinuteOfDay(
             startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE),
         )
         val endStr = TimeWindow.formatMinuteOfDay(
             endCal.get(Calendar.HOUR_OF_DAY) * 60 + endCal.get(Calendar.MINUTE),
         )
-        val sameDay = nowCal.get(Calendar.YEAR) == startCal.get(Calendar.YEAR) &&
-            nowCal.get(Calendar.DAY_OF_YEAR) == startCal.get(Calendar.DAY_OF_YEAR)
-        val tomorrowCal = (nowCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
-        val isTomorrow = tomorrowCal.get(Calendar.YEAR) == startCal.get(Calendar.YEAR) &&
-            tomorrowCal.get(Calendar.DAY_OF_YEAR) == startCal.get(Calendar.DAY_OF_YEAR)
-
         return when {
             nowMillis in startEpochMillis until endEpochMillis ->
                 tr("Una volta · Attivo fino alle $endStr", "One-shot · Active until $endStr")
-            sameDay ->
-                tr("Una volta · Oggi $startStr – $endStr", "One-shot · Today $startStr – $endStr")
-            isTomorrow ->
-                tr("Una volta · Domani $startStr – $endStr", "One-shot · Tomorrow $startStr – $endStr")
-            else ->
-                tr("Una volta · $startStr – $endStr", "One-shot · $startStr – $endStr")
+            else -> {
+                val day = turinDayName(startEpochMillis, nowMillis, timeZone)
+                tr("Una volta · $day $startStr – $endStr", "One-shot · $day $startStr – $endStr")
+            }
         }
     }
 
