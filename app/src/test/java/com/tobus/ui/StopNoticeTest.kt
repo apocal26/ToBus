@@ -1,5 +1,8 @@
 package com.tobus.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -135,5 +138,41 @@ class StopNoticeTest {
         composeRule.onNodeWithTag("editor_save_rule_button").performClick()
         composeRule.waitForIdle()
         assertEquals("1276", saved?.stopCode)
+    }
+
+    /** Alerts saved before the notice came out: told on their card, unless they are switched off. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theListTellsItForTheAlertsAlreadySaved() {
+        fun rule(stop: String, enabled: Boolean) = StopArrivalAlertRule(
+            id = "$stop$enabled", lineCode = "46", stopId = stop, stopCode = stop, stopName = "Stop $stop", directionId = 0,
+            terminusName = "Porta Susa", lat = 45.05, lon = 7.68, daysOfWeek = setOf(1), enabled = enabled,
+        )
+        var rules by mutableStateOf(listOf(rule("1949", true), rule("1276", false)))
+        composeRule.setContent {
+            ToBusTheme {
+                StopArrivalAlertsScreen(
+                    rules = rules,
+                    activeLiveRuleIds = emptySet(),
+                    allLines = emptyList(),
+                    favoriteStops = emptyList(),
+                    isLoadingLines = false,
+                    onEnsureLinesLoaded = {},
+                    onLoadRoutePatternsForLine = { emptyList() },
+                    noticesAtStop = { stopNotices(fresh, older, it, nowSec * 1000) },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onStopLiveTracking = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("timetable_service_notice").assertDoesNotExist()
+
+        rules = listOf(rule("1949", true), rule("1276", true))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("timetable_service_notice").assertExists()
+        composeRule.onNodeWithText("temporaneamente sospesa", substring = true).assertExists()
     }
 }

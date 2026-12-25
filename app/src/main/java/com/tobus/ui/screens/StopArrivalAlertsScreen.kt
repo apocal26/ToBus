@@ -347,6 +347,7 @@ fun StopArrivalAlertsScreen(
                         StopArrivalRuleCard(
                             rule = rule,
                             isLiveActive = isLiveActive,
+                            stopNotices = if (rule.enabled) noticesAtStop(rule.stopCode) else emptyList(),
                             onToggle = { enabled -> onToggleRule(rule.id, enabled) },
                             onEdit = {
                                 if (!rule.isOneShot) {
@@ -766,6 +767,7 @@ private fun ArrivalAlertsEmptyState(
 private fun StopArrivalRuleCard(
     rule: StopArrivalAlertRule,
     isLiveActive: Boolean,
+    stopNotices: List<ServiceAlertInfo>,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onStopLive: () -> Unit,
@@ -998,6 +1000,13 @@ private fun StopArrivalRuleCard(
                     )
                 }
             }
+
+            // Saved before the stop was suspended or moved: only the title, a tap opens GTT's text
+            TimetableServiceNotice(
+                notices = stopNotices,
+                nowSec = System.currentTimeMillis() / 1000L,
+                isShortWindow = false,
+            )
 
             // Compact action row: Ferma Live (only when active), Edit (recurring only), Delete
             Row(
