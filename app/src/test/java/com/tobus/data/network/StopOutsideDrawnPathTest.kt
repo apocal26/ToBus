@@ -1,0 +1,111 @@
+package com.tobus.data.network
+
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.GeoPoint
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.VehicleStopStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * Real case (GTFS of 24/12/2026): stop 1659 is served only by the line 12 runs to Porta Nuova (direction 1) that take
+ * a variant. The drawn path misses it, the app fell back to direction 0 and showed as live a bus going to Mirafiori.
+ */
+class StopOutsideDrawnPathTest {
+    private val nowMillis = 1_798_193_400_000L
+    private val nowSec = nowMillis / 1000L
+    private val run = "28681483U"
+
+    /** As the search opens it: direction 0 stands for "unknown". */
+    private val stop1659 = TransitStop("734", "1659", "Fermata 1659", 45.03787, 7.63731, directionId = 0)
+
+    private fun pattern(directionId: Int, name: String, vararg stops: Triple<String, Double, Double>) = RoutePattern(
+        id = "12:$directionId",
+        name = name,
+        directionId = directionId,
+        segments = listOf(stops.map { GeoPoint(it.second, it.third) }),
+        stops = stops.mapIndexed { i, (code, lat, lon) -> TransitStop("id$code", code, code, lat, lon, directionId, i) },
+    )
+
+    private val patterns = listOf(
+        pattern(
+            0, "Mirafiori Nord",
+            Triple("322", 45.04888, 7.64975), Triple("320", 45.04739, 7.64749), Triple("318", 45.04602, 7.64529),
+            Triple("1664", 45.04233, 7.63997), Triple("1662", 45.04, 7.6396), Triple("3430", 45.03593, 7.63833),
+            Triple("3432", 45.03345, 7.63615), Triple("3434", 45.03542, 7.6328), Triple("3436", 45.03628, 7.6305),
+        ),
+        pattern(
+            1, "Porta Nuova",
+            Triple("3435", 45.03622, 7.63028), Triple("3433", 45.03528, 7.63283), Triple("3431", 45.03331, 7.63613),
+            Triple("3429", 45.03552, 7.63831), Triple("1661", 45.03911, 7.63964), Triple("1663", 45.04199, 7.64014),
+            Triple("315", 45.0437, 7.64144), Triple("317", 45.04598, 7.64552),
+        ),
+    )
+
+    private val busToMirafiori = BusVehicle(
+        entityId = "e3301", vehicleId = "3301", label = "3301", lineCode = "12", rawRouteId = "12U", tripId = null,
+        latitude = 45.0442, longitude = 7.64263, bearing = 225f, speedKmh = 20f, directionId = null,
+        timestampSeconds = nowSec - 20L, stopId = null, status = VehicleStopStatus.IN_TRANSIT_TO,
+        fetchedAtMillis = nowMillis,
+    )
+
+    private fun arrival(tripId: String?, line: String = "12", minutes: Int = 25, live: Boolean = false) = StopArrival(
+        lineCode = line, headsign = "Linea $line", arrivalEpochSeconds = nowSec + minutes * 60, isRealtime = live,
+        tripId = tripId, sourceLabel = "MATO",
+    )
+
+    private fun shown(
+        directionId: Int,
+        isProven: Boolean,
+        vararg arrivals: StopArrival,
+    ) = GttStopArrivalsReconciler.reconcileLiveVehiclesWithArrivals(
+        stop = stop1659.copy(directionId = directionId),
+        preferredLine = "12",
+        liveVehicles = listOf(busToMirafiori),
+        allLivePool = listOf(busToMirafiori),
+        routePatterns = patterns,
+        rawArrivals = arrivals.toList(),
+        nowMillis = nowMillis,
+        isStopDirectionProven = isProven,
+    )
+
+    private fun liveVehiclesShown(directionId: Int) =
+        shown(directionId, isProven = true, arrival("gtt:$run")).filter { it.isRealtime }.map { it.vehicleId }
+
+    @Test
+    fun `the runs tell the direction the path cannot`() {
+        assertNull(GttStopArrivalsMatching.resolveStopDirectionOnLinePatterns(stop1659, patterns))
+        val direction = GttStopArrivalsMatching.directionOfRunsAtStop("12", listOf(arrival("gtt:$run")), mapOf(run to 1))
+        assertEquals(1, direction)
+        assertEquals("with the old fallback the wrong bus is shown", listOf("3301"), liveVehiclesShown(0))
+        assertEquals("a bus going the other way is not an arrival", emptyList<String>(), liveVehiclesShown(direction!!))
+    }
+
+    @Test
+    fun `a line that does not call here today shows no vehicle`() {
+        assertEquals("with the old fallback the passing bus is shown", 1, shown(0, isProven = true).size)
+        assertEquals(emptyList<StopArrival>(), shown(0, isProven = false))
+    }
+
+    @Test
+    fun `the rows of the board stay when the direction is unknown`() {
+        // The palina is live and says 4 minutes: no rule based on a guessed path may remove it
+        val board = arrayOf(arrival(null, minutes = 4, live = true), arrival(null, minutes = 30))
+        assertEquals(listOf(4, 30), shown(0, isProven = false, *board).map { it.minutesUntil(nowMillis) })
+    }
+
+    @Test
+    fun `no direction is guessed without proof`() {
+        val directions = mapOf(run to 1, "back" to 0)
+        fun direction(vararg arrivals: StopArrival) =
+            GttStopArrivalsMatching.directionOfRunsAtStop("12", arrivals.toList(), directions)
+
+        assertNull("run without id", direction(arrival(null)))
+        assertNull("run missing from the timetable", direction(arrival("gtt:unknown")))
+        assertNull("runs both ways", direction(arrival(run), arrival("back")))
+        assertNull("run of another line", direction(arrival(run, line = "58")))
+    }
+}

@@ -126,6 +126,22 @@ internal object GttStopArrivalsMatching {
         return null
     }
 
+    /**
+     * Direction of the runs of [line] listed on the board, read from the GTFS ([tripDirections]: trip id to direction).
+     * For the stops [resolveStopDirectionOnLinePatterns] cannot place: the app then used direction 0 and, where that
+     * was wrong, showed as live a vehicle going the other way (96 stop-line pairs with runs on Tuesday 29/12/2026).
+     * `null` when no run is known or the runs disagree (a stop served both ways).
+     */
+    fun directionOfRunsAtStop(
+        line: String,
+        arrivals: List<StopArrival>,
+        tripDirections: Map<String, Int>,
+    ): Int? = arrivals
+        .filter { it.lineCode.trim().equals(line, ignoreCase = true) }
+        .mapNotNull { arrival -> GtfsRtProtobufParser.normalizeTripId(arrival.tripId)?.let(tripDirections::get) }
+        .distinct()
+        .singleOrNull()
+
     /** The GTFS stop_id reuses the numbers of the public codes of other stops: never compare one with the other. */
     private fun isSamePole(a: TransitStop, b: TransitStop): Boolean {
         val codeA = a.stopCode.trim().substringAfterLast(":")
