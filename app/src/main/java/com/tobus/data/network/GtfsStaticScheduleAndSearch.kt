@@ -615,66 +615,56 @@ object GtfsStaticScheduleAndSearch {
             val byStop = HashMap<String, ArrayList<ScheduledTerminusDeparture>>(6)
 
             zip.getInputStream(stopTimesEntry).use { stream ->
-                BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 128 * 1024).use { reader ->
-                    val header = reader.readLine() ?: return null
-                    val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
-                    val idxTrip = cols["trip_id"] ?: return null
-                    val idxStop = cols["stop_id"] ?: return null
-                    val idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return null
-                    val idxSeq = cols["stop_sequence"] ?: -1
-                    val idxPickup = cols["pickup_type"] ?: -1
+                var idxTrip = -1
+                var idxStop = -1
+                var idxDep = -1
+                var idxSeq = -1
+                var idxPickup = -1
+                GtfsLineScanner.scan(
+                    stream,
+                    onHeader = { header ->
+                        val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
+                        idxTrip = cols["trip_id"] ?: return null
+                        idxStop = cols["stop_id"] ?: return null
+                        idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return null
+                        idxSeq = cols["stop_sequence"] ?: -1
+                        idxPickup = cols["pickup_type"] ?: -1
+                        GtfsLineScanner.withFieldAmong(idxTrip, activeTripsToday + activeTripsYesterday)
+                    },
+                    onLine = { line ->
+                        val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                        val tid = fields.getOrNull(idxTrip)?.trim().orEmpty()
 
-                    var line = reader.readLine()
-                    while (line != null) {
-                        if (line.isNotEmpty()) {
-                            val tid = if (idxTrip == 0) {
-                                val c0 = line.indexOf(',')
-                                if (c0 <= 0) {
-                                    line = reader.readLine()
-                                    continue
-                                }
-                                if (line[0] == '"' && c0 >= 2 && line[c0 - 1] == '"') {
-                                    line.substring(1, c0 - 1).trim()
-                                } else {
-                                    line.substring(0, c0).trim()
-                                }
-                            } else {
-                                extractCsvFieldAt(line, idxTrip).orEmpty()
-                            }
-
-                            val inToday = tid.isNotEmpty() && tid in activeTripsToday
-                            val inYest = tid.isNotEmpty() && activeTripsYesterday.isNotEmpty() && tid in activeTripsYesterday
-                            if (inToday || inYest) {
-                                val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
-                                val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
-                                val seq = if (idxSeq >= 0) fields.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null
-                                // Only genuine starting-terminus departures (never drop-off only / mid-trip arrival)
-                                if (pickupType != "1" && (seq == null || seq <= 2)) {
-                                    val sid = fields.getOrNull(idxStop)?.trim().orEmpty()
-                                    if (sid.isNotEmpty()) {
-                                        val depStr = fields.getOrNull(idxDep)?.trim().orEmpty()
-                                        val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(depStr)
-                                        if (sec != null) {
-                                            val list = byStop.getOrPut(sid) { ArrayList(64) }
-                                            if (inToday) {
-                                                list.add(ScheduledTerminusDeparture(tid, todayBaseSec + sec.toLong()))
-                                            }
-                                            if (inYest) {
-                                                list.add(
-                                                    ScheduledTerminusDeparture(
-                                                        tid,
-                                                        yesterdayBaseSec + sec.toLong(),
-                                                    ),
-                                                )
-                                            }
+                        val inToday = tid.isNotEmpty() && tid in activeTripsToday
+                        val inYest = tid.isNotEmpty() && activeTripsYesterday.isNotEmpty() && tid in activeTripsYesterday
+                        if (inToday || inYest) {
+                            val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
+                            val seq = if (idxSeq >= 0) fields.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null
+                            // Only genuine starting-terminus departures (never drop-off only / mid-trip arrival)
+                            if (pickupType != "1" && (seq == null || seq <= 2)) {
+                                val sid = fields.getOrNull(idxStop)?.trim().orEmpty()
+                                if (sid.isNotEmpty()) {
+                                    val depStr = fields.getOrNull(idxDep)?.trim().orEmpty()
+                                    val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(depStr)
+                                    if (sec != null) {
+                                        val list = byStop.getOrPut(sid) { ArrayList(64) }
+                                        if (inToday) {
+                                            list.add(ScheduledTerminusDeparture(tid, todayBaseSec + sec.toLong()))
+                                        }
+                                        if (inYest) {
+                                            list.add(
+                                                ScheduledTerminusDeparture(
+                                                    tid,
+                                                    yesterdayBaseSec + sec.toLong(),
+                                                ),
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                        line = reader.readLine()
-                    }
-                }
+                    },
+                )
             }
 
             if (byStop.isEmpty()) return null
@@ -814,61 +804,39 @@ object GtfsStaticScheduleAndSearch {
             val repTripsByStop = HashMap<String, LinkedHashSet<String>>(4096)
             val lastStopByTrip = HashMap<String, Pair<Int, String>>(repByTripId.size * 2)
             zip.getInputStream(stopTimesEntry).use { stream ->
-                BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 128 * 1024).use { reader ->
-                    val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(reader.readLine() ?: return@use)
-                    val idxTrip = cols["trip_id"] ?: return@use
-                    val idxStop = cols["stop_id"] ?: return@use
-                    val idxSeq = cols["stop_sequence"]
-                    val idxPickup = cols["pickup_type"]
-                    var line = reader.readLine()
-                    while (line != null) {
-                        if (line.isNotEmpty()) {
-                            // Fast-path: reject >99% of stop_times rows without allocating a CSV List
-                            val tid: String
-                            val meta: RepTrip?
-                            if (idxTrip == 0) {
-                                val c0 = line.indexOf(',')
-                                if (c0 <= 0) {
-                                    line = reader.readLine()
-                                    continue
-                                }
-                                tid = if (line[0] == '"' && c0 >= 2 && line[c0 - 1] == '"') {
-                                    line.substring(1, c0 - 1).trim()
-                                } else {
-                                    line.substring(0, c0).trim()
-                                }
-                                meta = repByTripId[tid]
-                                if (meta == null) {
-                                    line = reader.readLine()
-                                    continue
-                                }
-                            } else {
-                                val quickFields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
-                                tid = quickFields.getOrNull(idxTrip)?.trim().orEmpty()
-                                meta = repByTripId[tid]
-                                if (meta == null) {
-                                    line = reader.readLine()
-                                    continue
-                                }
+                var idxTrip = -1
+                var idxStop = -1
+                var idxSeq = -1
+                var idxPickup = -1
+                GtfsLineScanner.scan(
+                    stream,
+                    onHeader = { header ->
+                        val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
+                        idxTrip = cols["trip_id"] ?: -1
+                        idxStop = cols["stop_id"] ?: -1
+                        idxSeq = cols["stop_sequence"] ?: -1
+                        idxPickup = cols["pickup_type"] ?: -1
+                        if (idxTrip < 0 || idxStop < 0) null else GtfsLineScanner.withFieldAmong(idxTrip, repByTripId.keys)
+                    },
+                    onLine = { line ->
+                        val f = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                        val tid = f.getOrNull(idxTrip)?.trim().orEmpty()
+                        val meta = repByTripId[tid]
+                        val sid = f.getOrNull(idxStop)?.trim().orEmpty()
+                        if (meta != null && sid.isNotEmpty()) {
+                            val seq = (if (idxSeq >= 0) f.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null) ?: 0
+                            val prevLast = lastStopByTrip[tid]
+                            if (prevLast == null || seq >= prevLast.first) {
+                                lastStopByTrip[tid] = seq to sid
                             }
-                            val f = GtfsStaticCsvAndCalendar.parseCsvLine(line)
-                            val sid = f.getOrNull(idxStop)?.trim().orEmpty()
-                            if (sid.isNotEmpty()) {
-                                val seq = idxSeq?.let { f.getOrNull(it)?.trim()?.toIntOrNull() } ?: 0
-                                val prevLast = lastStopByTrip[tid]
-                                if (prevLast == null || seq >= prevLast.first) {
-                                    lastStopByTrip[tid] = seq to sid
-                                }
-                                val pickup = idxPickup?.let { f.getOrNull(it)?.trim() }
-                                if (pickup != "1") {
-                                    linesByStop.getOrPut(sid) { LinkedHashSet(4) }.add(meta.lineCode)
-                                    repTripsByStop.getOrPut(sid) { LinkedHashSet(4) }.add(tid)
-                                }
+                            val pickup = if (idxPickup >= 0) f.getOrNull(idxPickup)?.trim() else null
+                            if (pickup != "1") {
+                                linesByStop.getOrPut(sid) { LinkedHashSet(4) }.add(meta.lineCode)
+                                repTripsByStop.getOrPut(sid) { LinkedHashSet(4) }.add(tid)
                             }
                         }
-                        line = reader.readLine()
-                    }
-                }
+                    },
+                )
             }
 
             // 4. Stream stops.txt to collect stop names + metadata, then resolve exact terminus names

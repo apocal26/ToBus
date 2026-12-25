@@ -266,105 +266,96 @@ internal object GtfsStaticStopTimetableExtractor {
             val maxSeqByTrip = HashMap<String, Int>(activeTripsTarget.size + activeTripsYesterday.size)
             val stopCountByTrip = HashMap<String, Int>(activeTripsTarget.size + activeTripsYesterday.size)
             zip.getInputStream(stopTimesEntry).use { stream ->
-                BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 128 * 1024).use { reader ->
-                    val header = reader.readLine() ?: return emptyResult(sourceAvailable = false)
-                    val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
-                    val idxTrip = cols["trip_id"] ?: return emptyResult(sourceAvailable = false)
-                    val idxStop = cols["stop_id"] ?: return emptyResult(sourceAvailable = false)
-                    val idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return emptyResult(sourceAvailable = false)
-                    val idxArr = cols["arrival_time"] ?: idxDep
-                    val idxSeq = cols["stop_sequence"] ?: -1
-                    val idxPickup = cols["pickup_type"] ?: -1
+                var idxTrip = -1
+                var idxStop = -1
+                var idxDep = -1
+                var idxArr = -1
+                var idxSeq = -1
+                var idxPickup = -1
+                GtfsLineScanner.scan(
+                    stream,
+                    onHeader = { header ->
+                        val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
+                        idxTrip = cols["trip_id"] ?: return emptyResult(sourceAvailable = false)
+                        idxStop = cols["stop_id"] ?: return emptyResult(sourceAvailable = false)
+                        idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return emptyResult(sourceAvailable = false)
+                        idxArr = cols["arrival_time"] ?: idxDep
+                        idxSeq = cols["stop_sequence"] ?: -1
+                        idxPickup = cols["pickup_type"] ?: -1
+                        GtfsLineScanner.withFieldAmong(idxTrip, activeTripsTarget.keys + activeTripsYesterday.keys)
+                    },
+                    onLine = { line ->
+                        val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                        val tid = fields.getOrNull(idxTrip)?.trim().orEmpty()
 
-                    var line = reader.readLine()
-                    while (line != null) {
-                        if (line.isNotEmpty()) {
-                            val tid = if (idxTrip == 0) {
-                                val c0 = line.indexOf(',')
-                                if (c0 <= 0) {
-                                    line = reader.readLine()
-                                    continue
+                        val targetHeadsign = if (tid.isNotEmpty()) activeTripsTarget[tid] else null
+                        val yestHeadsign = if (tid.isNotEmpty() && activeTripsYesterday.isNotEmpty()) {
+                            activeTripsYesterday[tid]
+                        } else {
+                            null
+                        }
+
+                        if (targetHeadsign != null || yestHeadsign != null) {
+                            val seq = if (idxSeq >= 0) fields.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null
+                            if (seq != null) {
+                                val prevMax = maxSeqByTrip[tid]
+                                if (prevMax == null || seq > prevMax) {
+                                    maxSeqByTrip[tid] = seq
                                 }
-                                if (line[0] == '"' && c0 >= 2 && line[c0 - 1] == '"') {
-                                    line.substring(1, c0 - 1).trim()
-                                } else {
-                                    line.substring(0, c0).trim()
-                                }
-                            } else {
-                                extractCsvFieldAt(line, idxTrip).orEmpty()
+                                stopCountByTrip[tid] = (stopCountByTrip[tid] ?: 0) + 1
                             }
-
-                            val targetHeadsign = if (tid.isNotEmpty()) activeTripsTarget[tid] else null
-                            val yestHeadsign = if (tid.isNotEmpty() && activeTripsYesterday.isNotEmpty()) {
-                                activeTripsYesterday[tid]
-                            } else {
-                                null
-                            }
-
-                            if (targetHeadsign != null || yestHeadsign != null) {
-                                val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
-                                val seq = if (idxSeq >= 0) fields.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null
-                                if (seq != null) {
-                                    val prevMax = maxSeqByTrip[tid]
-                                    if (prevMax == null || seq > prevMax) {
-                                        maxSeqByTrip[tid] = seq
-                                    }
-                                    stopCountByTrip[tid] = (stopCountByTrip[tid] ?: 0) + 1
-                                }
-                                val sid = fields.getOrNull(idxStop)?.trim().orEmpty()
-                                if (sid in resolvedStopIds) {
-                                    val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
-                                    if (pickupType != "1") {
-                                        val timeStr = fields.getOrNull(idxDep)?.trim().orEmpty()
-                                            .ifBlank { fields.getOrNull(idxArr)?.trim().orEmpty() }
-                                        val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(timeStr)
-                                        if (sec != null && sec >= 0) {
-                                            if (targetHeadsign != null) {
-                                                val totalMin = sec / 60
-                                                val hour = (totalMin / 60) % 24
-                                                val minute = totalMin % 60
+                            val sid = fields.getOrNull(idxStop)?.trim().orEmpty()
+                            if (sid in resolvedStopIds) {
+                                val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
+                                if (pickupType != "1") {
+                                    val timeStr = fields.getOrNull(idxDep)?.trim().orEmpty()
+                                        .ifBlank { fields.getOrNull(idxArr)?.trim().orEmpty() }
+                                    val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(timeStr)
+                                    if (sec != null && sec >= 0) {
+                                        if (targetHeadsign != null) {
+                                            val totalMin = sec / 60
+                                            val hour = (totalMin / 60) % 24
+                                            val minute = totalMin % 60
+                                            candidates.add(
+                                                CandidateDeparture(
+                                                    departure = ScheduledStopDeparture(
+                                                        epochSeconds = targetBaseSec + sec.toLong(),
+                                                        hourOfDay = hour,
+                                                        minuteOfHour = minute,
+                                                        isPostMidnight = sec >= 86_400,
+                                                        headsign = targetHeadsign.takeIf { it.isNotBlank() },
+                                                        tripId = tid,
+                                                    ),
+                                                    stopSequence = seq,
+                                                ),
+                                            )
+                                        }
+                                        if (yestHeadsign != null && sec >= 86_400) {
+                                            // Yesterday's post-midnight trip (24:xx..27:xx) arriving in early hours of today
+                                            val adjustedSec = sec - 86_400
+                                            if (adjustedSec in 0 until 4 * 3600) {
+                                                val totalMin = adjustedSec / 60
                                                 candidates.add(
                                                     CandidateDeparture(
                                                         departure = ScheduledStopDeparture(
-                                                            epochSeconds = targetBaseSec + sec.toLong(),
-                                                            hourOfDay = hour,
-                                                            minuteOfHour = minute,
-                                                            isPostMidnight = sec >= 86_400,
-                                                            headsign = targetHeadsign.takeIf { it.isNotBlank() },
+                                                            epochSeconds = yesterdayBaseSec + sec.toLong(),
+                                                            hourOfDay = (totalMin / 60) % 24,
+                                                            minuteOfHour = totalMin % 60,
+                                                            isPostMidnight = false,
+                                                            headsign = yestHeadsign.takeIf { it.isNotBlank() },
                                                             tripId = tid,
                                                         ),
                                                         stopSequence = seq,
                                                     ),
                                                 )
                                             }
-                                            if (yestHeadsign != null && sec >= 86_400) {
-                                                // Yesterday's post-midnight trip (24:xx..27:xx) arriving in early hours of today
-                                                val adjustedSec = sec - 86_400
-                                                if (adjustedSec in 0 until 4 * 3600) {
-                                                    val totalMin = adjustedSec / 60
-                                                    candidates.add(
-                                                        CandidateDeparture(
-                                                            departure = ScheduledStopDeparture(
-                                                                epochSeconds = yesterdayBaseSec + sec.toLong(),
-                                                                hourOfDay = (totalMin / 60) % 24,
-                                                                minuteOfHour = totalMin % 60,
-                                                                isPostMidnight = false,
-                                                                headsign = yestHeadsign.takeIf { it.isNotBlank() },
-                                                                tripId = tid,
-                                                            ),
-                                                            stopSequence = seq,
-                                                        ),
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                        line = reader.readLine()
-                    }
-                }
+                    },
+                )
             }
 
             val rawDepartures = candidates.mapNotNull { cand ->
