@@ -294,7 +294,7 @@ internal fun StopSearchTabletMasterDetailContent(
                         .weight(0.46f)
                         .fillMaxHeight()
                         .testTag("stop_search_results_list"),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(top = 1.dp, bottom = bottomInsetPad),
                 ) {
                     items(

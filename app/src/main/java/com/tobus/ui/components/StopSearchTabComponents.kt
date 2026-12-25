@@ -332,7 +332,7 @@ internal fun StopSearchTabContent(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("stop_search_results_list"),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(
                         top = 2.dp,
                         bottom = phoneListBottomPad,
@@ -369,7 +369,7 @@ internal fun StopSearchTabContent(
                                 onToggleFavoriteStop = latestOnToggleFavoriteStop,
                                 styleCache = stopStyleCache,
                                 modifier = Modifier
-                                    .padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
+                                    .padding(top = if (recentSearchedStops.isNotEmpty()) 12.dp else 0.dp),
                             )
                         }
                     }
@@ -416,7 +416,7 @@ internal fun StopSearchTabContent(
                                         start = horizontalPad,
                                         end = horizontalPad,
                                         top = if (showDiscoverySections && (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())) {
-                                            4.dp
+                                            14.dp
                                         } else {
                                             0.dp
                                         },
@@ -556,6 +556,39 @@ private fun StopSearchFilterBar(
                 modifier = Modifier.testTag("stop_filter_all"),
             )
         }
+        // Second, never last: it is the most used one and at the end of the row it was cut off
+        if (hasUserLocation) {
+            item(key = "filter_nearby") {
+                StopFilterGlassChip(
+                    label = tr("Più vicine", "Nearest"),
+                    icon = Icons.Rounded.Place,
+                    selected = activeFilter == StopSearchFilterMode.NEARBY,
+                    accentColor = secondaryAccent,
+                    onClick = {
+                        onSelectFilter(
+                            if (activeFilter == StopSearchFilterMode.NEARBY) {
+                                StopSearchFilterMode.ALL
+                            } else {
+                                StopSearchFilterMode.NEARBY
+                            },
+                        )
+                    },
+                    modifier = Modifier.testTag("stop_filter_nearby"),
+                )
+            }
+        } else if (onRequestUserLocation != null) {
+            item(key = "filter_enable_location") {
+                StopFilterGlassChip(
+                    label = tr("Vicino a me", "Near me"),
+                    icon = ToBusIcons.MyLocation,
+                    selected = false,
+                    accentColor = secondaryAccent,
+                    subtleAccentOutline = true,
+                    onClick = onRequestUserLocation,
+                    modifier = Modifier.testTag("stop_filter_enable_location"),
+                )
+            }
+        }
         if (cleanLine.isNotEmpty()) {
             item(key = "filter_active_line") {
                 StopFilterGlassChip(
@@ -597,38 +630,6 @@ private fun StopSearchFilterBar(
                         )
                     },
                     modifier = Modifier.testTag("stop_filter_favorite_lines"),
-                )
-            }
-        }
-        if (hasUserLocation) {
-            item(key = "filter_nearby") {
-                StopFilterGlassChip(
-                    label = tr("Più vicine", "Nearest"),
-                    icon = Icons.Rounded.Place,
-                    selected = activeFilter == StopSearchFilterMode.NEARBY,
-                    accentColor = secondaryAccent,
-                    onClick = {
-                        onSelectFilter(
-                            if (activeFilter == StopSearchFilterMode.NEARBY) {
-                                StopSearchFilterMode.ALL
-                            } else {
-                                StopSearchFilterMode.NEARBY
-                            },
-                        )
-                    },
-                    modifier = Modifier.testTag("stop_filter_nearby"),
-                )
-            }
-        } else if (onRequestUserLocation != null) {
-            item(key = "filter_enable_location") {
-                StopFilterGlassChip(
-                    label = tr("Vicino a me", "Near me"),
-                    icon = ToBusIcons.MyLocation,
-                    selected = false,
-                    accentColor = secondaryAccent,
-                    subtleAccentOutline = true,
-                    onClick = onRequestUserLocation,
-                    modifier = Modifier.testTag("stop_filter_enable_location"),
                 )
             }
         }
@@ -724,7 +725,6 @@ internal fun RecentSearchedStopsSection(
     horizontalPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -765,11 +765,10 @@ internal fun RecentSearchedStopsSection(
                 Row(
                     modifier = Modifier
                         .heightIn(min = 40.dp)
-                        .liquidGlassCardSurface(
+                        // Flat, without rim or sheen: a shortcut must weigh less than the favourites below
+                        .background(
+                            color = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0x12FFFFFF),
                             shape = RecentChipShape,
-                            baseFill = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF161C29),
-                            rimColor = if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f) else Color(0x26FFFFFF),
-                            topSheenAlpha = 0.07f,
                         )
                         .clickable { onSelectStop(entry) }
                         .padding(horizontal = 11.dp, vertical = 8.dp)
@@ -777,11 +776,6 @@ internal fun RecentSearchedStopsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(secondaryAccent, CircleShape),
-                    )
                     Text(
                         text = entry.displayName,
                         style = MaterialTheme.typography.labelMedium,
