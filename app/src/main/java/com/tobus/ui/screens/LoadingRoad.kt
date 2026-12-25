@@ -52,7 +52,9 @@ internal fun loadingRoadCreep(ready: Int, total: Int): Float =
  * model as [AlertLeadRoad], turned to the right because progress goes that way. TalkBack skips it: the card has words.
  */
 @Composable
-internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, isTram: Boolean, modifier: Modifier = Modifier) {
+internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, modifier: Modifier = Modifier) {
+    val kind = LeadVehicleModel.kindOf(lineCode)
+    val isMetro = kind == LeadVehicle.METRO
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
     val accent = ToBusThemeTokens.primaryAccent
@@ -94,6 +96,7 @@ internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, isTram: Boole
 
     val palette = rememberMiniaturePalette(accent)
     val roadColor = if (isExpressive) cs.surfaceContainerHighest else Color.White.copy(alpha = 0.11f)
+    val guideColor = if (isExpressive) cs.outline else Color.White.copy(alpha = 0.42f)
     val signInk = if (isExpressive) cs.onPrimary else Color(0xFF10151F)
 
     Spacer(
@@ -101,9 +104,9 @@ internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, isTram: Boole
             .fillMaxWidth()
             .height(64.dp)
             .clearAndSetSemantics { testTag = "loading_road" }
-            .pointerInput(isTram, isReducedMotion) {
+            .pointerInput(kind, isReducedMotion) {
                 detectTapGestures {
-                    performLightHaptic(view, if (isTram) LightHapticKind.TRAM_BELL else LightHapticKind.SELECT_BUS)
+                    performLightHaptic(view, if (kind == LeadVehicle.TRAM) LightHapticKind.TRAM_BELL else LightHapticKind.SELECT_BUS)
                     if (!isReducedMotion) {
                         scope.launch { hop.animateTo(0f, spring(dampingRatio = 0.34f, stiffness = 380f), initialVelocity = 11f) }
                     }
@@ -116,13 +119,13 @@ internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, isTram: Boole
             .drawWithCache {
                 val u = 1.dp.toPx()
                 val ground = 54f * u
-                val model = LeadVehicleModel(isTram, u, palette)
+                val model = LeadVehicleModel(kind, u, palette)
                 val first = model.length + 8f * u
                 val last = (size.width - 26f * u).coerceAtLeast(first)
                 val number = lineCode.takeIf { it.isNotBlank() }?.let {
                     // In dp, not sp: it is painted on the miniature and must not outgrow it
                     fun measured(sizeDp: Float) = textMeasurer.measure(
-                        text = lineDisplayName(it),
+                        text = if (isMetro) "M" else lineDisplayName(it),
                         style = TextStyle(fontSize = sizeDp.dp.toSp(), fontWeight = FontWeight.Bold),
                         softWrap = false,
                         maxLines = 1,
@@ -138,7 +141,7 @@ internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, isTram: Boole
                     drawLine(roadColor, Offset(4f * u, ground + u), Offset(size.width - 4f * u, ground + u), 9f * u, StrokeCap.Round)
                     drawLine(accent, Offset(5f * u, ground + 2.6f * u), Offset(nose - 4f * u, ground + 2.6f * u), 2.6f * u, StrokeCap.Round)
                     translate(left = size.width - 17f * u) {
-                        drawStopSign(u, ground, poleSway.value * 5f, accent, signInk, palette)
+                        drawStopSign(u, ground, poleSway.value * 5f, accent, signInk, palette, isMetro)
                     }
                     translate(left = nose, top = ground - rise.coerceAtLeast(0f) * 7f * u) {
                         drawOval(palette.contactShadowColor, Offset(-model.length - 2f * u, -1.6f * u), Size(model.length + 7f * u, 4.4f * u))
@@ -154,6 +157,7 @@ internal fun LoadingRoad(ready: Int, total: Int, lineCode: String, isTram: Boole
                             }
                         }
                     }
+                    if (isMetro) drawMetroGuide(u, ground, guideColor)
                 }
             },
     )
