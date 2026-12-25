@@ -614,8 +614,17 @@ private fun ToBusApp(
     val overlayKey = "${uiState.lineSelectionEpoch}:$selectedLineKey"
     val isRoutePending = uiState.isLoadingInitialRoute && uiState.routePatterns.isEmpty()
     val isFeedPending = uiState.isLoadingFeed && uiState.lastUpdatedMillis == null
+    // With the map and the route on screen the app can be used: slow feeds may hold it only for a moment, then "Connecting…" is enough
+    var isFeedWaitOver by remember { mutableStateOf(false) }
+    LaunchedEffect(isRoutePending, isMapStyleReady) {
+        isFeedWaitOver = false
+        if (!isRoutePending && isMapStyleReady) {
+            kotlinx.coroutines.delay(1_200L)
+            isFeedWaitOver = true
+        }
+    }
     val needsBlockingLoadOverlay = uiState.settings.hasSelectedLine &&
-        (isRoutePending || isFeedPending || !isMapStyleReady)
+        (isRoutePending || (isFeedPending && !isFeedWaitOver) || !isMapStyleReady)
 
     var overlayTimedOutForKey by rememberSaveable(overlayKey) { mutableStateOf(false) }
     var overlayGraceElapsed by remember(overlayKey) { mutableStateOf(false) }

@@ -59,6 +59,22 @@ internal fun keepCountsWithoutCitywideFeed(
     catalogSummaries = withoutExpiredCounts(shown, countsAtMillis, nowMillis),
 )
 
+/**
+ * True while the MaTO stream has no vehicle for the line and the first complete refresh has not answered yet. The stream starts
+ * empty and fills as vehicles report: its silence proves nothing. Taking it as an answer, the app opened on "No active trams now"
+ * for about a second, with 5 trams of line 9 on the road (25/12).
+ */
+internal fun isStreamStillSilent(lineVehicles: List<BusVehicle>, lastUpdatedMillis: Long?): Boolean =
+    lineVehicles.isEmpty() && lastUpdatedMillis == null
+
+/**
+ * When the line was last updated, after a push from the MaTO stream. Null while the first complete refresh is on its way: the few
+ * vehicles already heard are shown on the map, but counting them told "1 active tram" where there were 6. If that refresh fails
+ * [isLoadingFeed] turns false, and the stream alone counts.
+ */
+internal fun updatedAtAfterStreamPush(isLoadingFeed: Boolean, lastUpdatedMillis: Long?, streamMillis: Long): Long? =
+    if (isLoadingFeed && lastUpdatedMillis == null) null else streamMillis
+
 internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
     val refreshSeq = ++liveRefreshSeq
     val epochAtStart = lineSwitchEpoch
@@ -366,6 +382,8 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
         if (state.lineSelectionEpoch != epochAtStart || state.settings.dataSourceMode != modeAtStart) {
             return@update state
         }
+        if (isStreamStillSilent(filtered, state.lastUpdatedMillis)) return@update state
+        val updatedAt = updatedAtAfterStreamPush(state.isLoadingFeed, state.lastUpdatedMillis, snapshot.fetchedAtMillis)
         val updatedExternal = state.focusedExternalVehicle?.let { ext ->
             snapshot.allVehicles.firstOrNull { it.vehicleId == ext.vehicleId } ?: ext
         }
@@ -403,8 +421,8 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
             selectedVehicleId = keepSelected,
             focusedExternalVehicle = if (keepSelected != null && updatedExternal?.vehicleId == keepSelected) updatedExternal else null,
             focusedExternalTerminus = if (keepSelected != null && updatedExternal?.vehicleId == keepSelected) state.focusedExternalTerminus else null,
-            isLoadingFeed = false,
-            lastUpdatedMillis = snapshot.fetchedAtMillis,
+            isLoadingFeed = updatedAt == null,
+            lastUpdatedMillis = updatedAt,
             feedTimestampSeconds = snapshot.feedTimestampSeconds,
             nowMillis = evalNowMillis,
             totalCityVehicles = snapshot.allVehicles.size,

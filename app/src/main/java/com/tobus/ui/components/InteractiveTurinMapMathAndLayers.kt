@@ -6,6 +6,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.runtime.Composable
@@ -334,9 +336,25 @@ internal class MapViewLifecycleController(
     }
 }
 
+internal const val MAX_WAIT_FOR_DRAWN_MAP_MS = 1_200L
+
+/** Returns once MapLibre has drawn the map with all its tiles. */
+internal suspend fun MapView.awaitDrawnMap() = suspendCancellableCoroutine { waiting ->
+    val listener = object : MapView.OnDidFinishRenderingMapListener {
+        override fun onDidFinishRenderingMap(fully: Boolean) {
+            if (!fully || !waiting.isActive) return
+            removeOnDidFinishRenderingMapListener(this)
+            waiting.resume(Unit)
+        }
+    }
+    addOnDidFinishRenderingMapListener(listener)
+    waiting.invokeOnCancellation { post { if (!isDestroyed) removeOnDidFinishRenderingMapListener(listener) } }
+}
+
 internal fun createTurinMapView(
     context: Context,
     camera: CameraState,
+    loadColor: Int,
 ): MapView {
     val initialCameraPos = CameraPosition.Builder()
         .target(LatLng(camera.centerLat, camera.centerLon))
@@ -346,6 +364,8 @@ internal fun createTurinMapView(
         .build()
     val options = MapLibreMapOptions.createFromAttributes(context, null)
         .textureMode(true)
+        // MapLibre covers the map with cream until its first frame: with the dark map it was a flash at every start
+        .foregroundLoadColor(loadColor)
         .camera(initialCameraPos)
         .compassEnabled(false)
         .rotateGesturesEnabled(false)
