@@ -471,6 +471,21 @@ data class LineSummary(
     val activeVehicleCount: Int,
 )
 
+/**
+ * Lines that call at [stop]. By public code: GTT reuses the same numbers as internal ids of other stops, so the id only
+ * counts for a stop without a code.
+ */
+fun List<StopSearchEntry>.linesCallingAt(stop: TransitStop): List<String> {
+    val code = stop.stopCode.trim().substringAfterLast(":")
+    val id = stop.stopId.trim().substringAfterLast(":")
+    val entry = if (code.isNotEmpty()) {
+        firstOrNull { it.stopCode.trim().equals(code, ignoreCase = true) }
+    } else {
+        firstOrNull { it.stopId.trim().substringAfterLast(":").equals(id, ignoreCase = true) }
+    }
+    return entry?.lines.orEmpty().filter { it.isNotBlank() }
+}
+
 @Immutable
 data class StopSearchEntry(
     val stopId: String,

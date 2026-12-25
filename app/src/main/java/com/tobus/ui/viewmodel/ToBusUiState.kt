@@ -103,6 +103,8 @@ data class ToBusUiState(
     val focusedExternalTerminus: String? = null,
     val focusedExternalRoutePatterns: List<RoutePattern> = emptyList(),
     val selectedStop: TransitStop? = null,
+    /** Every line of [selectedStop] in the GTT timetable; empty until the stop index is ready. */
+    val selectedStopLines: List<String> = emptyList(),
     val stopArrivals: List<StopArrival> = emptyList(),
     val isLoadingStopArrivals: Boolean = false,
     val stopSearchResults: List<StopSearchEntry> = emptyList(),

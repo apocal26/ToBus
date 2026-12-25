@@ -823,11 +823,13 @@ internal fun StopArrivalLineCard(
 }
 
 @Composable
-private fun StopLineTimetableEntryChip(
+internal fun StopLineTimetableEntryChip(
     lineCode: String,
     accent: Color,
     isTrackedLine: Boolean,
     playHaptics: Boolean = true,
+    /** Shown instead of "Timetable", where a heading already says it and every chip is another line. */
+    lineLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -909,7 +911,7 @@ private fun StopLineTimetableEntryChip(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                text = tr("Orari", "Schedule"),
+                text = lineLabel ?: tr("Orari", "Schedule"),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = if (isExpressive) colorScheme.onSurface else TextPrimary,
                 maxLines = 1,
@@ -921,12 +923,14 @@ private fun StopLineTimetableEntryChip(
                 modifier = Modifier.size(14.dp),
             )
         }
-        Text(
-            text = tr("Tabellone", "Timetable"),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isExpressive) colorScheme.onSurfaceVariant else TextSubtitle,
-            maxLines = 1,
-        )
+        if (lineLabel == null) {
+            Text(
+                text = tr("Tabellone", "Timetable"),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isExpressive) colorScheme.onSurfaceVariant else TextSubtitle,
+                maxLines = 1,
+            )
+        }
     }
 }
 
