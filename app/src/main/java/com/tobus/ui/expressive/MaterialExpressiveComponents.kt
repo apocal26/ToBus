@@ -522,7 +522,7 @@ fun ExpressiveActionCard(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {

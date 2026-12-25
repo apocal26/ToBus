@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tobus.computeExpressiveBottomBarWidth
+import com.tobus.computeBottomBarWidth
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.ServiceAlertInfo
@@ -307,10 +307,7 @@ fun CompactDynamicIslandDockAndInspector(
         uiState.stopArrivalAlertRules.filter { it.isOneShot }
     }
 
-    val dockWidth = computeExpressiveBottomBarWidth(
-        isExpressive = ToBusThemeTokens.isExpressive,
-        fontScale = LocalDensity.current.fontScale,
-    )
+    val dockWidth = computeBottomBarWidth(LocalDensity.current.fontScale)
 
     DynamicIslandMorphContainer(
         isExpanded = isExpanded,

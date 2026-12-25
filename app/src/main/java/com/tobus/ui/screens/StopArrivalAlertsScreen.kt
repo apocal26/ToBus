@@ -213,7 +213,7 @@ fun StopArrivalAlertsScreen(
                         text = tr("Avvisi di arrivo", "Arrival alerts"),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -230,7 +230,7 @@ fun StopArrivalAlertsScreen(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (activeLiveRuleIds.isNotEmpty()) liveEmerald else TextSubtitle,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
