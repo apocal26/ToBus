@@ -412,6 +412,7 @@ fun ExpressiveToggleCard(
             checked = checked,
             onCheckedChange = null,
             interactionSource = interaction,
+            onSwiped = onCheckedChange,
         )
     }
 }

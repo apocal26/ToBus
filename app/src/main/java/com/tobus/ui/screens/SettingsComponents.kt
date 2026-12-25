@@ -710,6 +710,7 @@ internal fun GlassToggleRow(
             checked = checked,
             onCheckedChange = null,
             interactionSource = interaction,
+            onSwiped = onCheckedChange,
         )
     }
 }
@@ -992,6 +993,7 @@ internal fun DirectionColorsToggleRow(
             checked = checked,
             onCheckedChange = null,
             interactionSource = interaction,
+            onSwiped = onCheckedChange,
         )
     }
 }

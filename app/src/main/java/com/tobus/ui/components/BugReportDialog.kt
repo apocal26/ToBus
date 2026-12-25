@@ -319,6 +319,7 @@ fun BugReportDialog(
                     checked = includeLogs,
                     onCheckedChange = null,
                     interactionSource = logsInteraction,
+                    onSwiped = { includeLogs = it },
                 )
             }
 

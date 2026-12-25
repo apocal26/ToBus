@@ -1,5 +1,9 @@
 package com.tobus.ui.components
 
+import androidx.compose.ui.graphics.SolidColor
+import com.tobus.ui.glass.dragsTheDrop
+import com.tobus.ui.glass.slidingDrop
+import com.tobus.ui.glass.rememberSlidingDrop
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -388,7 +392,6 @@ internal fun PickerSegmentedToggle(
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
-    val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val tabs = PickerTab.entries
     val selectedIdx = tabs.indexOf(selected).coerceAtLeast(0)
@@ -418,47 +421,30 @@ internal fun PickerSegmentedToggle(
         ) {
             val slotW = maxWidth / tabs.size
             val slotWPx = with(androidx.compose.ui.platform.LocalDensity.current) { slotW.toPx() }
-            val indicatorFraction by animateFloatAsState(
-                targetValue = selectedIdx.toFloat(),
-                animationSpec = when {
-                    isReducedMotion -> snap()
-                    isExpressive -> ExpressiveMotion.fastSpatial()
-                    else -> LiquidGlassMotion.silkySpatial()
-                },
-                label = "picker_tab_slider_fraction",
-            )
+            val drop = rememberSlidingDrop(selectedIdx, tabs.size)
             Box(
                 modifier = Modifier
-                    .graphicsLayer { translationX = indicatorFraction * slotWPx }
-                    .width(slotW)
-                    .fillMaxHeight()
-                    .then(
-                        if (isExpressive) {
-                            Modifier.background(
-                                color = colorScheme.primary,
-                                shape = PillShape,
-                            )
+                    .fillMaxSize()
+                    .slidingDrop(
+                        state = drop,
+                        fills = if (isExpressive) {
+                            listOf(SolidColor(colorScheme.primary))
                         } else {
-                            Modifier
-                                .background(
-                                    brush = PickerSliderBrush,
-                                    shape = PillShape,
-                                )
-                                .background(
-                                    brush = LiquidGlassBrushes.PillSpecularSheenBrush,
-                                    shape = PillShape,
-                                )
-                                .border(
-                                    width = 1.1.dp,
-                                    brush = glassSliderRim,
-                                    shape = PillShape,
-                                )
+                            listOf(PickerSliderBrush, LiquidGlassBrushes.PillSpecularSheenBrush)
                         },
+                        rim = if (isExpressive) null else glassSliderRim,
+                        rimWidth = 1.1.dp,
+                        stepPx = slotWPx,
+                        isLiquid = !isExpressive,
                     ),
             )
-            Row(modifier = Modifier.fillMaxSize()) {
-                tabs.forEach { tab ->
-                    val isSelected = tab == selected
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .dragsTheDrop(drop, slotWPx) { onSelect(tabs[it]) },
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    val isSelected = index == drop.shownIndex
                     val interaction = remember { MutableInteractionSource() }
                     val tabGlassAccent = if (tab == PickerTab.LINES) {
                         ToBusThemeTokens.primaryAccent
@@ -483,7 +469,7 @@ internal fun PickerSegmentedToggle(
                                 interactionSource = interaction,
                                 hapticKind = if (!isSelected) LightHapticKind.TAP_SOFT else null,
                             ) { onSelect(tab) }
-                            .selectedForAccessibility(isSelected)
+                            .selectedForAccessibility(tab == selected)
                             .testTag("picker_tab_${tab.name.lowercase()}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
