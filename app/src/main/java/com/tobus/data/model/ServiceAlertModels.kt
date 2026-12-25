@@ -100,7 +100,7 @@ data class ServiceAlertInfo(
         get() = affectedStopIds.isNotEmpty()
 
     /**
-     * True for a notice about the stop with this public number. The number is read in the title: GTT writes it in all 23
+     * True for a notice about the stop with this public number. The number is read in the title: GTT writes it in all 22
      * stop notices of 25/12/2026, while the ids of the feed are not the ones every source of the app gives to a stop.
      */
     fun isAboutStop(publicNumber: String): Boolean {
