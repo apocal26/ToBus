@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -734,103 +735,117 @@ internal fun RoutePalettePickerRow(
             color = TextPrimary,
         )
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
+        // On a 360 dp phone at large font scales (e.g. 1.5x), 4 equal columns clip palette names like "Classico"/"Emerald".
+        // Switching to 2x2 keeps every label readable in full without altering the 1x4 layout at normal text size.
+        val paletteRows = if (LocalDensity.current.fontScale >= 1.25f) {
+            RouteColorPalette.entries.chunked(2)
+        } else {
+            listOf(RouteColorPalette.entries)
+        }
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val colorScheme = MaterialTheme.colorScheme
-            RouteColorPalette.entries.forEach { palette ->
-                val isSelected = palette == selected
-                val primaryColor = Color(palette.primaryArgb)
-                val secondaryColor = Color(palette.secondaryArgb)
-                val interaction = remember(palette.id) { MutableInteractionSource() }
-                val shape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
-                val bgColor by animateColorAsState(
-                    targetValue = when {
-                        isExpressive && isSelected -> colorScheme.primaryContainer
-                        isExpressive -> colorScheme.surfaceContainerLowest
-                        isSelected -> GlassRowActiveFill
-                        else -> GlassRowFill
-                    },
-                    animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
-                    label = "route_palette_bg_${palette.id}",
-                )
-                val selectedPaletteRim = remember(primaryColor) {
-                    liquidGlassTintedRimBrush(
-                        accent = primaryColor,
-                        topWhiteAlpha = 0.66f,
-                        midAccentAlpha = 0.52f,
-                        bottomAccentAlpha = 0.62f,
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = if (isExpressive) 56.dp else 52.dp)
-                        .clip(shape)
-                        .selectedForAccessibility(isSelected)
-                        .glassInteractive(interaction, enableHoverScale = false) { onSelect(palette) }
-                        .background(bgColor, shape)
-                        .then(
-                            if (isExpressive) {
-                                if (!isSelected) {
-                                    Modifier
-                                } else {
-                                    Modifier.border(2.dp, colorScheme.primary, shape)
-                                }
-                            } else {
-                                Modifier
-                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, shape)
-                                    .liquidGlassSpecularPress(interaction, tint = primaryColor)
-                                    .border(
-                                        width = if (isSelected) 1.3.dp else 0.9.dp,
-                                        brush = if (isSelected) selectedPaletteRim else LiquidGlassBrushes.SubtleRowRimBrush,
-                                        shape = shape,
-                                    )
-                            },
-                        )
-                        .padding(horizontal = 6.dp, vertical = 9.dp)
-                        .testTag("route_palette_${palette.id}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            paletteRows.forEach { rowPalettes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val isLightExpressive = isExpressive && !ToBusThemeTokens.isDarkSurface
-                    val dotBorderWidth = if (isLightExpressive) 0.75.dp else 1.dp
-                    val dotBorderColor = if (isLightExpressive) {
-                        colorScheme.outline.copy(alpha = 0.55f)
-                    } else {
-                        Color.White.copy(alpha = if (isSelected) 0.72f else 0.30f)
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isExpressive) 12.dp else 11.dp)
-                                .background(primaryColor, CircleShape)
-                                .border(dotBorderWidth, dotBorderColor, CircleShape),
+                    rowPalettes.forEach { palette ->
+                        val isSelected = palette == selected
+                        val primaryColor = Color(palette.primaryArgb)
+                        val secondaryColor = Color(palette.secondaryArgb)
+                        val interaction = remember(palette.id) { MutableInteractionSource() }
+                        val shape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
+                        val bgColor by animateColorAsState(
+                            targetValue = when {
+                                isExpressive && isSelected -> colorScheme.primaryContainer
+                                isExpressive -> colorScheme.surfaceContainerLowest
+                                isSelected -> GlassRowActiveFill
+                                else -> GlassRowFill
+                            },
+                            animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
+                            label = "route_palette_bg_${palette.id}",
                         )
-                        Box(
+                        val selectedPaletteRim = remember(primaryColor) {
+                            liquidGlassTintedRimBrush(
+                                accent = primaryColor,
+                                topWhiteAlpha = 0.66f,
+                                midAccentAlpha = 0.52f,
+                                bottomAccentAlpha = 0.62f,
+                            )
+                        }
+                        Column(
                             modifier = Modifier
-                                .size(if (isExpressive) 12.dp else 11.dp)
-                                .background(secondaryColor, CircleShape)
-                                .border(dotBorderWidth, dotBorderColor, CircleShape),
-                        )
+                                .weight(1f)
+                                .heightIn(min = if (isExpressive) 56.dp else 52.dp)
+                                .clip(shape)
+                                .selectedForAccessibility(isSelected)
+                                .glassInteractive(interaction, enableHoverScale = false) { onSelect(palette) }
+                                .background(bgColor, shape)
+                                .then(
+                                    if (isExpressive) {
+                                        if (!isSelected) {
+                                            Modifier
+                                        } else {
+                                            Modifier.border(2.dp, colorScheme.primary, shape)
+                                        }
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, shape)
+                                            .liquidGlassSpecularPress(interaction, tint = primaryColor)
+                                            .border(
+                                                width = if (isSelected) 1.3.dp else 0.9.dp,
+                                                brush = if (isSelected) selectedPaletteRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                                                shape = shape,
+                                            )
+                                    },
+                                )
+                                .padding(horizontal = 6.dp, vertical = 9.dp)
+                                .testTag("route_palette_${palette.id}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val isLightExpressive = isExpressive && !ToBusThemeTokens.isDarkSurface
+                            val dotBorderWidth = if (isLightExpressive) 0.75.dp else 1.dp
+                            val dotBorderColor = if (isLightExpressive) {
+                                colorScheme.outline.copy(alpha = 0.55f)
+                            } else {
+                                Color.White.copy(alpha = if (isSelected) 0.72f else 0.30f)
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isExpressive) 12.dp else 11.dp)
+                                        .background(primaryColor, CircleShape)
+                                        .border(dotBorderWidth, dotBorderColor, CircleShape),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isExpressive) 12.dp else 11.dp)
+                                        .background(secondaryColor, CircleShape)
+                                        .border(dotBorderWidth, dotBorderColor, CircleShape),
+                                )
+                            }
+                            Text(
+                                text = palette.labelIt,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = when {
+                                    isExpressive && isSelected -> colorScheme.onPrimaryContainer
+                                    isSelected -> TextPrimary
+                                    else -> TextSubtitle
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    Text(
-                        text = palette.labelIt,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = when {
-                            isExpressive && isSelected -> colorScheme.onPrimaryContainer
-                            isSelected -> TextPrimary
-                            else -> TextSubtitle
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }
