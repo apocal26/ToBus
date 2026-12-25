@@ -90,3 +90,24 @@
   - Sezione 4: **Widget Fermate e Avvisi**.
 - **Non verificato / limiti:** tutte le caselle sono lasciate vuote (`- [ ]`) perché le prove non sono state eseguite su un telefono fisico.
 - **Dubbi / difetti notati ma non toccati:** nessuno.
+
+## Compito 3 — Lettore di schermo (TalkBack)
+
+- **Commit:** `93b7eb2` (`fix(a11y): localize close button content descriptions in debug dialogs`)
+- **Audit eseguito (`app/src/main/java/com/tobus/ui`, output in `/tmp/compito3_grep.txt`):**
+  - Verificate tutte le **118** occorrenze di `contentDescription = null`, più eventuali `null` posizionali in `Icon`/`Image` (0) e `IconButton`/`FAB` con `contentDescription = null` (0).
+  - **0** elementi toccabili privi di testo o di descrizione sul contenitore. `MapStylePreviews.kt` usa intenzionalmente `clearAndSetSemantics` perché i 4 stili mappa sono già letti dal selettore sottostante (evita la doppia lettura).
+  - Miniature decorative (bus, tram, palina, biglietto, strada dell'anticipo) e goccia trascinabile lasciate invariate come richiesto.
+- **Modifiche effettuate:**
+  - `ui/components/HiddenDebugMenuDialog.kt`: `"Chiudi menu debug"` → `tr("Chiudi menu debug", "Close debug menu")`.
+  - `ui/components/HistoricTramDebugPreviewDialog.kt`: `"Chiudi anteprima tram storico"` → `tr("Chiudi anteprima tram storico", "Close historic tram preview")`.
+- **Test aggiunti (`app/src/test/java/com/tobus/ui/DebugDialogAccessibilityTest.kt`):**
+  - `hiddenDebugMenuCloseButton_englishInLiquidGlass` (falliva prima della correzione, passa dopo)
+  - `hiddenDebugMenuCloseButton_italianInExpressive` (passa)
+  - `historicTramPreviewCloseButton_englishInLiquidGlass` (falliva prima della correzione, passa dopo)
+  - `historicTramPreviewCloseButton_italianInExpressive` (passa)
+- **Verifica eseguita:**
+  - Fase rossa (`DebugDialogAccessibilityTest`): 4 test eseguiti, 2 falliti (i due casi in inglese).
+  - Dopo la modifica: `./gradlew :app:testDebugUnitTest :app:assembleDebug` verde (**855 test, 0 fallimenti, 0 errori, 0 saltati**).
+- **Non verificato / limiti:** coperto dai test Robolectric/Compose sull'albero semantico; non provato dal vivo con TalkBack su un dispositivo fisico.
+- **Dubbi / difetti notati ma non toccati:** nessuno.
