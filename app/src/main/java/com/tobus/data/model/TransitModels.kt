@@ -501,6 +501,9 @@ fun foldForSearch(text: String): String {
     return plain.filterNot { it in "'\u2018\u2019\u02BC`\u00B4" || Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
 }
 
+/** GTT names a stop "Fermata 317 - SANTA RITA": with it no name ever began with what people type. */
+private val GTT_STOP_NAME_PREFIX = Regex("^Fermata \\S+ - ")
+
 @Immutable
 data class StopSearchEntry(
     val stopId: String,
@@ -517,7 +520,7 @@ data class StopSearchEntry(
     val displayName: String = shortTurinPlaceName(name)
     val headsignSummary: String? = headsigns.take(2).joinToString(" · ").takeIf { it.isNotBlank() }
     internal val searchCodeLower: String = stopCode.lowercase(java.util.Locale.ITALY)
-    internal val searchNameLower: String = foldForSearch(name)
+    internal val searchNameLower: String = foldForSearch(name.replaceFirst(GTT_STOP_NAME_PREFIX, ""))
     internal val searchHeadLower: String = foldForSearch(
         buildString {
             append(headsigns.joinToString(" "))
