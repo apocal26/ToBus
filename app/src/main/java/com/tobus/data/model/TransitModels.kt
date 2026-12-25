@@ -464,6 +464,12 @@ fun shortTurinPlaceName(raw: String): String {
     return formatted
 }
 
+/**
+ * Stop name for rows that already show the pole number next to it. GTT writes the number inside almost every name
+ * ("Fermata 39 - PORTA NUOVA", 7057 stops out of 7082 on 24/12/2026): repeated, it pushed the useful part out of the row.
+ */
+fun stopNameLabel(raw: String): String = shortTurinPlaceName(raw).ifBlank { formatTurinLabel(raw) }
+
 @Immutable
 data class LineSummary(
     val lineCode: String,
