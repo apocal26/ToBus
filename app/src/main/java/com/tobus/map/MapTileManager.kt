@@ -1,5 +1,11 @@
 package com.tobus.map
 
+import com.tobus.ui.components.TurinVectorStyleBuilder
+import org.json.JSONObject
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import android.os.SystemClock
+import java.io.ByteArrayOutputStream
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -27,8 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * 100% keyless, high-speed map tile manager:
  * - Interactive Map: Pure lossless OpenStreetMap PNG tiles (+ OSM-FR fallback) with GPU ColorMatrix styling
- * - Home Widgets: Ultra-clean keyless Esri Dark/Light Gray Canvas (ZERO giant district labels!)
- *   with automatic fallback to muted OSM tiles
+ * - Home Widgets: background without words drawn from OpenFreeMap by [PlainMapPainter], or the aerial photo of
+ *   [PiedmontOrthophoto], with automatic fallback to muted OSM tiles
  * - Strict RAM-only main-thread lookup (`getMemoryCachedTile`) so UI scrolling never blocks on disk I/O
  * - In-flight request deduplication so rapid pan/zoom never fires duplicate HTTP calls
  */
@@ -37,9 +43,9 @@ class MapTileManager private constructor(context: Context) {
     private val appContext = context.applicationContext
 
     private val tileCacheDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        val dir = File(appContext.cacheDir, "map_tiles_v6").apply { mkdirs() }
+        val dir = File(appContext.cacheDir, "map_tiles_v7").apply { mkdirs() }
         runCatching {
-            listOf("map_tiles", "map_tiles_v3", "map_tiles_v4", "map_tiles_v5").forEach { legacy ->
+            listOf("map_tiles", "map_tiles_v3", "map_tiles_v4", "map_tiles_v5", "map_tiles_v6").forEach { legacy ->
                 val legacyDir = File(appContext.cacheDir, legacy)
                 if (legacyDir.exists()) legacyDir.deleteRecursively()
             }
@@ -66,6 +72,11 @@ class MapTileManager private constructor(context: Context) {
     }
 
     private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<Bitmap?>>()
+    private val vectorTiles = LruCache<String, VectorTile>(4)
+    private val vectorTilesInFlight = ConcurrentHashMap<String, CompletableDeferred<VectorTile?>>()
+    private val vectorUrlLock = Mutex()
+    @Volatile private var vectorUrl: String? = null
+    @Volatile private var vectorUrlReadAt = 0L
     private val tileWriteCount = AtomicInteger(0)
 
     fun clearMemoryCache() {
@@ -78,6 +89,7 @@ class MapTileManager private constructor(context: Context) {
             level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
                 level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
                 memoryCache.evictAll()
+                vectorTiles.evictAll()
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
                 memoryCache.trimToSize((maxCacheSizeKb / 2).coerceAtLeast(4 * 1024))
@@ -120,26 +132,18 @@ class MapTileManager private constructor(context: Context) {
             }
 
             if (style == MapStyle.SATELLITE) {
-                val key = tileKey("esrisat", z, wrappedX, y)
+                val key = tileKey("orto24", z, wrappedX, y)
                 val satBmp = loadWithDeduplication(key) {
-                    buildSatelliteUrls(z, wrappedX, y)
+                    listOf(PiedmontOrthophoto.tileUrl(z, wrappedX, y, PlainMapPainter.TILE_PX))
                 }
                 if (satBmp != null) {
                     return@withContext (satBmp to false)
                 }
             }
 
-            val prefix = if (style.isDark) "wdark" else "wlight"
-            val key = tileKey(prefix, z, wrappedX, y)
-            val cleanBmp = loadWithDeduplication(key) {
-                buildCleanWidgetUrls(z, wrappedX, y, isDark = style.isDark)
-            }
-            if (cleanBmp != null) {
-                // Esri Dark/Light Gray Base is already natively styled and label-free!
-                return@withContext (cleanBmp to false)
-            }
+            loadPlainTile(z, wrappedX, y, style.isDark)?.let { return@withContext (it to false) }
 
-            // Fallback to OSM tiles with ColorMatrix styling if Dark Gray is temporarily unreachable
+            // Fallback to OSM tiles with ColorMatrix styling if OpenFreeMap is temporarily unreachable
             val fallbackOsm = loadTile(z, wrappedX, y)
             fallbackOsm to true
         }
@@ -158,16 +162,16 @@ class MapTileManager private constructor(context: Context) {
             val primaryCandidates: List<Pair<String, Boolean>> = when (style) {
                 MapStyle.VOYAGER -> listOf(tileKey("osm", z, wrappedX, y) to false)
                 MapStyle.SATELLITE -> listOf(
-                    tileKey("esrisat", z, wrappedX, y) to false,
-                    tileKey("wdark", z, wrappedX, y) to false,
+                    tileKey("orto24", z, wrappedX, y) to false,
+                    plainKey(z, wrappedX, y, isDark = true) to false,
                     tileKey("osm", z, wrappedX, y) to true,
                 )
                 MapStyle.DARK -> listOf(
-                    tileKey("wdark", z, wrappedX, y) to false,
+                    plainKey(z, wrappedX, y, isDark = true) to false,
                     tileKey("osm", z, wrappedX, y) to true,
                 )
                 MapStyle.POSITRON -> listOf(
-                    tileKey("wlight", z, wrappedX, y) to false,
+                    plainKey(z, wrappedX, y, isDark = false) to false,
                     tileKey("osm", z, wrappedX, y) to true,
                 )
             }
@@ -267,28 +271,66 @@ class MapTileManager private constructor(context: Context) {
         )
     }
 
-    private fun buildSatelliteUrls(z: Int, x: Int, y: Int): List<String> {
-        return listOf(
-            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x",
-            "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x",
-        )
+    /** The quiet background without words, drawn here from the vector tiles of OpenFreeMap. */
+    private suspend fun loadPlainTile(z: Int, x: Int, y: Int, isDark: Boolean): Bitmap? {
+        val key = plainKey(z, x, y, isDark)
+        readCachedTile(key)?.let { return it }
+        val data = loadVectorTile(PlainMapPainter.dataZoomFor(z), z, x, y) ?: return null
+        val drawn = withContext(Dispatchers.Default) { PlainMapPainter.draw(data, z, x, y, isDark) }
+        memoryCache.put(key, drawn)
+        val png = ByteArrayOutputStream(48 * 1024)
+        if (drawn.compress(Bitmap.CompressFormat.PNG, 100, png)) saveToDisk(key, png.toByteArray())
+        return drawn
     }
 
-    private fun buildCleanWidgetUrls(z: Int, x: Int, y: Int, isDark: Boolean): List<String> {
-        return if (isDark) {
-            listOf(
-                // Minimalist dark architectural canvas with ZERO text/district labels
-                "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$z/$y/$x",
-                "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$z/$y/$x",
-            )
-        } else {
-            listOf(
-                // Minimalist light architectural canvas with ZERO text/district labels
-                "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$z/$y/$x",
-                "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$z/$y/$x",
-            )
+    /** Neighbouring squares share the same data: whoever comes second waits for the first download. */
+    private suspend fun loadVectorTile(dataZoom: Int, z: Int, x: Int, y: Int): VectorTile? {
+        val shift = z - dataZoom
+        val path = "$dataZoom/${x shr shift}/${y shr shift}"
+        vectorTiles.get(path)?.let { return it }
+        val mine = CompletableDeferred<VectorTile?>()
+        vectorTilesInFlight.putIfAbsent(path, mine)?.let { return it.await() }
+        var tile: VectorTile? = null
+        try {
+            val template = vectorTileUrl()
+            if (template != null) {
+                val url = template.replace("{z}/{x}/{y}", path)
+                tile = download(url)?.let { VectorTile.parse(it, PlainMapPainter.LAYERS) }
+                // The address holds the date of the map and changes every week: ask for the new one next time
+                if (tile == null) vectorUrlReadAt = 0L
+            }
+            tile?.let { vectorTiles.put(path, it) }
+        } finally {
+            vectorTilesInFlight.remove(path, mine)
+            mine.complete(tile)
         }
+        return tile
     }
+
+    private suspend fun vectorTileUrl(): String? = vectorUrlLock.withLock {
+        val now = SystemClock.elapsedRealtime()
+        vectorUrl?.takeIf { vectorUrlReadAt > 0L && now - vectorUrlReadAt < VECTOR_URL_TTL_MS }?.let { return@withLock it }
+        val read = download(TurinVectorStyleBuilder.TILEJSON_URL)?.let { body ->
+            runCatching { JSONObject(String(body)).getJSONArray("tiles").getString(0) }.getOrNull()
+        }
+        if (read != null) {
+            vectorUrl = read
+            vectorUrlReadAt = now
+        }
+        vectorUrl
+    }
+
+    private suspend fun download(url: String): ByteArray? = try {
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        httpClient.newCall(request).awaitResponse().use { if (it.isSuccessful) it.body?.bytes() else null }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        Log.d(TAG, "Tile skip $url: ${e.message}")
+        null
+    }
+
+    private fun plainKey(z: Int, x: Int, y: Int, isDark: Boolean) = tileKey(if (isDark) "vdark" else "vlight", z, x, y)
 
     private fun tileKey(prefix: String, z: Int, x: Int, y: Int): String = "${prefix}_${z}_${x}_${y}"
 
@@ -328,6 +370,7 @@ class MapTileManager private constructor(context: Context) {
         // The OpenStreetMap tile policy wants native apps identified by User-Agent only, without a Referer.
         private val USER_AGENT = "ToBusAndroid/${BuildConfig.VERSION_NAME} ($REPO_URL; transit widget)"
         private val OSM_FR_SUBDOMAINS = arrayOf("a", "b", "c")
+        private const val VECTOR_URL_TTL_MS = 24 * 60 * 60 * 1000L
         private const val MAX_DISK_TILES = 600
         private const val DISK_TRIM_WRITE_INTERVAL = 25
 

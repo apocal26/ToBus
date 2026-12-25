@@ -39,13 +39,9 @@ class TurinVectorStyleAndOverlayTest {
         assertFalse(MapStyle.VOYAGER.isDark)
         assertEquals(MapStyle.SATELLITE, MapStyle.fromId("satellite"))
         assertEquals(MapStyle.DARK, MapStyle.fromId("dark"))
-        assertEquals(2, TurinVectorStyleBuilder.SATELLITE_TILE_URLS.size)
-        assertTrue(
-            TurinVectorStyleBuilder.SATELLITE_TILE_URLS.all {
-                it.contains("arcgisonline.com/ArcGIS/rest/services/World_Imagery")
-            },
-        )
-        assertTrue(TurinVectorStyleBuilder.SATELLITE_TILE_URLS.none { it.contains("google.com") })
+        // Updated on 25/12/2026: the photo comes from Regione Piemonte (CC BY 4.0) and no longer from Esri
+        assertTrue(TurinVectorStyleBuilder.SATELLITE_TILE_URL.startsWith("https://opengis.csi.it/mp/regp_agea_2024?"))
+        assertTrue(TurinVectorStyleBuilder.SATELLITE_TILE_URL.endsWith("&BBOX={bbox-epsg-3857}"))
         assertEquals("tobus-minor-landmarks", MapLibreTransitIds.MINOR_LANDMARKS_LAYER)
 
         val curated = com.tobus.ui.components.buildCuratedTurinLandmarksFeatureCollection().features().orEmpty()
