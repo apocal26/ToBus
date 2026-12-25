@@ -1,0 +1,98 @@
+package com.tobus.ui.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.AppLocale
+import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.UserWidgetSettings
+import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.viewmodel.ToBusUiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The line status on a 360 dp phone with 1.3x text (seen on 25/12): "Nessun tram" was cut to "Ness…" in both styles.
+ * NATIVE graphics because the test needs real text widths.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MapScreenTopBarNarrowTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Before
+    fun setUp() = AppLocale.setTestLocaleOverride(true)
+
+    @After
+    fun tearDown() = AppLocale.setTestLocaleOverride(null)
+
+    @Test
+    fun `large text uses the short status in Expressive`() =
+        assertStatus(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.3f, widthDp = 360, expected = "0 tram")
+
+    @Test
+    fun `large text uses the short status in Liquid Glass`() =
+        assertStatus(AppVisualStyle.LIQUID_GLASS, fontScale = 1.3f, widthDp = 360, expected = "0 tram")
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun `the full status stays where it fits`() =
+        assertStatus(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1f, widthDp = 411, expected = "Nessun tram")
+
+    private fun assertStatus(style: AppVisualStyle, fontScale: Float, widthDp: Int, expected: String) {
+        composeRule.setContent {
+            ToBusTheme(visualStyle = style, darkThemeOverride = true) {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                    Box(Modifier.width(widthDp.dp)) {
+                        MapScreenTopBar(
+                            uiState = ToBusUiState(
+                                settings = UserWidgetSettings(selectedLine = "9"),
+                                isLoadingFeed = false,
+                            ),
+                            pollProgressFlow = MutableStateFlow(0f),
+                            isForegroundActive = true,
+                            isLightBasemap = false,
+                            activeReliableCount = 0,
+                            depotCount = 0,
+                            offRouteCount = 0,
+                            staleOrStuckCount = 0,
+                            directionTermini = emptyMap(),
+                            focusedDirectionFilter = null,
+                            onCycleDirectionFilter = {},
+                            onOpenLinePicker = {},
+                            onSelectLine = {},
+                            onOpenAlertsDialog = {},
+                            onUserLocationTap = {},
+                            onRefresh = {},
+                            onOpenFavoriteStop = {},
+                        )
+                    }
+                }
+            }
+        }
+        val results = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(expected, useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        assertFalse("$expected ends with dots", results.single().isLineEllipsized(0))
+    }
+}
