@@ -4,7 +4,7 @@
     <string name="widget_label_wide">ToBus · Map 4×2</string>
     <string name="widget_label_stops">ToBus · Live Stops</string>
     <string name="widget_label_alerts">ToBus · Favorite Alerts</string>
-    <string name="widget_description">Live Dark Glass map of your Turin GTT transit line on your Home screen.</string>
+    <string name="widget_description">Live map of your Turin GTT transit line on your Home screen.</string>
     <string name="widget_description_square">Compact 2×2 square widget with live GTT Turin transit map.</string>
     <string name="widget_description_stops">Real-time arrivals at your favorite GTT stops in Turin.</string>
     <string name="widget_description_alerts">Active GTT service alerts and detours on your favorite Turin lines.</string>
