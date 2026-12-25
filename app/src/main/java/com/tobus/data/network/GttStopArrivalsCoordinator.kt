@@ -60,9 +60,11 @@ internal class GttStopArrivalsCoordinator(
 
     private val singleLineLiveCache = ConcurrentHashMap<String, CachedSingleLineVehicles>()
     private val stopArrivalsCache = ConcurrentHashMap<String, CachedStopArrivals>()
+    private val lastPalinaBoards = LastPalinaBoards()
 
     fun clearArrivalsCache() {
         stopArrivalsCache.clear()
+        lastPalinaBoards.clear()
     }
 
     fun getCachedSingleLineVehicles(
@@ -180,14 +182,15 @@ internal class GttStopArrivalsCoordinator(
 
         val (palinaArrivals, matoArrivals) = coroutineScope {
             val palinaDeferred = async {
-                withTimeoutOrNull(2_600L) {
+                val answer = withTimeoutOrNull(2_600L) {
                     GttStopArrivalsParser.queryGttPalinaStopArrivals(
                         httpClient = matoFastHttpClient,
                         userAgent = userAgent,
                         stop = stop,
                         nowMillis = nowMillis,
                     )
-                }.orEmpty()
+                }
+                lastPalinaBoards.resolve(GttStopArrivalsParser.publicStopNumber(stop), answer, nowMillis)
             }
             val matoDeferred = async {
                 withTimeoutOrNull(2_600L) {
