@@ -1,0 +1,87 @@
+package com.tobus.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import com.tobus.data.model.AppLocale
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.data.model.VehicleStopStatus
+import com.tobus.ui.screens.SelectedBusInspectorCard
+import com.tobus.ui.screens.SelectedStopArrivalsCard
+import com.tobus.ui.theme.ToBusTheme
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Words of the stop and vehicle cards that were right to look at and wrong to hear, or in the wrong language. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
+class CardWordingTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val nowMillis = 1_798_219_000_000L
+
+    @After
+    fun tearDown() = AppLocale.setTestLocaleOverride(null)
+
+    /** TalkBack read "Save stop to favorites" on a stop already saved, where the tap removes it. */
+    @Test
+    fun `the star says what the tap will do`() {
+        AppLocale.setTestLocaleOverride(true)
+        var favorite by mutableStateOf(false)
+        composeRule.setContent {
+            ToBusTheme {
+                SelectedStopArrivalsCard(
+                    stop = TransitStop(
+                        stopId = "1949", stopCode = "1949", name = "D'Azeglio", lat = 45.0545, lon = 7.6845, directionId = 0,
+                    ),
+                    terminusName = "D'Azeglio Cap", selectedLine = "9", arrivals = emptyList(), isLoading = false,
+                    isFavorite = favorite, isLightBasemap = false, nowMillis = nowMillis, colorByDirection = true,
+                    routeColorPalette = RouteColorPalette.TURIN_GOLD, onToggleFavorite = {}, onRefresh = {},
+                    onArrivalTap = { _, _ -> }, onClose = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Salva fermata nei preferiti").assertExists()
+
+        favorite = true
+        composeRule.onNodeWithContentDescription("Rimuovi fermata dai preferiti").assertExists()
+    }
+
+    /** "GTT Ufficiale" is also the name the merge of the sources works with, so it is translated only on screen. */
+    @Test
+    fun `the official source is named in English too`() {
+        AppLocale.setTestLocaleOverride(false)
+        composeRule.setContent {
+            ToBusTheme {
+                SelectedBusInspectorCard(
+                    bus = BusVehicle(
+                        entityId = "e", vehicleId = "9449", label = "9449", rawRouteId = "9U", lineCode = "9", tripId = null,
+                        directionId = 0, latitude = 45.05, longitude = 7.68, bearing = null, speedKmh = null,
+                        timestampSeconds = nowMillis / 1_000L, stopId = null, status = VehicleStopStatus.IN_TRANSIT_TO,
+                        contributingSources = linkedSetOf("GTT Ufficiale", "BusOne Proxy"),
+                    ),
+                    isExternal = false, isLightBasemap = false, resolvedDirectionId = 0,
+                    health = VehicleHealthAssessment(
+                        depotName = null, isStaleGps = false, isStuck = false, isOffRoute = false, gpsAgeSeconds = 0L,
+                        stationarySeconds = 0L, isAtTerminus = false, terminusStopName = null,
+                    ),
+                    terminusName = "D'Azeglio", currentStopName = null, terminusDeparture = null, nowMillis = nowMillis,
+                    colorByDirection = true, onSwitchToLine = null, onClose = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("bus_sources_footer").assertTextEquals("GTT Official · BusOne Proxy")
+    }
+}

@@ -14,11 +14,10 @@
     <string name="cd_user_location">Show my GPS location</string>
     <string name="cd_gtt_alerts">GTT Alerts</string>
     <string name="cd_select_line">Change GTT line</string>
-    <string name="cd_favorite_stop">Save stop to favorites</string>
     <string name="cd_open_stop_in_maps">Open exact stop in Google Maps</string>
     <string name="cd_close">Close</string>
     <string name="cd_scroll_more_lines">Scroll to see more lines</string>
-    <string name="cd_open_line_timetable">View scheduled timetable for this line</string>
+    <string name="cd_open_line_timetable">View scheduled timetable for line</string>
     <string name="cd_pin_widget">Add widget to Home screen</string>
     <string name="widget_tap_to_refresh">Refresh widget</string>
     <string name="widget_loading">Updating…</string>

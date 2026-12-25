@@ -1004,7 +1004,11 @@ private fun StopArrivalsCardHeader(
                 ) {
                     StopHeaderGhostActionButton(
                         icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
-                        contentDescription = stringResource(R.string.cd_favorite_stop),
+                        contentDescription = if (isFavorite) {
+                            tr("Rimuovi fermata dai preferiti", "Remove stop from favorites")
+                        } else {
+                            tr("Salva fermata nei preferiti", "Save stop to favorites")
+                        },
                         tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
                         iconSize = 17.dp,
                         buttonWidth = 34.dp,

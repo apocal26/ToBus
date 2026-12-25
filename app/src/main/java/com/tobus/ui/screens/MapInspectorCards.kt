@@ -1440,7 +1440,10 @@ internal fun SelectedBusInspectorCard(
             // Compact subtle feed sources footer when available
             if (bus.contributingSources.isNotEmpty()) {
                 Text(
-                    text = bus.contributingSources.joinToString(" · "),
+                    // The Italian name is also the key the merge of the sources works with: translated only here
+                    text = bus.contributingSources.joinToString(" · ") {
+                        if (it == "GTT Ufficiale") tr("GTT Ufficiale", "GTT Official") else it
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 10.5.sp,
                         lineHeight = 13.sp,
