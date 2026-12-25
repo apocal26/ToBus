@@ -247,9 +247,7 @@ internal class GttRealtimeHttpFeeds(
          * Not for routes on the map: it also serves other Piedmont operators, whose lines share GTT numbers.
          */
         val MATO_GRAPHQL_ENDPOINTS = listOf("https://plan.muoversiatorino.it/otp/routers/mato/index/graphql")
-        val OVERPASS_ENDPOINTS = listOf(
-            "https://overpass-api.de/api/interpreter",
-            "https://maps.vk.com/osm/tools/overpass/api/interpreter",
-        )
+        /** Only for routes when the GTT file cannot be downloaded (it has all 215 lines) and for refreshing depots by hand. */
+        val OVERPASS_ENDPOINTS = listOf("https://overpass-api.de/api/interpreter")
     }
 }
