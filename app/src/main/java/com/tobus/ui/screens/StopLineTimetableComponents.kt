@@ -921,6 +921,9 @@ internal fun TimetableFloatingAlertCapsule(
                     tr("Oggi", "Today")
                 } else if (isToday && dep.isPostMidnight) {
                     tr("Stanotte", "Tonight")
+                } else if (dep.isPostMidnight) {
+                    // On tomorrow's timetable, but it leaves the day after ("Sun 27"), as the alert then says
+                    formatShortDayTag(dep.epochSeconds * 1000L, 0)
                 } else {
                     tr("Domani", "Tomorrow")
                 }

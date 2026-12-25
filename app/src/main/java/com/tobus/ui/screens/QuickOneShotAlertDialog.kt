@@ -480,13 +480,9 @@ internal fun QuickOneShotAlertDialog(
     val scheduledTimeStr = remember(effectiveScheduledMinute) {
         TimeWindow.formatMinuteOfDay(effectiveScheduledMinute)
     }
-    val isScheduledTomorrow = remember(scheduledStartEpoch, nowMillis) {
-        val nowCal = turinCalendar(nowMillis)
-        val targetCal = turinCalendar(scheduledStartEpoch)
-        nowCal.get(Calendar.YEAR) != targetCal.get(Calendar.YEAR) ||
-            nowCal.get(Calendar.DAY_OF_YEAR) != targetCal.get(Calendar.DAY_OF_YEAR)
+    val scheduledDayLabel = remember(scheduledStartEpoch, nowMillis) {
+        ArrivalScheduleCalculator.turinDayName(scheduledStartEpoch, nowMillis)
     }
-    val scheduledDayLabel = if (isScheduledTomorrow) tr("Domani", "Tomorrow") else tr("Oggi", "Today")
 
     val isTramLine = isTurinTramLine(lineCode)
     // Smart catchable-vehicle preview matching StopArrivalAlertEngine's exact floor logic

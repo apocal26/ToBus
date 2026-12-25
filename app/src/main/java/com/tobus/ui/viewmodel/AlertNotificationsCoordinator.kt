@@ -747,24 +747,15 @@ internal class AlertNotificationsCoordinator(
                 )
             } else {
                 val romeTz = TimeZone.getTimeZone("Europe/Rome")
-                val nowCal = Calendar.getInstance(romeTz).apply { timeInMillis = nowMillis }
                 val startCal = Calendar.getInstance(romeTz).apply { timeInMillis = startEpochMillis }
                 val timeLabel = TimeWindow.formatMinuteOfDay(
                     startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE),
                 )
-                val isTomorrow = nowCal.get(Calendar.YEAR) != startCal.get(Calendar.YEAR) ||
-                    nowCal.get(Calendar.DAY_OF_YEAR) != startCal.get(Calendar.DAY_OF_YEAR)
-                if (isTomorrow) {
-                    tr(
-                        "Avviso rapido programmato · Linea ${lineDisplayName(cleanLine)} domani dalle $timeLabel",
-                        "Quick alert scheduled · Line ${lineDisplayName(cleanLine)} tomorrow from $timeLabel",
-                    )
-                } else {
-                    tr(
-                        "Avviso rapido programmato · Linea ${lineDisplayName(cleanLine)} dalle $timeLabel",
-                        "Quick alert scheduled · Line ${lineDisplayName(cleanLine)} from $timeLabel",
-                    )
-                }
+                val day = ArrivalScheduleCalculator.turinDayName(startEpochMillis, nowMillis)
+                tr(
+                    "Avviso rapido programmato · Linea ${lineDisplayName(cleanLine)} · $day dalle $timeLabel",
+                    "Quick alert scheduled · Line ${lineDisplayName(cleanLine)} · $day from $timeLabel",
+                )
             }
             uiState.update {
                 it.copy(
