@@ -197,11 +197,12 @@ fun StopArrivalAlertsScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
                 .hiddenFromTalkBack(isEditorVisible)
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                // The limit must come before the fill, or it does nothing
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
         ) {
             // Header bar
