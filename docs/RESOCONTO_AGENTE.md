@@ -27,3 +27,40 @@
   - Nota minore: `oversizedImportBackupIsDroppedWithoutCrashing` usa 12 regole con `stopName` lungo 10.000 caratteri per superare i 100 KB restando sotto `ToBusPreferences.MAX_ARRIVAL_ALERT_RULES`.
   - L'emulatore Android è presente in locale e potrà essere usato per i Compiti 7 e 2.
 - **Dubbi / difetti notati ma non toccati:** nessuno.
+
+## Compito 7 — Spazio sprecato nel widget mappa 2x2
+
+- **Commit:** `c706ebb` (`fix(map): avoid corner HUD overlap in compact square widget framing`)
+- **Scoperta chiave sull'emulatore:**
+  - Sul launcher del Pixel 6 (`ToBus_Pixel6`, 1080×2400, 420 dpi = 2,625 px/dp), il widget 2×2 esistente (`id=3`, linea 4) misura **172,2 × 224,0 dp** e usa `widget_bus_map.xml` (un widget 4×2 ridimensionato a 2×2). In `widget/BusMapWidgetUpdater.kt` (`compactVisual = isSquare || (clampedW <= 200 && clampedH <= 210)`), poiché `224 > 210`, viene passato `isCompactSquare = false`.
+  - Misure reali rilevate via `uiautomator` su `id=3`: pillola linea/stato `4 0 tram` `[9.9, 13.3, 104.0, 46.5]`, pulsante aggiorna `[122.3, 9.9, 162.3, 49.9]` (40×40 dp), pillola ora `[9.9, 190.9, 58.7, 214.1]`, credito mappa `[102.9, 209.1, 158.1, 217.1]`.
+- **Modifiche effettuate (`app/src/main/java/com/tobus/map/TransitMapBitmapRenderer.kt`):**
+  - Estratto `computeWidgetAutoFitCamera(...)` dal ramo `else` di `renderWidgetMap(...)`, lasciando invariati `computeWidgetAutoFitPadding(...)`, le modalità `AROUND_FAVORITE_STOP` / `AROUND_ME` / `FIXED_AREA` e tutti i widget larghi (`!isCompactSquare && widthDp > 210.0`).
+  - Quando `isCompactSquare || widthDp <= 210.0`, delega a `computeCompactSquareAutoFitCamera(...)`, che:
+    - modella gli ingombri dei 4 angoli reali (sia `widget_bus_map_square.xml` sia `widget_bus_map.xml` ridimensionato a 2×2, tenendo conto anche del sovracampionamento di `BusMapWidgetUpdater` sui quadrati compatti con `densityScale` limitato a `3.0f`);
+    - protegge i capolinea di ogni pattern (e, per le linee circolari dove inizio e fine coincidono entro 350 m, anche il vertice più a nord e quello più a sud);
+    - cerca a partire dallo zoom massimo compatibile (scendendo a passi di `0.04` solo se necessario) una griglia fino a `11×11` di piccoli spostamenti `(dx, dy)` che lascino liberi gli angoli minimizzando le sovrapposizioni del corpo del percorso e lo spostamento dal centro.
+- **`widget_bus_map_square.xml` non modificato (motivo):**
+  - Per ridurre il pulsante aggiorna visibile sotto i 36 dp mantenendo un'area toccabile di almeno 48 dp servirebbe separare contenitore cliccabile e sfondo/icona, ma `widget/BusMapWidgetUpdater.kt:900` collega il `PendingIntent` direttamente a `R.id.widget_refresh_btn`, `widget/WidgetExpressiveTheme.kt:137-138, 202-203` sovrascrive lo sfondo di `R.id.widget_refresh_btn` con drawable condivisi, e `WidgetExpressiveStyleTest.kt` verifica quei drawable esatti. Poiché `widget/` è fuori dai file consentiti, l'XML è stato lasciato intatto; il credito `© OpenStreetMap` resta invariato e verificato da `WidgetMapCreditTest`.
+- **Test aggiunti (`app/src/test/java/com/tobus/WidgetFramingAndScalingTest.kt`):**
+  - `compactSquareWidget_line4TerminiStayClearOfCornerOverlaysAt172x224` (**falliva prima della correzione**, passa dopo): riproduce il percorso reale semplificato della linea 4 (Falchera → Strada del Drosso) a 172×224 dp su `square_direct_172x224`, `square_updater_172x224` e `narrow_resized_172x224`.
+  - `compactSquareWidget_allRouteShapesStayClearAcrossAllSquareSizes` (passa): verifica 5 geometrie (linea 4 verticale/diagonale, linea 15 diagonale, linea 13 orizzontale, linea 16 circolare, Metro M1) su `110×110` diretto, `120×120` updater, `160×160` diretto e updater, `172×224` quadrato diretto e updater, e `172×224` ridimensionato.
+  - `wideWidgetAutoFitCamera_matchesLegacyPaddingFramingUnchanged` (passa): verifica che 4×2 (`880×455`) e 4×3 (`880×680`) producano esattamente la stessa `CameraState` precedente.
+- **Verifica eseguita:**
+  - Fase rossa: `WidgetFramingAndScalingTest` → 15 test eseguiti, 1 fallito (`compactSquareWidget_line4TerminiStayClearOfCornerOverlaysAt172x224`).
+  - Dopo la modifica: `./gradlew :app:testDebugUnitTest :app:assembleDebug` verde (**851 test, 0 fallimenti, 0 errori, 0 saltati**).
+- **Visto sullo schermo (emulatore `ToBus_Pixel6`, Android 36, 1080×2400, 420 dpi):**
+  - Widget 2×2 linea 4 (`id=3`, 172,2×224,0 dp, tema mappa chiaro):
+    - **Prima:** capolinea Falchera coperto dal pulsante aggiorna, Strada del Drosso coperto dalla pillola `23:39`.
+    - **Dopo (Liquid Glass e Material Expressive):** entrambi i capolinea completamente visibili e ben distanziati dagli angoli (il ricciolo di Falchera entra pulito tra `4 0 tram` e il pulsante aggiorna, Strada del Drosso sopra `23:45`/`23:47`); il widget 4×2 `id=2` sopra è rimasto identico; `© OpenStreetMap` leggibile.
+  - Visti anche i widget Fermate e Avvisi su pagina 3 in Material Expressive (chiaro e scuro) per controllo collaterale.
+  - Foto prima/dopo salvate in `docs/images/resoconto/`:
+    - ![Prima (Liquid Glass)](images/resoconto/widget_2x2_line4_before.png)
+    - ![Dopo (Liquid Glass)](images/resoconto/widget_2x2_line4_after_glass.png)
+    - ![Dopo (Material Expressive)](images/resoconto/widget_2x2_line4_after_expressive.png)
+    - Pagina completa prima/dopo (4×2 invariato + 2×2 corretto): [widget_page_before.png](images/resoconto/widget_page_before.png) / [widget_page_after.png](images/resoconto/widget_page_after.png)
+- **Non verificato / limiti:**
+  - Sull'emulatore il widget 2×2 (`id=3`) ha il tema mappa forzato su **chiaro** e il 4×2 (`id=2`) forzato su **scuro**, quindi cambiando la modalità notte di sistema il widget 2×2 non è passato a mappa scura (coperto comunque dai test unitari e dai token esistenti).
+  - Non visti su schermo (coperti solo dai test geometrici): `BusMapWidgetSquareProvider` nativo posizionato sul launcher a 110×110 / 160×160 dp, linee 15 / 13 / 16 / M1 su widget reale, e dispositivo fisico.
+  - Alla chiusura, emulatore riportato in Liquid Glass + Night mode `yes` e spento correttamente.
+- **Follow-up suggerito al revisore:** se si vuole un pulsante aggiorna visivamente più compatto (< 36 dp) con area toccabile ≥ 48 dp, aggiornare insieme `widget_bus_map_square.xml`, `widget/BusMapWidgetUpdater.kt` (bind del click su un contenitore `48×48dp`), `widget/WidgetExpressiveTheme.kt` (sfondo applicato al layer visibile interno) e `WidgetExpressiveStyleTest.kt`.
