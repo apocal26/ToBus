@@ -7,9 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Versione della release (es. v1.0)'
+        description: 'Versione della release (es. v1.2.0)'
         required: true
-        default: 'v1.0'
         type: string
       notes:
         description: 'Note di rilascio (opzionale)'
@@ -50,6 +49,8 @@ jobs:
             echo "Errore: il tag della versione non può essere vuoto." >&2
             exit 1
           fi
+          # A mistyped tag would publish, or overwrite, the wrong release
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?([-._+][0-9A-Za-z.+_-]+)?$ ]] || { echo "::error::Tag non valido: ${TAG}"; exit 1; }
           IS_PRE="false"
           TAG_NO_META="${TAG%%+*}"
           if printf '%s' "$TAG_NO_META" | grep -Eiq '(^|[-_.0-9])(alpha|beta|rc|pre)([-_.0-9]|$)'; then
