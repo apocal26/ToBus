@@ -10,6 +10,7 @@ import androidx.compose.runtime.compositionLocalOf
 import com.tobus.data.model.DetourStop
 import com.tobus.data.model.DrawnDetour
 import com.tobus.data.model.GeoPoint
+import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import kotlin.math.roundToInt
@@ -29,8 +30,8 @@ import org.maplibre.geojson.Point
 internal val LocalDrawnDetours = compositionLocalOf<List<DrawnDetour>> { emptyList() }
 
 /**
- * Red with white stripes, like the barrier of the detour notices. No line palette has it, and the stripes tell it apart also for who
- * does not see the red.
+ * The edge that makes a detour. Inside it the line keeps the colour of its direction: all red, with two directions on the same street,
+ * nobody could tell which was which (seen by the user on 26/12/2026). Arrows along the line say the way the bus goes.
  */
 internal const val DETOUR_ON_DARK = "#FF5A3C"
 internal const val DETOUR_ON_LIGHT = "#D9331A"
@@ -38,6 +39,7 @@ internal const val DETOUR_ON_LIGHT = "#D9331A"
 private const val KIND_PATH = "path"
 private const val KIND_REPLACED = "replaced"
 private const val KIND_STOP = "stop"
+private const val ICON_ARROW = "tobus-detour-arrow"
 private const val ICON_SKIPPED = "tobus-detour-stop-skipped"
 private const val ICON_SERVED = "tobus-detour-stop-served"
 private const val ICON_MAYBE = "tobus-detour-stop-maybe"
@@ -52,17 +54,41 @@ private fun widthByZoom(far: Float, middle: Float, near: Float) = Expression.int
     Expression.stop(17.0, near),
 )
 
-/** Between the route and the stops. [offset] is the one of the route, so that a detour stays on the side of its direction. */
-internal fun installDetourLines(style: Style, isDarkBasemap: Boolean, offset: Expression) {
+/** Wider than the route, so the two directions stand further apart than there. */
+private fun detourOffset(): Expression {
+    val sign = Expression.toNumber(Expression.get("offsetSign"))
+    return Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(10.0, Expression.product(sign, Expression.literal(2.5f))),
+        Expression.stop(13.5, Expression.product(sign, Expression.literal(ARROW_OFFSET))),
+        Expression.stop(17.0, Expression.product(sign, Expression.literal(7.4f))),
+    )
+}
+
+private const val ARROW_OFFSET = 5.2f
+
+private fun detourColor(isDarkBasemap: Boolean, palette: RouteColorPalette) = Expression.match(
+    Expression.get("dir"),
+    Expression.literal(palette.lineHex(0, isDarkBasemap)),
+    Expression.stop(1, Expression.literal(palette.lineHex(1, isDarkBasemap))),
+)
+
+/** The palette can change without loading the map again. */
+internal fun applyDetourPalette(style: Style, isDarkBasemap: Boolean, palette: RouteColorPalette) {
+    style.getLayer(MapLibreTransitIds.DETOUR_LINE_LAYER)?.setProperties(PropertyFactory.lineColor(detourColor(isDarkBasemap, palette)))
+}
+
+/** Between the route and the stops. [routeOffset] is for the stretch left out, which lies on the route. */
+internal fun installDetourLines(style: Style, isDarkBasemap: Boolean, routeOffset: Expression, palette: RouteColorPalette) {
     if (style.getLayer(MapLibreTransitIds.DETOUR_REPLACED_LAYER) != null) return
     val dimmed = Expression.switchCase(
         Expression.eq(Expression.get("dimmed"), Expression.literal(true)),
         Expression.literal(0.18f),
         Expression.literal(1f),
     )
-    fun line(id: String, kind: String, color: String, width: Expression, cap: String = Property.LINE_CAP_ROUND) =
+    fun line(id: String, kind: String, offset: Expression, width: Expression, cap: String = Property.LINE_CAP_ROUND) =
         LineLayer(id, MapLibreTransitIds.DETOUR_SOURCE).withFilter(isKind(kind)).withProperties(
-            PropertyFactory.lineColor(color),
             PropertyFactory.lineWidth(width),
             PropertyFactory.lineOffset(offset),
             PropertyFactory.lineCap(cap),
@@ -71,33 +97,48 @@ internal fun installDetourLines(style: Style, isDarkBasemap: Boolean, offset: Ex
         )
     // The stretch left out keeps its place but loses its colour
     style.addLayer(
-        line(
-            MapLibreTransitIds.DETOUR_REPLACED_LAYER, KIND_REPLACED,
-            if (isDarkBasemap) "#475063" else "#B4BCC8", widthByZoom(3.0f, 4.3f, 6.0f), Property.LINE_CAP_BUTT,
-        ),
+        line(MapLibreTransitIds.DETOUR_REPLACED_LAYER, KIND_REPLACED, routeOffset, widthByZoom(3.0f, 4.3f, 6.0f), Property.LINE_CAP_BUTT)
+            .withProperties(PropertyFactory.lineColor(if (isDarkBasemap) "#475063" else "#B4BCC8")),
     )
     style.addLayer(
-        line(
-            MapLibreTransitIds.DETOUR_CASING_LAYER, KIND_PATH,
-            if (isDarkBasemap) "rgba(7, 10, 17, 0.90)" else "rgba(255, 255, 255, 0.95)", widthByZoom(5.6f, 7.8f, 11.4f),
-        ),
+        line(MapLibreTransitIds.DETOUR_CASING_LAYER, KIND_PATH, detourOffset(), widthByZoom(4.8f, 10.0f, 14.6f))
+            .withProperties(PropertyFactory.lineColor(if (isDarkBasemap) "#0B0F17" else "#FFFFFF")),
     )
     style.addLayer(
-        line(
-            MapLibreTransitIds.DETOUR_LINE_LAYER, KIND_PATH,
-            if (isDarkBasemap) DETOUR_ON_DARK else DETOUR_ON_LIGHT, widthByZoom(3.2f, 4.8f, 6.8f),
-        ),
+        line(MapLibreTransitIds.DETOUR_EDGE_LAYER, KIND_PATH, detourOffset(), widthByZoom(4.0f, 8.4f, 12.4f))
+            .withProperties(PropertyFactory.lineColor(if (isDarkBasemap) DETOUR_ON_DARK else DETOUR_ON_LIGHT)),
     )
     style.addLayer(
-        line(MapLibreTransitIds.DETOUR_STRIPES_LAYER, KIND_PATH, "#FFFFFF", widthByZoom(1.5f, 2.3f, 3.3f), Property.LINE_CAP_BUTT)
-            .withProperties(PropertyFactory.lineDasharray(arrayOf(2.2f, 2.6f))),
+        line(MapLibreTransitIds.DETOUR_LINE_LAYER, KIND_PATH, detourOffset(), widthByZoom(2.2f, 5.0f, 7.6f))
+            .withProperties(PropertyFactory.lineColor(detourColor(isDarkBasemap, palette))),
     )
 }
 
 /** Above the stops of the line, below the vehicles. */
 internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
     if (style.getLayer(MapLibreTransitIds.DETOUR_STOPS_LAYER) != null) return
-    for ((id, bitmap) in detourStopIcons(isDarkBasemap)) style.addImage(id, bitmap, false)
+    for ((id, bitmap) in detourIcons(isDarkBasemap)) style.addImage(id, bitmap, false)
+    style.addLayer(
+        SymbolLayer(MapLibreTransitIds.DETOUR_ARROWS_LAYER, MapLibreTransitIds.DETOUR_SOURCE)
+            .withFilter(Expression.all(isKind(KIND_PATH), Expression.eq(Expression.get("dimmed"), Expression.literal(false))))
+            .withProperties(
+                PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+                PropertyFactory.symbolSpacing(30f),
+                PropertyFactory.iconImage(ICON_ARROW),
+                PropertyFactory.iconSize(widthByZoom(0.48f, 1f, 1.42f)),
+                // Scaled with the arrow, as the line's own offset is with the zoom: it stays on its line
+                PropertyFactory.iconOffset(
+                    Expression.switchCase(
+                        Expression.eq(Expression.toNumber(Expression.get("offsetSign")), Expression.literal(1)),
+                        Expression.literal(arrayOf<Any>(0f, ARROW_OFFSET)),
+                        Expression.literal(arrayOf<Any>(0f, 0f)),
+                    ),
+                ),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.iconPadding(0f),
+            ),
+    )
     style.addLayer(
         SymbolLayer(MapLibreTransitIds.DETOUR_LABEL_LAYER, MapLibreTransitIds.DETOUR_SOURCE)
             .withFilter(isKind(KIND_PATH))
@@ -106,7 +147,8 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
                 PropertyFactory.textField(Expression.get("label")),
                 PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
                 PropertyFactory.textSize(12f),
-                PropertyFactory.textOffset(arrayOf(0f, -1.15f)),
+                PropertyFactory.textMaxAngle(20f),
+                PropertyFactory.textOffset(arrayOf(0f, -1.95f)),
                 PropertyFactory.textColor(if (isDarkBasemap) "#FFB4A3" else "#A8240F"),
                 PropertyFactory.textHaloColor(if (isDarkBasemap) "rgba(8, 11, 16, 0.92)" else "rgba(255, 255, 255, 0.95)"),
                 PropertyFactory.textHaloWidth(1.8f),
@@ -117,11 +159,11 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
             .withFilter(isKind(KIND_STOP))
             .withProperties(
                 PropertyFactory.iconImage(Expression.get("icon")),
-                PropertyFactory.iconSize(widthByZoom(0.55f, 0.8f, 1.15f)),
+                PropertyFactory.iconSize(widthByZoom(0.6f, 0.86f, 1.2f)),
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
                 PropertyFactory.iconOpacity(
-                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11.6, 0f), Expression.stop(12.4, 1f)),
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12.4, 0f), Expression.stop(13.0, 1f)),
                 ),
                 // Names only from close, and only of the stops the line gains: "?" where nobody has confirmed them
                 PropertyFactory.textField(
@@ -130,7 +172,7 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
                 PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
                 PropertyFactory.textSize(11f),
                 PropertyFactory.textAnchor(Property.TEXT_ANCHOR_LEFT),
-                PropertyFactory.textOffset(arrayOf(1.0f, 0f)),
+                PropertyFactory.textOffset(arrayOf(1.25f, 0f)),
                 PropertyFactory.textOptional(true),
                 PropertyFactory.textColor(if (isDarkBasemap) "#FFB4A3" else "#A8240F"),
                 PropertyFactory.textHaloColor(if (isDarkBasemap) "rgba(8, 11, 16, 0.92)" else "rgba(255, 255, 255, 0.95)"),
@@ -145,6 +187,7 @@ internal fun buildDetourFeatureCollection(
     highlightedDirectionId: Int?,
     dimAll: Boolean,
     showStops: Boolean,
+    colorByDirection: Boolean = true,
 ): FeatureCollection {
     val features = detours.flatMap { detour ->
         val isOther = highlightedDirectionId != null && detour.directionId != highlightedDirectionId
@@ -154,8 +197,9 @@ internal fun buildDetourFeatureCollection(
             Feature.fromGeometry(LineString.fromLngLats(points.map { Point.fromLngLat(it.lon, it.lat) })).apply {
                 addStringProperty("kind", kind)
                 addNumberProperty("offsetSign", offsetSign)
+                addNumberProperty("dir", if (colorByDirection) detour.directionId else 0)
                 addBooleanProperty("dimmed", isDimmed)
-                if (kind == KIND_PATH) addStringProperty("label", if (isDimmed) "" else tr("deviazione · percorso stimato", "detour · estimated route"))
+                if (kind == KIND_PATH) addStringProperty("label", if (isDimmed) "" else tr("percorso stimato", "estimated route"))
             }
         fun stop(it: DetourStop, icon: String, label: String) =
             Feature.fromGeometry(Point.fromLngLat(it.stop.lon, it.stop.lat)).apply {
@@ -188,63 +232,86 @@ internal fun DetourLayerEffect(
     highlightedDirectionId: Int?,
     dimAll: Boolean,
     showStops: Boolean,
+    colorByDirection: Boolean,
     isMapAlive: () -> Boolean,
 ) {
-    LaunchedEffect(activeStyle, styleReadyTick, detours, bothDirections, highlightedDirectionId, dimAll, showStops) {
+    LaunchedEffect(activeStyle, styleReadyTick, detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         runCatching {
             style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DETOUR_SOURCE)
-                ?.setGeoJson(buildDetourFeatureCollection(detours, bothDirections, highlightedDirectionId, dimAll, showStops))
+                ?.setGeoJson(buildDetourFeatureCollection(detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection))
         }
     }
 }
 
-/** Left out: grey with a cross. Served for now: full. Perhaps served: hollow with dashes. Three shapes, not only three colours. */
-private fun detourStopIcons(isDarkBasemap: Boolean): Map<String, Bitmap> {
-    val red = AndroidColor.parseColor(if (isDarkBasemap) DETOUR_ON_DARK else DETOUR_ON_LIGHT)
-    val ground = if (isDarkBasemap) AndroidColor.parseColor("#0E131B") else AndroidColor.WHITE
-    val grey = AndroidColor.parseColor(if (isDarkBasemap) "#9AA4B5" else "#6B7484")
+/**
+ * Discs with a sign one can read: cross for a stop left out, tick for one GTT says is served, question mark for one the bus only passes.
+ * Three signs, not only three colours. A white ring keeps them apart from the line under them.
+ */
+private fun detourIcons(isDarkBasemap: Boolean): Map<String, Bitmap> {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
-    fun icon(draw: (Canvas, Paint, Float) -> Unit): Bitmap {
-        val size = (18f * density).roundToInt().coerceAtLeast(18)
+    val ink = AndroidColor.parseColor("#0E131B")
+    fun bitmap(sizeDp: Float, draw: (Canvas, Paint, Float) -> Unit): Bitmap {
+        val size = (sizeDp * density).roundToInt().coerceAtLeast(8)
         return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
             it.density = (density * 160f).roundToInt()
-            draw(Canvas(it), Paint(Paint.ANTI_ALIAS_FLAG), size / 2f)
+            draw(Canvas(it), Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }, size / 2f)
         }
     }
-    fun Canvas.disc(paint: Paint, c: Float, radius: Float, color: Int) {
+    fun disc(color: Int, onDisc: Int = AndroidColor.WHITE, sign: (Canvas, Paint, Float) -> Unit) = bitmap(23f) { canvas, paint, c ->
         paint.style = Paint.Style.FILL
+        paint.color = AndroidColor.argb(70, 0, 0, 0)
+        canvas.drawCircle(c, c * 1.04f, c * 0.95f, paint)
+        paint.color = AndroidColor.WHITE
+        canvas.drawCircle(c, c, c * 0.92f, paint)
         paint.color = color
-        drawCircle(c, c, radius, paint)
-    }
-    fun Paint.stroke(color: Int, width: Float) {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = width
-        this.color = color
+        canvas.drawCircle(c, c, c * 0.75f, paint)
+        paint.style = Paint.Style.STROKE
+        if (onDisc != AndroidColor.WHITE) {
+            paint.strokeWidth = c * 0.14f
+            paint.color = onDisc
+            canvas.drawCircle(c, c, c * 0.75f, paint)
+        }
+        paint.strokeWidth = c * 0.2f
+        paint.color = onDisc
+        sign(canvas, paint, c)
     }
     return mapOf(
-        ICON_SKIPPED to icon { canvas, paint, c ->
-            canvas.disc(paint, c, c * 0.92f, ground)
-            paint.stroke(grey, c * 0.2f)
-            canvas.drawCircle(c, c, c * 0.76f, paint)
+        ICON_ARROW to bitmap(13.5f) { canvas, paint, c ->
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = c * 0.34f
+            // White fades on the bright colours of the dark map
+            paint.color = if (isDarkBasemap) ink else AndroidColor.WHITE
+            val tip = android.graphics.Path().apply {
+                moveTo(c * 0.72f, c * 0.5f)
+                lineTo(c * 1.3f, c)
+                lineTo(c * 0.72f, c * 1.5f)
+            }
+            canvas.drawPath(tip, paint)
+        },
+        ICON_SKIPPED to disc(AndroidColor.parseColor("#5B6475")) { canvas, paint, c ->
             val arm = c * 0.3f
             canvas.drawLine(c - arm, c - arm, c + arm, c + arm, paint)
             canvas.drawLine(c - arm, c + arm, c + arm, c - arm, paint)
         },
-        ICON_SERVED to icon { canvas, paint, c ->
-            canvas.disc(paint, c, c * 0.92f, AndroidColor.WHITE)
-            canvas.disc(paint, c, c * 0.72f, red)
-            canvas.disc(paint, c, c * 0.26f, AndroidColor.WHITE)
+        ICON_SERVED to disc(AndroidColor.parseColor("#0A7F4F")) { canvas, paint, c ->
+            canvas.drawPath(
+                android.graphics.Path().apply {
+                    moveTo(c * 0.64f, c * 1.03f)
+                    lineTo(c * 0.9f, c * 1.28f)
+                    lineTo(c * 1.37f, c * 0.74f)
+                },
+                paint,
+            )
         },
-        ICON_MAYBE to icon { canvas, paint, c ->
-            canvas.disc(paint, c, c * 0.92f, ground)
-            paint.stroke(red, c * 0.24f)
-            paint.strokeCap = Paint.Cap.BUTT
-            val arc = (2.0 * Math.PI * c * 0.72f / 12.0).toFloat()
-            paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(arc, arc), 0f)
-            canvas.drawCircle(c, c, c * 0.72f, paint)
+        // Hollow: on the orange line a full orange one got lost
+        ICON_MAYBE to disc(AndroidColor.WHITE, onDisc = ink) { canvas, paint, c ->
+            paint.style = Paint.Style.FILL
+            paint.textAlign = Paint.Align.CENTER
+            paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            paint.textSize = c * 1.16f
+            canvas.drawText("?", c, c - (paint.ascent() + paint.descent()) / 2f, paint)
         },
     )
 }

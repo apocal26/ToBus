@@ -31,7 +31,8 @@ internal object MapLibreTransitIds {
     const val DETOUR_REPLACED_LAYER = "tobus-detour-replaced"
     const val DETOUR_CASING_LAYER = "tobus-detour-casing"
     const val DETOUR_LINE_LAYER = "tobus-detour-line"
-    const val DETOUR_STRIPES_LAYER = "tobus-detour-stripes"
+    const val DETOUR_EDGE_LAYER = "tobus-detour-edge"
+    const val DETOUR_ARROWS_LAYER = "tobus-detour-arrows"
     const val DETOUR_LABEL_LAYER = "tobus-detour-label"
     const val DETOUR_STOPS_LAYER = "tobus-detour-stops"
 
@@ -272,6 +273,7 @@ internal fun applyTransitPaletteToStyle(
     val isStopFav = Expression.eq(Expression.get("isFav"), Expression.literal(true))
     style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.lineColor(routeColorExpr))
     style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.lineColor(routeGlowExpr))
+    applyDetourPalette(style, isDarkBasemap, palette)
     style.getLayer(MapLibreTransitIds.BUSES_SELECTED_HALO_LAYER)?.setProperties(
         PropertyFactory.circleColor(palette.primaryHex),
         PropertyFactory.circleStrokeColor(if (isDarkBasemap) "#FFFFFF" else "#0F172A"),
@@ -429,7 +431,7 @@ internal fun installTransitLayers(
         )
     }
 
-    installDetourLines(style, isDarkBasemap, routeOffsetExpr)
+    installDetourLines(style, isDarkBasemap, routeOffsetExpr, palette)
 
     if (style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER) == null) {
         style.addLayer(
