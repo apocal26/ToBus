@@ -1,0 +1,108 @@
+"""python3 -m unittest discover tools/detours. The data are real: line 68 on 25/12/2026, whose detour GTT has put in its own timetable, so
+that the right answer is known. Here GTT's old route plays the normal one."""
+import gzip
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine
+import notices
+import stops
+
+DATA = json.load(gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "line68.json.gz"), "rt"))
+NORMAL = engine.Path([engine.xy(p) for p in DATA["normal"]])
+REAL = engine.Path([engine.xy(p) for p in DATA["real"]])
+TRACKS = {v: [(t, engine.xy((a, b))) for t, a, b in x] for v, x in DATA["tracks"].items()}
+STREETS = engine.Streets(DATA["ways"])
+
+
+def found(tracks, route=NORMAL):
+    return [p for v, tr in tracks.items() for p in engine.passages(v, tr, route)]
+
+
+class Drawing(unittest.TestCase):
+    def test_the_vehicles_draw_the_detour_gtt_really_drives(self):
+        detours = engine.detours(found(TRACKS), NORMAL, STREETS)
+        self.assertEqual(1, len(detours))
+        d = detours[0]
+        self.assertGreaterEqual(len({p.vehicle for p in d.supporters}), 5)
+        self.assertLess(max(REAL.distance(p) for p in d.line.dense()), engine.OFF)
+
+    def test_on_its_own_route_there_is_nothing_to_draw(self):
+        self.assertEqual([], engine.detours(found(TRACKS, REAL), REAL, STREETS))
+
+    def test_two_vehicles_are_not_enough(self):
+        two = dict(sorted(TRACKS.items(), key=lambda x: -len(x[1]))[:2])
+        self.assertTrue(found(two))
+        self.assertEqual([], engine.detours(found(two), NORMAL, STREETS))
+
+    def test_the_other_direction_does_not_count(self):
+        back = engine.Path(NORMAL.points[::-1])
+        for d in engine.detours(found(TRACKS), NORMAL, STREETS):
+            for p in found(TRACKS, back):
+                self.assertIsNone(engine.judge(p, NORMAL, d.line, d.start, d.end))
+
+    def test_vehicles_back_on_the_normal_route_are_noticed(self):
+        d = engine.detours(found(TRACKS), NORMAL, STREETS)[0]
+        self.assertEqual([], [t for tr in TRACKS.values() for t in engine.stayed(tr, NORMAL, d.start, d.end, d.line)])
+        # one vehicle driving the normal route from end to end, a position every 150 m and 30 s
+        normal = [(i * 30, NORMAL.at(m)) for i, m in enumerate(range(int(d.start) - 450, int(d.end) + 450, 150))]
+        self.assertEqual(1, len(engine.stayed(normal, NORMAL, d.start, d.end, d.line)))
+
+    def test_crossing_the_route_does_not_end_the_detour(self):
+        route = engine.Path([(0.0, 0.0), (3000.0, 0.0), (3000.0, 600.0), (1500.0, 600.0), (1500.0, -600.0), (6000.0, -600.0)])
+        way = [(300.0, 0.0), (450.0, 0.0), (600.0, 0.0), (600.0, -150.0), (900.0, -300.0), (1200.0, -300.0), (1500.0, -300.0),
+               (1800.0, -300.0), (2100.0, -300.0), (2100.0, -450.0), (2100.0, -600.0), (2250.0, -600.0), (2400.0, -600.0)]
+        p = engine.passages("1", [(i * 30, q) for i, q in enumerate(way)], route)
+        self.assertEqual(1, len(p))
+        self.assertEqual((2100.0, -600.0), p[0].points[-1])
+
+
+class Stops(unittest.TestCase):
+    def test_the_stops_served_for_the_time_being_are_gtts(self):
+        d = engine.detours(found(TRACKS), NORMAL, STREETS)[0]
+        codes = {s["id"]: s["code"] for s in DATA["stops"]}
+        others = [(s["id"], engine.xy(s["at"])) for s in DATA["stops"] if set(s["lines"]) - {"68U"}]
+        shown = {codes[e.stop] for e in stops.extra(d, others, set())}
+        self.assertTrue(shown)
+        self.assertLessEqual(shown, set(DATA["served"]))
+        # positions alone never confirm a stop
+        self.assertFalse(any(e.declared for e in stops.extra(d, others, set())))
+
+
+class Notices(unittest.TestCase):
+    def notice(self, text, title="Linea 94 deviata", periods=()):
+        return notices.Notice("a", {"94U"}, title, text, list(periods))
+
+    def test_streets(self):
+        self.assertTrue(notices.names_street(DATA["notice"], "Corso Regina Margherita"))
+        self.assertTrue(notices.names_street("per corso Ferraris, percorso normale", "Corso Galileo Ferraris"))
+        self.assertTrue(notices.names_street("corso Vittorio Emanuele II (carreggiata centrale)", "Corso Vittorio Emanuele II"))
+        self.assertFalse(notices.names_street(DATA["notice"], "Via Tiepolo"))
+
+    def test_a_date_is_not_a_repetition(self):
+        self.assertTrue(notices.may_detour(self.notice("Da mercoledi' 16 settembre 2026 dalle ore 10 e sino a nuove comunicazioni."), 0))
+        self.assertTrue(notices.may_detour(self.notice("dalle ore 18.00 di mercoledì 28 aprile 2026 e sino a nuove comunicazioni"), 0))
+
+    def test_part_time_detours_keep_the_plain_notice(self):
+        for text in ("Tutti i mercoledì dal 13 settembre 2023 dalle ore 6.00 alle ore 15.45 circa",
+                     "Da sabato 24 ottobre 2026 dalle ore 17.30 alle ore 6.00.",
+                     "sino a nuove comunicazioni le corse serali dopo ore 20.00."):
+            self.assertFalse(notices.may_detour(self.notice(text), 0), text)
+
+    def test_expired_notices_do_not_count(self):
+        self.assertFalse(notices.may_detour(self.notice("deviata", periods=[(10, 20)]), 30))
+        self.assertTrue(notices.may_detour(self.notice("deviata", periods=[(10, 40)]), 30))
+
+    def test_stops_in_the_text(self):
+        added, off, every = notices.stop_numbers(self.notice(
+            "Saranno effettuate tutte le fermate esistenti sul percorso deviato, ad eccezione della fermata n. 3286 “Ferrucci”, sita in corso X."))
+        self.assertEqual((set(), {"3286"}, True), (added, off, every))
+        self.assertEqual(({"490"}, set(), False), notices.stop_numbers(self.notice("E' effettuata la fermata n. 490 “Panetti”, in via Artom.")))
+        self.assertEqual((set(), {"2794"}, False), notices.stop_numbers(self.notice("saranno sospese le fermate numero 2794 denominata X")))
+
+
+if __name__ == "__main__":
+    unittest.main()
