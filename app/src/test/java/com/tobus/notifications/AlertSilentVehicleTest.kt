@@ -15,6 +15,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.network.GttRouteGeometryService
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -61,6 +62,15 @@ class AlertSilentVehicleTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         prefs.upsertStopArrivalAlertRule(rule)
         prefs.upsertActiveLiveTrackState(track)
+        // The real route of line 12, put where the app keeps the routes already read. Without it these tests downloaded GTT's
+        // timetable, and failed on 26/12/2026 when it did not answer. In memory and not on disk: the repository is one for all
+        // the tests, and goes on using the folder of the first
+        val today = GttRouteGeometryService.formatRomeYyyyMmDd(System.currentTimeMillis())
+        val route = javaClass.getResource("/routes/line12_outbound_20261226.json")!!.readText()
+        val memory = GttRouteGeometryService::class.java.getDeclaredField("routeMemoryCache").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (memory.get(GttRealtimeRepository.getInstance(app).routeGeometryService) as MutableMap<String, List<RoutePattern>>)["12_$today"] =
+            GttRouteGeometryService.parseCachedPatterns(route)
     }
 
     @After
@@ -78,7 +88,7 @@ class AlertSilentVehicleTest {
         return shadowOf(manager).allNotifications.singleOrNull()
     }
 
-    /** A real stop of line 12 and a vehicle on its path at [metersBefore] it, both from the timetable inside the app. */
+    /** A real stop of line 12 and a vehicle on its path at [metersBefore] it, both from GTT's timetable of 26/12/2026. */
     private fun busOnLine12(metersBefore: ClosedRange<Double>): Triple<BusVehicle, StopArrivalAlertRule, RoutePattern> {
         val path = runBlocking { GttRealtimeRepository.getInstance(app).fetchRoutePatterns("12") }.first { it.directionId == 0 }
         fun along(lat: Double, lon: Double) = GttFleetAnalyzer.projectAlongPolyline(lat, lon, path.points)!!.alongMeters
