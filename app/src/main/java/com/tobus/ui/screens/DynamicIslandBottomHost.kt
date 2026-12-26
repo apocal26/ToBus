@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
@@ -308,7 +309,7 @@ fun CompactDynamicIslandDockAndInspector(
         uiState.stopArrivalAlertRules.filter { it.isOneShot }
     }
 
-    val dockWidth = computeBottomBarWidth(LocalDensity.current.fontScale)
+    val dockWidth = computeBottomBarWidth(LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp.dp)
 
     DynamicIslandMorphContainer(
         isExpanded = isExpanded,
