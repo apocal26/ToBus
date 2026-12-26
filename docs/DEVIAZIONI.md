@@ -26,11 +26,15 @@ Nessuna chiave, nessuna intelligenza artificiale, nessun credito: solo Python se
 
 Se una regola manca, resta l'avviso GTT di sempre. Arrivi, mezzi e avvisi di arrivo non usano mai questi dati.
 
+## Come si legge sulla mappa
+
+La strada deviata tiene il **colore del suo verso**, con un bordo rosso e frecce nel senso di marcia; il tratto non percorso diventa grigio. Tutta rossa non andava bene: dove i due versi passano nella stessa via non si distinguevano.
+
 ## Le fermate
 
-- **Saltata** (croce grigia): fermata della linea lontana dalla strada nuova. Il testo dice "probabilmente non passa da qui".
-- **Servita per ora** (cerchio pieno): lo scrive GTT nell'avviso.
-- **Non confermata** (cerchio tratteggiato): fermata di altre linee sul lato giusto della strada nuova. Mai chiamarla "servita": una sosta non lo prova, perché i mezzi si fermano spesso anche ai semafori.
+- **Saltata** (✕ su grigio): fermata della linea lontana dalla strada nuova. Il testo dice "probabilmente non passa da qui".
+- **Servita per ora** (✓ su verde): lo scrive GTT nell'avviso.
+- **Non confermata** (? su bianco): fermata di altre linee sul lato giusto della strada nuova. Mai chiamarla "servita": una sosta non lo prova, perché i mezzi si fermano spesso anche ai semafori.
 
 ## Misure (mezzi veri del 25/12/2026, giorno festivo)
 
