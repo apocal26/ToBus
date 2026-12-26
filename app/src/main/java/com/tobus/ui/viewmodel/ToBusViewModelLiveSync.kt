@@ -235,6 +235,8 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         )
                     }
                     syncLinePickerState()
+                    // On its own: a slow GitHub must not hold back the vehicles
+                    viewModelScope.launch { _drawnDetours.value = repository.drawnDetours(evalNowMillis) }
                     resolveMissingVehicleStopNames(filtered)
                     if (_uiState.value.selectedVehicleId != null) {
                         syncSelectedBusTerminusDepartureImpl()

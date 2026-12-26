@@ -94,6 +94,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     val longRunningAlerts: StateFlow<List<com.tobus.data.model.ServiceAlertInfo>> =
         repository.longRunningAlertsFlow.asStateFlow()
 
+    internal val _drawnDetours = MutableStateFlow<List<com.tobus.data.model.DrawnDetour>>(emptyList())
+    /** Of every line, not only the one on the map: a stop card also speaks of the others. */
+    val drawnDetours: StateFlow<List<com.tobus.data.model.DrawnDetour>> = _drawnDetours.asStateFlow()
+
     internal val _pollProgress = MutableStateFlow(0f)
     val pollProgress: StateFlow<Float> = _pollProgress.asStateFlow()
 

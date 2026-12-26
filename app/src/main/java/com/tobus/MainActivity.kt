@@ -120,6 +120,7 @@ import com.tobus.ui.viewmodel.ToBusViewModel
 import com.tobus.map.MapTileManager
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalLiveNotifier
+import com.tobus.ui.components.LocalDrawnDetours
 import com.tobus.ui.components.CrashDiagnosticsDialog
 import com.tobus.ui.components.PostCrashAlertBanner
 import com.tobus.ui.components.clearMapLibreSpriteCaches
@@ -315,6 +316,7 @@ private fun ToBusApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val longRunningAlerts by viewModel.longRunningAlerts.collectAsStateWithLifecycle()
+    val drawnDetours by viewModel.drawnDetours.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = LocalContext.current
     // Observe device configuration and debug locale override so language changes recompose cleanly
@@ -761,6 +763,7 @@ private fun ToBusApp(
     CompositionLocalProvider(
         LocalToBusReducedMotion provides isReducedMotion,
         LocalGlassQuality provides rememberGlassQuality(isLowRamDevice),
+        LocalDrawnDetours provides drawnDetours,
     ) {
     key(debugLocaleMode) {
     ToBusTheme(

@@ -1,0 +1,163 @@
+package com.tobus.data.network
+
+import androidx.test.core.app.ApplicationProvider
+import com.tobus.data.model.DetourAtStop
+import com.tobus.data.model.DrawnDetours
+import com.tobus.data.model.GeoPoint
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.components.buildDetourFeatureCollection
+import com.tobus.ui.screens.detourStopText
+import com.tobus.data.model.AppLocale
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The road is that of line 94 towards via Biscaretti at the end of 2026: corso Vittorio, corso Ferrucci, via Monginevro. */
+@RunWith(RobolectricTestRunner::class)
+class DrawnDetoursTest {
+    private val now = 1_798_270_000L
+    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    // The normal route runs north to south; the detour leaves it to the east and comes back 1 km later
+    private val route = (0..30).map { GeoPoint(45.0800 - it * 0.001, 7.6500) }
+    private val pattern = RoutePattern(id = "p", name = "94", directionId = 0, segments = listOf(route))
+    private val road = listOf(45.0750 to 7.6500, 45.0750 to 7.6550, 45.0660 to 7.6550, 45.0660 to 7.6500)
+
+    private fun file(
+        checked: Long = now - 3600,
+        seen: Long = now - 7200,
+        path: List<Pair<Double, Double>> = road,
+        version: Int = 1,
+        until: Long = 0,
+    ) = """{"version":$version,"checked":$checked,"credits":"x","detours":[
+        {"id":"broken"},
+        {"id":"a","line":"94","route":"94U","direction":0,"notice":"n1","until":$until,"seen":$seen,"vehicles":5,"passages":8,
+         "path":${path.map { "[${it.first},${it.second}]" }},"replaced":[[45.0750,7.65],[45.0660,7.65]],
+         "skipped":[{"id":"1","code":"1001","name":"UNO","at":[45.07,7.65]}],
+         "extra":[{"id":"2","code":"0490","name":"DUE","at":[45.07,7.655],"declared":true},
+                  {"id":"3","code":"491","name":"TRE","at":[45.068,7.655],"declared":false}]}]}"""
+
+    private fun parse(json: String) = DrawnDetours.parse(json, GtfsRtProtobufParser::normalizeGttLineCode, now)
+
+    @Before
+    fun setUp() {
+        AppLocale.setTestLocaleOverride(true)
+        DetourFeed.resetForTest()
+        File(context.filesDir, "detours.json").delete()
+    }
+
+    @After
+    fun tearDown() = AppLocale.setTestLocaleOverride(null)
+
+    @Test
+    fun aBrokenDetourDoesNotHideTheOthers() {
+        val detour = parse(file()).single()
+        assertEquals("94", detour.lineCode)
+        assertEquals(4, detour.path.size)
+        assertEquals(listOf(true, false), detour.extraStops.map { it.isDeclaredByGtt })
+    }
+
+    @Test
+    fun oldUnknownOrUnreadableFilesDrawNothing() {
+        assertTrue(parse(file(checked = now - 49 * 3600)).isEmpty())
+        assertTrue(parse(file(seen = now - 8 * 86_400)).isEmpty())
+        assertTrue(parse(file(version = 2)).isEmpty())
+        assertTrue(parse("404: Not Found").isEmpty())
+        assertTrue(parse("{}").isEmpty())
+    }
+
+    @Test
+    fun theDrawingGoesAwayWithTheNoticeOfGtt() {
+        val detours = parse(file())
+        val notice = ServiceAlertInfo("n1", "Linea 94 deviata", "", setOf("94"))
+        assertEquals(1, DrawnDetours.stillAnnounced(detours, listOf(notice), now).size)
+        assertEquals(0, DrawnDetours.stillAnnounced(detours, listOf(notice.copy(id = "other")), now).size)
+        assertEquals(0, DrawnDetours.stillAnnounced(detours, emptyList(), now).size)
+        // GTT not answering is not GTT withdrawing it
+        assertEquals(1, DrawnDetours.stillAnnounced(detours, null, now).size)
+        assertEquals(0, DrawnDetours.stillAnnounced(parse(file(until = now - 1)), null, now).size)
+    }
+
+    @Test
+    fun itIsDrawnOnlyWhereItFitsTheRouteOnTheMap() {
+        val detours = parse(file())
+        assertEquals(1, DrawnDetours.fitting(detours, "94", listOf(pattern)).size)
+        assertEquals("another line", 0, DrawnDetours.fitting(detours, "9", listOf(pattern)).size)
+        assertEquals("other direction", 0, DrawnDetours.fitting(detours, "94", listOf(pattern.copy(directionId = 1))).size)
+        assertEquals("route driven the other way", 0, DrawnDetours.fitting(detours, "94", listOf(pattern.copy(segments = listOf(route.reversed())))).size)
+        assertEquals("ends away from the route", 0, DrawnDetours.fitting(parse(file(path = road.map { it.first to it.second + 0.002 })), "94", listOf(pattern)).size)
+    }
+
+    @Test
+    fun nothingIsDrawnWhenTheTimetableAlreadyHasTheDetour() {
+        val updated = route.take(6) + road.map { GeoPoint(it.first, it.second) } + route.drop(15)
+        assertEquals(0, DrawnDetours.fitting(parse(file()), "94", listOf(pattern.copy(segments = listOf(updated)))).size)
+    }
+
+    @Test
+    fun aStopIsNeverCalledServedWithoutGtt() {
+        val detours = parse(file())
+        assertEquals(DetourAtStop.Kind.SKIPPED, DrawnDetours.at("1001", detours).single().kind)
+        assertEquals("zeros in front do not count", DetourAtStop.Kind.SERVED_FOR_NOW, DrawnDetours.at("490", detours).single().kind)
+        val maybe = DrawnDetours.at("491", detours)
+        assertEquals("Linea 94 deviata: passa da qui, fermata non confermata.", detourStopText(maybe))
+        assertTrue(DrawnDetours.at("7", detours).isEmpty())
+        assertTrue(DrawnDetours.at("", detours).isEmpty())
+    }
+
+    @Test
+    fun theMapGetsTheRoadTheStretchLeftOutAndTheStops() {
+        fun kinds(highlighted: Int?, stops: Boolean = true) =
+            buildDetourFeatureCollection(parse(file()), true, highlighted, dimAll = false, showStops = stops)
+                .features().orEmpty().map { it.getStringProperty("kind") }
+        assertEquals(listOf("replaced", "path", "stop", "stop", "stop"), kinds(null))
+        assertEquals("the other direction is chosen", listOf("replaced", "path"), kinds(1))
+        assertEquals(listOf("replaced", "path"), kinds(null, stops = false))
+    }
+
+    @Test
+    fun theFileIsAskedEveryTwoHoursAndTheLastOneStaysIfGitHubFails() {
+        val answers = listOf("200 OK" to file(), "500 Error" to "")
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress()).use { server ->
+            kotlin.concurrent.thread(isDaemon = true) {
+                runCatching {
+                    while (true) server.accept().use { socket ->
+                        val lines = socket.getInputStream().bufferedReader()
+                        while (lines.readLine().orEmpty().isNotEmpty()) Unit
+                        val (status, body) = answers[asked.getAndIncrement().coerceAtMost(1)]
+                        socket.getOutputStream().write(
+                            "HTTP/1.1 $status\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray(),
+                        )
+                    }
+                }
+            }
+            val url = "http://127.0.0.1:${server.localPort}/detours.json"
+            fun at(seconds: Long) = runBlocking { DetourFeed.current(context, seconds * 1000L, url).size }
+            assertEquals(1, at(now))
+            assertEquals(1, at(now + 3600))
+            assertEquals(1, asked.get())
+            assertEquals(1, at(now + 3 * 3600))
+            assertEquals(1, at(now + 3 * 3600 + 60))
+            assertEquals("a failure is not tried again at once", 2, asked.get())
+        }
+    }
+
+    @Test
+    fun itIsOffForUsersUntilTheWeekdayCheck() {
+        ToBusPreferences.getInstance(context).setDetourTrialEnabled(false)
+        assertFalse(DetourFeed.isEnabled(context))
+        ToBusPreferences.getInstance(context).setDetourTrialEnabled(true)
+        assertTrue(DetourFeed.isEnabled(context))
+        ToBusPreferences.getInstance(context).setDetourTrialEnabled(false)
+    }
+}

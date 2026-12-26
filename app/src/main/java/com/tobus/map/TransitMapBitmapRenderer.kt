@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -14,6 +15,8 @@ import android.graphics.Shader
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.DrawnDetour
+import com.tobus.data.model.DrawnDetours
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.MapStyle
@@ -69,6 +72,7 @@ object TransitMapBitmapRenderer {
         cornerRadiusDp: Float = 26f,
         widgetConfig: WidgetMapConfig? = null,
         userLocation: GeoPoint? = null,
+        detours: List<DrawnDetour> = emptyList(),
     ): Bitmap {
         val safeW = widthPx.coerceIn(280, 1280)
         val safeH = heightPx.coerceIn(220, 1080)
@@ -218,6 +222,16 @@ object TransitMapBitmapRenderer {
                 primaryArgb = palette.lineArgb(0, effectiveMapStyle.isDark),
                 secondaryArgb = palette.lineArgb(1, effectiveMapStyle.isDark),
                 routeGlowAlpha = markerMetrics.routeGlowAlpha,
+                scale = scale,
+            )
+            drawDetours(
+                canvas = canvas,
+                widthPx = safeW,
+                heightPx = safeH,
+                camera = camera,
+                detours = DrawnDetours.fitting(detours, settings.selectedLine, visiblePatterns),
+                isDark = effectiveMapStyle.isDark,
+                bothDirections = visiblePatterns.distinctBy { it.directionId }.size > 1,
                 scale = scale,
             )
         }
@@ -1166,6 +1180,51 @@ object TransitMapBitmapRenderer {
         for ((path, baseColor) in lines) {
             strokePaint.color = baseColor
             canvas.drawPath(path, strokePaint)
+        }
+    }
+
+    /** As on the map of the app: the stretch left out loses its colour, the detour is red with white stripes. */
+    private fun drawDetours(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        detours: List<DrawnDetour>,
+        isDark: Boolean,
+        bothDirections: Boolean,
+        scale: Float,
+    ) {
+        if (detours.isEmpty()) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
+        fun pathOf(points: List<GeoPoint>): Path {
+            val xy = FloatArray(points.size * 2)
+            points.forEachIndexed { i, p ->
+                val (x, y) = WebMercator.latLonToScreenOffset(p.lat, p.lon, camera, widthPx.toFloat(), heightPx.toFloat())
+                xy[2 * i] = x
+                xy[2 * i + 1] = y
+            }
+            val placed = if (bothDirections) shiftToTheRight(xy, 1.475f * scale) else xy
+            return Path().apply {
+                moveTo(placed[0], placed[1])
+                for (i in 2 until placed.size step 2) lineTo(placed[i], placed[i + 1])
+            }
+        }
+        fun Path.draw(width: Float, argb: Int, cap: Paint.Cap = Paint.Cap.ROUND, stripes: DashPathEffect? = null) {
+            paint.strokeWidth = width * scale
+            paint.color = argb
+            paint.strokeCap = cap
+            paint.pathEffect = stripes
+            canvas.drawPath(this, paint)
+        }
+        for (detour in detours) {
+            if (detour.replaced.size >= 2) pathOf(detour.replaced).draw(2.6f, if (isDark) 0xFF475063.toInt() else 0xFFB4BCC8.toInt(), Paint.Cap.BUTT)
+            val path = pathOf(detour.path)
+            path.draw(4.9f, if (isDark) 0xE606080E.toInt() else 0xF2FFFFFF.toInt())
+            path.draw(3f, if (isDark) 0xFFFF5A3C.toInt() else 0xFFD9331A.toInt())
+            path.draw(1.3f, 0xFFFFFFFF.toInt(), Paint.Cap.BUTT, DashPathEffect(floatArrayOf(3.2f * scale, 3.8f * scale), 0f))
         }
     }
 
