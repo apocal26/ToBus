@@ -18,6 +18,7 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 - La modifica più piccola che toglie la causa, più un test di regressione. I test non usano la rete.
 - Un test non si indebolisce e non si salta. Se è sbagliato, si dimostra con i dati e si dice.
 - Commit piccoli, in inglese: `fix(data): ...`. Commenti in inglese, sul perché e sul caso reale.
+- Se accanto a questa cartella c'è `../ToBus-Tools`, segui anche il suo `AGENTS.md`: app e strumenti si aggiornano nello stesso lavoro.
 
 ## Dati: il cuore dell'app
 
