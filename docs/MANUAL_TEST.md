@@ -47,4 +47,5 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Widget Fermate Live**: aggiungere più fermate preferite e testare il selettore rapido (`1/N ›`) sul widget.
 - [ ] **Widget Avvisi Preferite**: verificare visualizzazione avvisi attivi o stato *Servizio regolare*.
 - [ ] **Widget Fermate e Avvisi**: verificare il nuovo aspetto nei due stili (`Liquid Glass` e `Material Expressive`), con il telefono in tema chiaro e scuro.
+- [ ] **Avviso ToBus** (solo quando se ne pubblica uno, vedi `DATA_SOURCES.md`): all'apertura compare una volta con l'etichetta "Avviso ToBus"; dopo *Ho capito* non torna, ma resta in cima agli avvisi fino alla scadenza.
 - [ ] **Updater in-app**: verificare *Controlla aggiornamenti* con rete attiva e comportamento offline senza crash.

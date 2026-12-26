@@ -35,7 +35,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
@@ -80,6 +82,8 @@ import com.tobus.data.model.highestAlertCategory
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.tr
+import com.tobus.data.network.AppNotice
+import com.tobus.ui.components.AppNoticeCard
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.GlassShimmerBox
@@ -143,6 +147,7 @@ internal fun GttAlertsDialog(
     allAlerts: List<ServiceAlertInfo>,
     longRunningAlerts: List<ServiceAlertInfo> = emptyList(),
     alertsKnown: Boolean = true,
+    appNotice: AppNotice? = null,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -496,9 +501,11 @@ internal fun GttAlertsDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (appNotice != null) AppNoticeCard(appNotice)
                         repeat(3) {
                             GlassShimmerBox(
                                 modifier = Modifier
@@ -511,7 +518,8 @@ internal fun GttAlertsDialog(
                     }
                 }
 
-                "empty_all" -> {
+                "empty_all" -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (appNotice != null) AppNoticeCard(appNotice, Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp))
                     val emptyShape = RoundedCornerShape(16.dp)
                     Box(
                         modifier = Modifier
@@ -1008,6 +1016,9 @@ internal fun GttAlertsDialog(
                                             verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 10.dp),
                                             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
                                         ) {
+                                            if (appNotice != null) {
+                                                item(key = "app_notice") { AppNoticeCard(appNotice, Modifier.padding(bottom = 6.dp)) }
+                                            }
                                             if (target.scope == AlertsScopeFilter.ALL) {
                                                 var isFirstSection = true
                                                 if (targetSelected.isNotEmpty()) {

@@ -120,6 +120,7 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.ui.components.AppNoticeHost
 import com.tobus.ui.components.WidgetConfiguratorModalSheet
 import com.tobus.ui.components.WidgetLinePickerSheet
 import com.tobus.ui.components.WidgetStopConfigurator
@@ -395,6 +396,13 @@ internal fun ToBusAppOverlays(
             onIgnoreVersion = viewModel::ignoreCurrentUpdateVersion,
         )
     }
+
+    // Never over the first steps (welcome, choice of the line) nor on top of another window that waits for an answer
+    AppNoticeHost(
+        canShow = !isOnboardingVisible && uiState.settings.hasSelectedLine && !showLinePicker &&
+            !(pendingUpdate != null && uiState.isUpdateDialogOpen),
+        nowMillis = uiState.nowMillis,
+    )
 
     if (!isWideScreen) {
         timetableRequest?.let { req ->
