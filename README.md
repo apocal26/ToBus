@@ -59,7 +59,7 @@ Gli avvisi GTT filtrati per le tue linee. Una fermata sospesa o spostata è segn
 </td>
 <td width="42%" align="center" valign="middle">
 
-<img src="docs/images/demo.webp" alt="Dalla mappa alla fermata, fino al tram in arrivo" width="270" />
+<img src="docs/images/demo.webp" alt="Un tram seguito sulla mappa, gli arrivi alla fermata, l'avviso rapido e il cambio di stile" width="270" />
 
 </td>
 </tr>
