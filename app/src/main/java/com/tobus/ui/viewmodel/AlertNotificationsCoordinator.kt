@@ -819,10 +819,11 @@ internal class AlertNotificationsCoordinator(
         lon: Double,
         directionId: Int,
     ) {
+        val resolvedCode = stopCode.ifBlank { stopId }
         val fav = FavoriteStop(
             stopId = stopId,
-            stopCode = stopCode.ifBlank { stopId },
-            name = stopName.ifBlank { "Fermata $stopCode" },
+            stopCode = resolvedCode,
+            name = stopName.ifBlank { tr("Fermata $resolvedCode", "Stop $resolvedCode") },
             lat = lat,
             lon = lon,
             lineCode = lineCode.trim().uppercase(),
