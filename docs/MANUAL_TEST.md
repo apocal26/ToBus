@@ -10,10 +10,18 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Cambio linea**: aprire il selettore linee, cercare una linea (es. `4`, `15`, `55`, `VE1`) e verificare che tracciato, fermate e mezzi live si aggiornino.
 - [ ] **Ricerca fermate**: cercare una fermata sia per nome (es. `Porta Nuova`) sia per numero palina (es. `#317`), aprire la scheda passaggi e controllare distinzione tra passaggi **Live** e **Stimati**.
 - [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare matricola, capolinea, stato e fonti; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
+- [ ] **Due direzioni**: aprire una linea in cui andata e ritorno passano sulla stessa via; verificare che le due linee siano affiancate e non sovrapposte.
+- [ ] **Ritorno della rete**: attivare la modalità aereo per 30 secondi con una linea aperta; tolta la modalità aereo, verificare che mezzi e fermata si aggiornino da soli in pochi secondi senza toccare nulla.
+- [ ] **Messaggi di errore**: con i server GTT irraggiungibili, verificare che l'app dica che i dati mancano e non mostri mai "nessun arrivo".
 
 ## 2. Temi, stili mappa e accessibilità
 
 - [ ] **Stili mappa**: testare `Scuro`, `Chiaro`, `Classico` e `Satellite` verificando la leggibilità di strade, tracciato linea, fermate e badge mezzi.
+- [ ] **Colori sulle mappe chiare**: selezionare `Chiaro` e `Classico`; verificare che percorso, mezzi e pallini di direzione abbiano tinte più scure e uguali tra loro.
+- [ ] **Vetro e risparmio energetico**: attivare il risparmio energetico; verificare che il vetro diventi più semplice e tutto resti leggibile.
+- [ ] **Goccia trascinabile**: nella barra in basso, nelle schede Linee/Fermate, nei selettori delle Impostazioni e negli avvisi, trascinare la goccia con il dito; verificare che si allunghi, scatti a ogni voce, si schiacci ai bordi e scelga dove la lasci, che toccare funzioni come prima e che scorrere la pagina partendo da un selettore non cambi nulla.
+- [ ] **Interruttori**: trascinare gli interruttori; verificare che si accendano e si spengano anche trascinando.
+- [ ] **Biglietto nascosto**: scorrere oltre il fondo delle Impostazioni; verificare che il biglietto si giri, stampi curiosità da strappare e che chiudendolo esca verso il basso.
 - [ ] **Palette colori**: cambiare tra `Classico`, `Smeraldo`, `Corallo` e `Cobalto` e verificare che si aggiornino coerentemente UI, tracciati su mappa, schermata Impostazioni e widget Home.
 - [ ] **Rotazione e schermo ridotto**: ruotare il telefono o aprire in split-screen; verificare che fogli inferiori e controlli restino utilizzabili senza tagli.
 - [ ] **Crediti e licenze**: in fondo a Impostazioni aprire **Crediti, fonti dati e licenze**, verificare i testi (IT e EN) e che i link esterni aprano il browser.
@@ -30,10 +38,12 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
   - Creare una regola in modalità *Tutti i bus nella fascia*: al passaggio del primo bus, i bus successivi nella stessa fascia vengono tracciati correttamente.
 - [ ] **Permessi Android**: verificare comportamento con permesso `POST_NOTIFICATIONS` negato/concesso e gestione del permesso opzionale *Sveglie esatte*.
 - [ ] **Eliminazione regola**: toccare il cestino e verificare che compaia la finestra di conferma prima della cancellazione.
+- [ ] **Fermata sospesa o spostata**: aprire una fermata sospesa o spostata; verificare che il motivo compaia nella scheda, nell'editor degli avvisi, nella notifica e nel widget.
 
 ## 4. Widget schermata Home e aggiornamenti app
 
 - [ ] **Widget Mappa 2×2 e 4×2**: aggiungere alla Home, verificare aggiornamento manuale, colori coerenti col tema scelto e nessuna sovrapposizione testi.
 - [ ] **Widget Fermate Live**: aggiungere più fermate preferite e testare il selettore rapido (`1/N ›`) sul widget.
 - [ ] **Widget Avvisi Preferite**: verificare visualizzazione avvisi attivi o stato *Servizio regolare*.
+- [ ] **Widget Fermate e Avvisi**: verificare il nuovo aspetto nei due stili (`Liquid Glass` e `Material Expressive`), con il telefono in tema chiaro e scuro.
 - [ ] **Updater in-app**: verificare *Controlla aggiornamenti* con rete attiva e comportamento offline senza crash.

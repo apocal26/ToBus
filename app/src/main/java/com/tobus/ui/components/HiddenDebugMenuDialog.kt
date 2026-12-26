@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.tobus.BuildConfig
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.DebugLocaleMode
+import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.DiagnosticLogEntry
@@ -223,7 +224,7 @@ fun HiddenDebugMenuDialog(
                 val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
-                    contentDescription = "Chiudi menu debug",
+                    contentDescription = tr("Chiudi menu debug", "Close debug menu"),
                     onClick = dismissModal,
                     modifier = Modifier.testTag("close_debug_dialog"),
                 )
