@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine
 import notices
+import run
 import stops
 
 DATA = json.load(gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "line68.json.gz"), "rt"))
@@ -70,6 +71,15 @@ class Stops(unittest.TestCase):
         self.assertLessEqual(shown, set(DATA["served"]))
         # positions alone never confirm a stop
         self.assertFalse(any(e.declared for e in stops.extra(d, others, set())))
+
+    def test_resolve_stop_ids_normalizes_leading_zeros_and_keeps_duplicates(self):
+        table_stops = {
+            "S1": ((0.0, 0.0), "0490", "PANETTI"),
+            "S2": ((1.0, 1.0), "490", "PANETTI B"),
+            "S3": ((2.0, 2.0), " 3286 ", "FERRUCCI"),
+        }
+        self.assertEqual({"S1", "S2"}, run.resolve_stop_ids({"490"}, table_stops))
+        self.assertEqual({"S3"}, run.resolve_stop_ids({"3286", "9999"}, table_stops))
 
 
 class Notices(unittest.TestCase):

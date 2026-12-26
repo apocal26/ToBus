@@ -259,6 +259,23 @@ def in_force(detour, tracks):
     return sum(d for _, d in latest) >= min(IN_FORCE, len(latest)), len(normal)
 
 
+def resolve_stop_ids(codes, table_stops):
+    """Maps public stop numbers (ignoring whitespace/leading zeros) to every matching GTFS stop_id."""
+    by_code = collections.defaultdict(set)
+    for stop_id, (_, code, _) in table_stops.items():
+        clean = (code or "").strip()
+        if not clean:
+            continue
+        by_code[clean.lstrip("0") or "0"].add(stop_id)
+    out = set()
+    for code in codes:
+        clean = (code or "").strip()
+        if not clean:
+            continue
+        out |= by_code.get(clean.lstrip("0") or "0", set())
+    return out
+
+
 def detours_of(line, notes, table, tracks, folder, source=None, now=0):
     """The published form of the detours of one line, with the reasons for those left out."""
     out = []
@@ -292,8 +309,7 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
             if named < NAMED or not holds:
                 continue
             added, off, every = notices.stop_numbers(best)
-            number = {c: i for i, (_, c, _) in table.stop.items()}
-            added, off = {number.get(c) for c in added}, {number.get(c) for c in off}
+            added, off = resolve_stop_ids(added, table.stop), resolve_stop_ids(off, table.stop)
             own = [(s, table.stop[s][0]) for s in table.calls.get(main, []) if s in table.stop]
             mine = {s for k in keys for s in table.calls.get(k, [])}
             # A terminus ("CAP") is where another line waits, not a stop for whoever drives past
