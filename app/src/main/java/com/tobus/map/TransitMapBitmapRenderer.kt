@@ -780,8 +780,9 @@ object TransitMapBitmapRenderer {
         val zMax = min(log2(usableW / spanX), log2(usableH / spanY)).coerceIn(9.5, maxZoom)
         val zMin = max(9.2, zMax - 1.6)
 
+        // A vehicle waits right at the terminus and its marker is about 9 dp wide on each side: with less room it was cut by the clock
         val desiredClearanceDp = when {
-            effMin >= 145.0 -> 6.0
+            effMin >= 145.0 -> 9.0
             effMin >= 125.0 -> 3.5
             else -> 2.5
         }
@@ -855,6 +856,7 @@ object TransitMapBitmapRenderer {
         }
 
         val chosen = search(desiredClearanceDp)
+            ?: (if (desiredClearanceDp > 6.0) search(6.0) else null)
             ?: (if (desiredClearanceDp > 3.0) search(3.0) else null)
             ?: search(0.0)
         if (chosen == null) {
