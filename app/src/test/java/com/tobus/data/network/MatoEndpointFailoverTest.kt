@@ -301,6 +301,31 @@ class MatoEndpointFailoverTest {
         assertTrue("Expected shortName queries, got $askedNames", "13+" in askedNames && "STAR 1" in askedNames)
     }
 
+    @Test
+    fun stopBoardAndVehiclePositionsAbortImmediatelyOn401_410_429() = runBlocking {
+        for (code in listOf(401, 410, 429)) {
+            MatoEndpointHealth.reset()
+            requestedUrls.clear()
+            val c = client { code to "Rejected" }
+            assertTrue(arrivals(c, capturedAtMillis).isEmpty())
+            assertEquals(
+                "HTTP $code on stop board must contact each endpoint once, got $requestedUrls",
+                GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS.size,
+                requestedUrls.size,
+            )
+
+            MatoEndpointHealth.reset()
+            requestedUrls.clear()
+            val vp = GttMatoGraphQlClient({ c }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+            assertTrue(vp.fetchVehiclePositions("4", capturedAtMillis).isEmpty())
+            assertEquals(
+                "HTTP $code on vehiclePositions must contact each endpoint once, got $requestedUrls",
+                1,
+                requestedUrls.size,
+            )
+        }
+    }
+
     private companion object {
         // plan.muoversiatorino.it, stop 40, 24/12/2026 14:50, reduced to two trips of line 33.
         const val STOP_40 = """{"data":{"stop":{"stoptimesForPatterns":[{"pattern":{"headsign":"COLLEGNO, STAZIONE","route":{"shortName":"33"}},"stoptimes":[
