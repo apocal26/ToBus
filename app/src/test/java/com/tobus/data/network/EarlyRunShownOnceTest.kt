@@ -83,20 +83,12 @@ class EarlyRunShownOnceTest {
     }
 
     @Test
-    fun `a star-suffixed live passage in Passaggi suppresses its timetable run regardless of order`() {
-        val boardEarly = """[{"Linea":"56","Direzione":"X","PassaggiRT":[],"Passaggi":["00:18*","00:27","01:01"]}]"""
-        val nowEarly = LocalDateTime.parse("2026-12-25T00:05:34").atZone(rome).toInstant().toEpochMilli()
-        val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(rome)
-        val rowsEarly = GttStopArrivalsParser.parseGttPalinaJson(boardEarly, nowEarly)
-            .sortedBy { it.arrivalEpochSeconds }
-            .map { (if (it.isRealtime) "" else "~") + clock.format(java.time.Instant.ofEpochSecond(it.arrivalEpochSeconds)) }
-        assertEquals(listOf("00:18"), rowsEarly)
-
-        val boardUnordered = """[{"Linea":"56","Direzione":"X","PassaggiRT":[],"Passaggi":["15:30","15:31*"]}]"""
-        val nowUnordered = LocalDateTime.parse("2026-12-24T15:20:00").atZone(rome).toInstant().toEpochMilli()
-        val rowsUnordered = GttStopArrivalsParser.parseGttPalinaJson(boardUnordered, nowUnordered)
-            .sortedBy { it.arrivalEpochSeconds }
-            .map { (if (it.isRealtime) "" else "~") + clock.format(java.time.Instant.ofEpochSecond(it.arrivalEpochSeconds)) }
-        assertEquals(listOf("15:31"), rowsUnordered)
+    fun `in the older single list a starred time does not hide the run after it`() {
+        // Not a real answer: none of the 12,203 times recorded on 25/12/2026 has a star. In that older format the star marks a
+        // timetable time already replaced by the live one, so 15:42 is another bus: matching the two would lose it.
+        val board = """[{"Linea":"56","Direzione":"X","PassaggiRT":[],"Passaggi":["15:31*","15:42","16:09"]}]"""
+        val nowMillis = LocalDateTime.parse("2026-12-24T15:20:00").atZone(rome).toInstant().toEpochMilli()
+        val rows = GttStopArrivalsParser.parseGttPalinaJson(board, nowMillis)
+        assertEquals(listOf(true, false, false), rows.sortedBy { it.arrivalEpochSeconds }.map { it.isRealtime })
     }
 }
