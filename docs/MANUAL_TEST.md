@@ -20,6 +20,7 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Colori sulle mappe chiare**: selezionare `Chiaro` e `Classico`; verificare che percorso, mezzi e pallini di direzione abbiano tinte più scure e uguali tra loro.
 - [ ] **Vetro e risparmio energetico**: attivare il risparmio energetico; verificare che il vetro diventi più semplice e tutto resti leggibile.
 - [ ] **Goccia trascinabile**: nella barra in basso, nelle schede Linee/Fermate, nei selettori delle Impostazioni e negli avvisi, trascinare la goccia con il dito; verificare che si allunghi, scatti a ogni voce, si schiacci ai bordi e scelga dove la lasci, che toccare funzioni come prima e che scorrere la pagina partendo da un selettore non cambi nulla.
+- [ ] **Finestre tirate in su**: con l'elenco linee, l'elenco fermate e gli orari aperti, trascinare la maniglia verso l'alto; verificare che in basso non compaia nessun taglio.
 - [ ] **Interruttori**: trascinare gli interruttori; verificare che si accendano e si spengano anche trascinando.
 - [ ] **Biglietto nascosto**: scorrere oltre il fondo delle Impostazioni; verificare che il biglietto si giri, stampi curiosità da strappare e che chiudendolo esca verso il basso.
 - [ ] **Palette colori**: cambiare tra `Classico`, `Smeraldo`, `Corallo` e `Cobalto` e verificare che si aggiornino coerentemente UI, tracciati su mappa, schermata Impostazioni e widget Home.

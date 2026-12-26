@@ -1,208 +1,135 @@
 <div align="center">
 
-<img src="docs/images/hero_banner.png" alt="ToBus, autobus, tram e metro di Torino in tempo reale" width="100%" />
+<img src="docs/images/hero.webp" alt="ToBus: bus, tram e metro di Torino in tempo reale" width="100%" />
 
-<br />
+<br /><br />
 
-[![Ultima Release](https://img.shields.io/github/v/release/apocal26/ToBus?label=Release&color=FBBF24&style=flat-square)](https://github.com/apocal26/ToBus/releases/latest)
-[![Android](https://img.shields.io/badge/Android-7.0%2B-10B981?style=flat-square)](#come-installarla)
-[![Gratis](https://img.shields.io/badge/Gratis-Zero%20Pubblicit%C3%A0-F59E0B?style=flat-square)](#privacy-fonti-dati-e-note-legali)
-[![Lingue](https://img.shields.io/badge/Lingue-IT%20%7C%20EN-38BDF8?style=flat-square)](#dettagli-tecnici)
+[![Scarica l'APK](https://img.shields.io/badge/Scarica%20l'APK-FFB000?style=for-the-badge&logo=android&logoColor=0B0F17)](https://github.com/apocal26/ToBus/releases/latest)
+
+[![Ultima versione](https://img.shields.io/github/v/release/apocal26/ToBus?label=Versione&color=FFB000&style=flat-square)](https://github.com/apocal26/ToBus/releases/latest)
+[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-34D399?style=flat-square)](#installazione)
+[![Lingue](https://img.shields.io/badge/Lingue-IT%20%7C%20EN-38BDF8?style=flat-square)](#per-sviluppatori)
+[![CI](https://github.com/apocal26/ToBus/actions/workflows/ci.yml/badge.svg)](https://github.com/apocal26/ToBus/actions/workflows/ci.yml)
 [![Licenza](https://img.shields.io/badge/Licenza-GPLv3-94A3B8?style=flat-square)](LICENSE)
 
-<br />
-
-[**Scarica l'APK**](https://github.com/apocal26/ToBus/releases/latest) · [**Funzioni**](#cosa-fa-tobus) · [**Avvisi di arrivo**](#avvisi-di-arrivo-sulla-schermata-di-blocco) · [**Widget**](#widget-per-la-schermata-home) · [**Installazione**](#come-installarla) · [**Segnala un problema**](https://github.com/apocal26/ToBus/issues/new/choose)
+[Novità](#novità-della-120) · [Funzioni](#cosa-puoi-fare) · [Avvisi](#il-bus-ti-avvisa-quando-arriva) · [Widget](#widget) · [Aspetto](#due-stili-quattro-mappe) · [Installazione](#installazione) · [Privacy](#privacy-fonti-e-note-legali)
 
 </div>
 
-<br />
+**ToBus è un'app Android gratuita che mostra dove sono davvero i mezzi di Torino e quando arrivano alla tua fermata.** Niente pubblicità, niente registrazione, nessun dato raccolto.
 
-ToBus è un'app Android gratuita per seguire in tempo reale autobus, tram e metro di Torino. Mostra dove si trovano davvero i mezzi, quando arrivano alla tua fermata e ti avvisa sulla schermata di blocco quando il tuo bus si sta avvicinando. Non ha pubblicità, non chiede di registrarsi e non raccoglie dati.
+> [!NOTE]
+> Progetto personale e open source, sviluppato con il supporto dell'AI. Non è un'app ufficiale e non è affiliata a GTT S.p.A., 5T, Muoversi a Torino (MaTO) o al Comune di Torino.
 
-> ToBus è un progetto personale e open source, sviluppato con il supporto dell'AI. Non è un'app ufficiale e non è affiliata a GTT S.p.A., 5T, Muoversi a Torino (MaTO) o al Comune di Torino.
+## Perché ToBus
 
----
+Capita di aspettare un bus che sull'app risulta in arrivo, ma che in realtà è fermo in deposito o ha una posizione vecchia di minuti. ToBus **confronta più fonti pubbliche** e mostra solo i mezzi davvero in servizio. E ti dice sempre quanto fidarti:
 
-## Cosa fa ToBus
+| | Cosa significa |
+|:--|:--|
+| 🟢 **Live** | Previsione in tempo reale; se il mezzo è noto, ne vedi anche il numero |
+| ⚪ **Stimato** | Orario programmato: il mezzo non è ancora tracciato |
+| 🚦 **Dati non disponibili** | Le fonti non rispondono: l'app lo dice, invece di scrivere "nessun arrivo" |
 
-Le app dei trasporti spesso mostrano bus che non esistono più, mezzi fermi in deposito o posizioni vecchie di minuti. ToBus confronta in automatico più fonti pubbliche in tempo reale e tiene solo i mezzi davvero in servizio. Se un tram è rientrato in deposito o un bus è deviato fuori dal percorso, lo vedi indicato chiaramente invece di aspettarlo per niente.
+## Cosa puoi fare
 
-Con l'app puoi:
-
-- vedere sulla mappa tutti i mezzi di una linea, con direzione, fermata attuale e capolinea reale;
-- cercare qualsiasi fermata per nome o numero di palina e vedere i prossimi passaggi;
-- distinguere a colpo d'occhio gli arrivi calcolati sulla posizione reale del bus (`Live`) da quelli presi dagli orari (`Stimato`);
-- ricevere una notifica che segue il tuo bus fermata dopo fermata fino all'arrivo;
-- leggere gli avvisi GTT su scioperi, deviazioni e disservizi, filtrati per le linee che usi;
-- tenere mappa, fermate preferite e avvisi direttamente sulla schermata Home con i widget.
-
-### Novità della 1.2.0
-
-- **Fermate sospese o spostate:** gli avvisi GTT compaiono sulla scheda fermata, negli avvisi salvati, nelle notifiche e nel widget Fermate.
-- **Ritorno della rete e stato dati chiaro:** mappa e fermate si aggiornano da soli appena torna la connessione, e in assenza di dati GTT l'app lo segnala chiaramente invece di dire "nessun arrivo".
-- **Mappa più leggibile:** sulle mappe chiare percorso e mezzi usano tinte più scure e coerenti, e dove andata e ritorno condividono la stessa via le due linee sono affiancate.
-- **Vetro adattivo e controlli trascinabili:** l'effetto vetro si semplifica con il risparmio energetico attivo, e selettori e interruttori rispondono anche al trascinamento.
-- **Widget rinnovati:** il widget Fermate ha il formato a tabellone con i minuti in evidenza, il widget Avvisi è più leggibile e il widget Mappa 2×2 inquadra i capolinea senza coprirli con i comandi.
-
----
-
-## Mappa, fermate e arrivi
-
-<div align="center">
-
-<img src="docs/images/showcase_screens.png" alt="Ricerca fermate, tabellone arrivi, avvisi GTT e impostazioni di ToBus" width="100%" />
-
-</div>
-
-Dal selettore in alto scegli la linea: vedi subito quante vetture sono in strada in quel momento e le tue linee preferite restano in cima. Toccando un mezzo sulla mappa si apre la sua scheda con numero di vettura, destinazione, fermata più vicina, stato (in movimento, al capolinea, in deposito) e le fonti che hanno confermato la posizione.
-
-Toccando una fermata compare il tabellone con tutte le linee in arrivo. Se un passaggio è `Live`, basta un tocco per seguire quel bus sulla mappa, e con il gesto Indietro torni al tabellone. Dalla stessa scheda puoi salvare la fermata tra le preferite, aprirla su Google Maps o attivare un avviso per il prossimo arrivo.
-
-Anche la **metropolitana** è integrata: stazioni e orari della linea `METRO` si cercano e si consultano come qualsiasi altra fermata. Su tablet l'interfaccia si adatta allo schermo orizzontale.
-
-<details>
-<summary><b>Guarda due brevi demo</b></summary>
+<img src="docs/images/screens.webp" alt="Arrivi alla fermata, ricerca, orari completi e avvisi GTT" width="100%" />
 
 <br />
 
-<div align="center">
 <table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/demo_live_map.gif" alt="Mappa live e dettaglio vetture su ToBus" width="300" />
-      <br />
-      <sub>Mezzi aggiornati in tempo reale con capolinea e fonti di conferma.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/images/demo_stop_to_bus.gif" alt="Dal tabellone della fermata al bus sulla mappa" width="300" />
-      <br />
-      <sub>Dal tabellone della fermata al bus sulla mappa con un tocco.</sub>
-    </td>
-  </tr>
+<tr>
+<td width="58%" valign="middle">
+
+**🗺️ Segui i mezzi sulla mappa**<br />
+Tutti i mezzi di una linea, con direzione, prossima fermata e capolinea.
+
+**🚏 Guarda gli arrivi**<br />
+Tutte le linee di una fermata. Tocca un passaggio `Live` per vedere quel mezzo muoversi.
+
+**🔎 Trova qualsiasi fermata**<br />
+Per nome, numero di palina, linea o vicino a te. Accenti e apostrofi non contano.
+
+**🚇 Anche la metro**<br />
+Stazioni e orari della metropolitana, come per ogni altra fermata.
+
+**⚠️ Deviazioni e disservizi**<br />
+Gli avvisi GTT filtrati per le tue linee. Una fermata sospesa o spostata è segnalata ovunque.
+
+</td>
+<td width="42%" align="center" valign="middle">
+
+<img src="docs/images/demo.webp" alt="Dalla mappa alla fermata, fino al tram in arrivo" width="270" />
+
+</td>
+</tr>
 </table>
-</div>
 
-</details>
+## Il bus ti avvisa quando arriva
 
-### Avvisi GTT senza confusione
-
-La campanella in alto raccoglie gli avvisi di servizio GTT, con filtri per linea attiva, linee preferite e tipo di avviso. GTT pubblica di continuo anche avvisi del tipo "capacità posti non garantita sul mezzo 2430", che da soli non dicono nulla a chi li legge. ToBus li toglie dalla lista e li mostra direttamente sul bus interessato, se lo stai seguendo sulla mappa.
-
-Dalle impostazioni puoi scegliere quali categorie di avvisi ricevere come notifica, e ogni avviso arriva una sola volta.
-
----
-
-## Avvisi di arrivo sulla schermata di blocco
-
-Puoi farti avvisare quando il bus sta per arrivare in due modi. Il più rapido è toccare la campanella accanto a una linea nella scheda di una fermata: l'app segue il prossimo mezzo in arrivo. Se invece prendi sempre lo stesso bus per andare a scuola o al lavoro, da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo alla fermata** imposti giorni e orari, e la notifica parte da sola.
-
-<div align="center">
 <table>
-  <tr>
-    <td align="center" width="50%" valign="middle">
-      <img src="docs/images/arrival_live_update.png" alt="Notifica di arrivo sulla schermata di blocco con barra di avanzamento" width="360" />
-      <br />
-      <sub>Tempo e distanza dal bus, prossima fermata e barra di avanzamento in tempo reale.</sub>
-    </td>
-    <td align="center" width="50%" valign="middle">
-      <img src="docs/images/service_alert_notification.png" alt="Notifica di un avviso della rete GTT" width="360" />
-      <br />
-      <sub>Notifiche sugli avvisi GTT delle linee che ti interessano.</sub>
-    </td>
-  </tr>
+<tr>
+<td width="50%" align="center"><img src="docs/images/arrival_live_update.webp" alt="Notifica di arrivo sulla schermata di blocco" width="380" /></td>
+<td width="50%" valign="middle">
+
+**Al volo:** tocca la campanella accanto a una linea e l'app segue il prossimo mezzo.
+
+**Tutti i giorni:** scegli fermata, giorni e fascia oraria, e l'avviso parte da solo.
+
+Minuti, distanza e avanzamento restano sulla **schermata di blocco** finché il mezzo arriva. Su Android 16 e successivi è una Live Update nativa.
+
+Fuori dagli orari scelti l'avviso non lavora in background.
+
+</td>
+</tr>
 </table>
-</div>
 
-La notifica si chiude da sola quando il bus arriva, oppure con un tocco su **Ferma**. Fuori dagli orari che hai scelto l'app non lavora in background e non consuma batteria. Su Android 16 e successivi la notifica appare come Live Update nativo.
+## Widget
 
----
-
-## Widget per la schermata Home
-
-<div align="center">
-<table>
-  <tr>
-    <td align="center" width="50%" valign="middle">
-      <img src="docs/images/widget_map_4x2.png" alt="Widget mappa" width="380" />
-      <br />
-      <sub><b>Mappa</b>: una linea in tempo reale. Puoi aggiungerne più di uno, ognuno con la sua linea e inquadratura.</sub>
-    </td>
-    <td align="center" width="50%" valign="middle">
-      <img src="docs/images/widget_stops_live.png" alt="Widget fermate preferite" width="360" />
-      <br />
-      <sub><b>Fermate Live</b>: i prossimi passaggi delle tue fermate preferite, scorrendo tra una e l'altra.</sub>
-    </td>
-  </tr>
-</table>
-</div>
-
-C'è anche un terzo widget, **Avvisi Preferite**, che mostra le deviazioni e i disservizi in corso sulle tue linee. Tutti si aggiornano con un tocco e seguono lo stile **Liquid Glass** o **Material Expressive** (chiaro o scuro) usando i colori scelti nell'app.
-
----
-
-## Aspetto e personalizzazione
-
-L'app offre due stili grafici: **Liquid Glass**, scuro e traslucido, e **Material Expressive**, che prende i colori dal tuo telefono e funziona sia in chiaro che in scuro.
-
-<div align="center">
-
-<img src="docs/images/showcase_themes.png" alt="Stile Liquid Glass e stile Material Expressive scuro e chiaro" width="100%" />
-
-</div>
+<img src="docs/images/widgets.webp" alt="Widget Mappa, Fermate e Avvisi" width="100%" />
 
 <br />
 
-La mappa può seguire automaticamente il tema del telefono oppure restare fissa su uno dei quattro stili disponibili. Puoi anche scegliere tra quattro combinazioni di colori per linee e mezzi, con colori diversi per andata e ritorno.
+Puoi averne più di uno, ciascuno con la sua linea o la sua fermata. Si aggiornano con un tocco e seguono lo stile dell'app.
 
-<div align="center">
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/images/map_dark.jpg" alt="Mappa scura" width="200" />
-      <br />
-      <sub><b>Scuro</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/images/map_positron.jpg" alt="Mappa chiara" width="200" />
-      <br />
-      <sub><b>Chiaro</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/images/map_voyager.jpg" alt="Mappa classica" width="200" />
-      <br />
-      <sub><b>Classico</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/images/map_satellite.jpg" alt="Mappa satellitare" width="200" />
-      <br />
-      <sub><b>Satellite</b></sub>
-    </td>
-  </tr>
-</table>
-</div>
+## Due stili, quattro mappe
 
-Quando cambi telefono puoi esportare impostazioni, preferiti e avvisi in un file e reimportarli sul nuovo dispositivo.
+<img src="docs/images/themes.webp" alt="Liquid Glass e Material Expressive, scuro e chiaro" width="100%" />
 
----
+<br /><br />
 
-## Come installarla
+<img src="docs/images/maps.webp" alt="Mappa scura, chiara, classica e satellitare" width="100%" />
 
-ToBus non è sul Play Store: si scarica gratuitamente da qui.
+<br />
+
+Puoi scegliere anche tra quattro combinazioni di colori, con tinte diverse per andata e ritorno. L'app si adatta ai tablet e ai testi grandi, e puoi portare impostazioni, preferiti e avvisi su un telefono nuovo con un file di backup.
+
+## Novità della 1.2.0
+
+- **Dati più affidabili.** Meno corse doppie, sparite o assegnate alla direzione sbagliata. Al ritorno della rete tutto si aggiorna da solo.
+- **Fermate sospese o spostate** segnalate nella scheda, negli avvisi salvati, nelle notifiche e nel widget.
+- **Avvisi di arrivo più puntuali**, che resistono a brevi assenze di segnale.
+- **Nuovo effetto vetro** con riflessi e sfocatura veri, più semplice sui telefoni meno recenti o con il risparmio energetico.
+- **Tutto risponde al dito:** schede, selettori e interruttori si trascinano, con vibrazioni dedicate.
+- **Widget ridisegnati**, con i minuti di attesa in grande evidenza.
+- **Mappa più chiara:** andata e ritorno affiancate, colori più leggibili di giorno, foto aeree della Regione Piemonte.
+
+L'elenco completo è nelle [note di rilascio](docs/NOTE_RILASCIO_1.2.0.md).
+
+## Installazione
 
 1. Dal telefono apri la pagina [**Releases**](https://github.com/apocal26/ToBus/releases/latest).
-2. Scarica il file **`arm64-v8a`**, adatto a quasi tutti gli smartphone recenti. Se il telefono è più vecchio o segnala che il file non è compatibile, scarica **`universal`**.
-3. Apri il file e conferma l'installazione.
+2. Scarica il file **`arm64-v8a`**, adatto a quasi tutti i telefoni recenti. Se non è compatibile, scarica **`universal`**.
+3. Apri il file e conferma.
 
-Android mostrerà il normale avviso per le app installate fuori dal Play Store. Il codice è pubblico e ogni versione viene compilata automaticamente da GitHub.
+Serve Android **7.0 o successivo**. ToBus non è sul Play Store, quindi Android mostrerà il normale avviso per le app installate da fuori. Poi non serve tornare qui: l'app può cercare le nuove versioni, scaricarle e verificarle da sola.
 
-Non serve tornare qui per aggiornare: l'app può controllare da sola le nuove versioni, scaricarle e verificarle prima dell'installazione.
+## Privacy, fonti e note legali
 
-Serve Android **7.0 o successivo**.
+<details>
+<summary><b>Privacy, attribuzioni e avvertenze</b></summary>
 
----
-
-## Privacy, fonti dati e note legali
+<br />
 
 ### Privacy
 
@@ -223,43 +150,38 @@ Posizioni e orari dipendono dalle fonti esterne e possono essere in ritardo, inc
 
 Per segnalare un problema, proporre un'idea o, se rappresenti una delle fonti dati, chiedere modifiche o la rimozione di un endpoint, [**apri una Issue**](https://github.com/apocal26/ToBus/issues/new/choose).
 
----
+</details>
 
-## Dettagli tecnici
+**In breve:** nessun account, nessun server nostro, nessun tracciamento. Dati **GTT S.p.A.**, **5T / MaTO** e **[BusOne](https://busone.app)**; mappe **© OpenStreetMap contributors**, [OpenFreeMap](https://openfreemap.org) e [OpenMapTiles](https://openmaptiles.org); ortofoto **© Regione Piemonte, AGEA 2024**.
+
+## Per sviluppatori
 
 <details>
-<summary><b>Per sviluppatori</b></summary>
+<summary><b>Tecnologie, compilazione e documenti</b></summary>
 
 <br />
 
-- Kotlin e Jetpack Compose (Material 3), con due stili grafici selezionabili a runtime
-- Italiano e inglese, in base alla lingua del sistema
-- Mappa con MapLibre GL Native (`android-sdk-opengl`)
-- Dati in tempo reale da stream MQTT WebSocket (MaTO) e feed GTFS-RT (`VehiclePositions`, `TripUpdates`, `ServiceAlerts`), con fallback OTP GraphQL, BusOne Proxy e GTT Palina; GTFS statico indicizzato in locale nel fuso `Europe/Rome`
-- Unione delle fonti con filtri per mezzi duplicati, fermi, in deposito o fuori linea
-- Notifiche di arrivo con `Notification.ProgressStyle` (Live Updates su Android 16+), `AlarmManager` attivo solo nelle fasce configurate e servizio foreground temporaneo `dataSync`
-- Deduplica degli avvisi GTT tramite hash SHA-256
-- Aggiornamenti tramite GitHub Releases con verifica dell'integrità del pacchetto
-- Android Auto Backup limitato a preferenze, preferiti e regole avvisi
-- Checklist per i test sul campo: [`docs/MANUAL_TEST.md`](docs/MANUAL_TEST.md)
+- **Kotlin e Jetpack Compose**, con due stili grafici selezionabili nell'app; mappa con MapLibre Native.
+- **Dati in tempo reale** da MQTT (MaTO) e GTFS-RT, con riserve GraphQL, BusOne e palina GTT; orari GTFS indicizzati sul telefono.
+- **Unione delle fonti** con filtri per mezzi doppi, fermi, in deposito o fuori linea.
+- **Test** unitari e di interfaccia con Robolectric, su risposte reali ridotte.
 
 ```bash
-# Test unitari e UI (Robolectric)
-gradle :app:testDebugUnitTest
-
-# APK di debug
-gradle :app:assembleDebug
-
-# APK release firmato e minificato con R8
-KEYSTORE_PATH=/percorso/keystore.jks \
-STORE_PASSWORD=*** \
-KEY_PASSWORD=*** \
-gradle :app:assembleRelease -PtobusVersionName=1.0 -PtobusVersionCode=10000000
+./gradlew :app:testDebugUnitTest   # test
+./gradlew :app:assembleDebug       # APK di debug
 ```
 
-A ogni tag `v*`, GitHub Actions esegue i test, compila gli APK firmati (`arm64-v8a`, `armeabi-v7a`, `universal`) e ne verifica allineamento e firma.
+Serve JDK 21. A ogni tag `v*` GitHub Actions esegue i test, compila gli APK firmati e ne verifica la firma.
+
+| Documento | Contenuto |
+|:--|:--|
+| [`DATA_SOURCES.md`](docs/DATA_SOURCES.md) | Fonti, endpoint e regole sui dati |
+| [`DEVIAZIONI.md`](docs/DEVIAZIONI.md) | Percorso stimato delle deviazioni (in prova, non ancora attivo) |
+| [`MANUAL_TEST.md`](docs/MANUAL_TEST.md) | Controlli da fare sul telefono |
 
 </details>
+
+Hai trovato un problema o hai un'idea? [**Apri una segnalazione**](https://github.com/apocal26/ToBus/issues/new/choose).
 
 ## Licenza
 
