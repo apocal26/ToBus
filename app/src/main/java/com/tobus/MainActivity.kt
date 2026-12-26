@@ -762,7 +762,10 @@ private fun ToBusApp(
 
     CompositionLocalProvider(
         LocalToBusReducedMotion provides isReducedMotion,
-        LocalGlassQuality provides rememberGlassQuality(isLowRamDevice),
+        LocalGlassQuality provides rememberGlassQuality(
+            isLowRam = isLowRamDevice,
+            isGlassActive = uiState.settings.appVisualStyle == AppVisualStyle.LIQUID_GLASS,
+        ),
         LocalDrawnDetours provides drawnDetours,
     ) {
     key(debugLocaleMode) {
