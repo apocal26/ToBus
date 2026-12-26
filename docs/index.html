@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<!--
+  Public page of ToBus, served by GitHub Pages from the docs/ folder of main (Settings > Pages).
+  One plain file on purpose: no build, no external requests (fonts and pictures are here), no cookies, no tracking.
+  The page is a bus line: the two directions run down the side and every section is a stop.
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToBus: bus, tram e metro di Torino in tempo reale</title>
+<meta name="description" content="App Android gratuita e open source: vedi dove sono davvero i mezzi di Torino e quando arrivano alla tua fermata. Senza pubblicità e senza account.">
+<meta name="theme-color" content="#0a0d15">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="it_IT">
+<meta property="og:title" content="ToBus: bus, tram e metro di Torino in tempo reale">
+<meta property="og:description" content="Dove sono davvero i mezzi e quando arrivano alla tua fermata. Gratis, senza pubblicità.">
+<meta property="og:url" content="https://apocal26.github.io/ToBus/">
+<meta property="og:image" content="https://apocal26.github.io/ToBus/images/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.png">
+<style>
+@font-face { font-family: Outfit; src: url(fonts/outfit.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+@font-face { font-family: Bricolage; src: url(fonts/bricolage_grotesque.woff2) format("woff2"); font-weight: 200 800; font-display: swap }
+:root { --ground: #0a0d15; --panel: #131927; --line: #263047; --ink: #eef1f7; --soft: #a9b3c6; --amber: #ffb000; --blue: #38bdf8; --green: #34d399;
+  --rail: 4rem; --y: 0px }
+* { box-sizing: border-box }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.125rem/1.6 Outfit, system-ui, sans-serif; overflow-x: hidden }
+img { max-width: 100%; height: auto; display: block }
+a { color: var(--blue); text-underline-offset: .2em }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+h1, h2 { font-family: Bricolage, Outfit, sans-serif; line-height: 1.05; margin: 0; text-wrap: balance; letter-spacing: -.02em }
+h1 { font-size: clamp(3.4rem, 11vw, 6.5rem); font-weight: 700 }
+h2 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 650 }
+p { margin: 1rem 0 0; max-width: 34em; text-wrap: pretty }
+.soft { color: var(--soft) }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 1.5rem }
+
+/* Top */
+.top { display: grid; grid-template-columns: 1fr 1.1fr; gap: 2rem; align-items: center; padding-top: 3.5rem; padding-bottom: 5rem }
+.top .icon { width: 72px; margin-bottom: 1.5rem }
+.lead { font-size: clamp(1.3rem, 2.8vw, 1.7rem); line-height: 1.35; margin-top: 1.25rem }
+.lead b { color: var(--amber); font-weight: 500 }
+.go { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 2rem }
+.btn { display: inline-flex; align-items: center; min-height: 3.25rem; padding: 0 1.6rem; border-radius: 1.7rem; font-weight: 500; text-decoration: none; transition: transform .35s cubic-bezier(.3, 1.8, .5, 1) }
+.btn:hover { transform: scale(1.03) } .btn:active { transform: scale(.96) }
+.btn.main { background: var(--amber); color: #14100a }
+.btn.alt { border: 1px solid var(--line); color: var(--ink); background: var(--panel) }
+.small { font-size: .95rem }
+
+/* The line: two directions side by side, a stop for each section, a tram that follows the reading */
+.route { position: relative }
+.route::before { content: ""; position: absolute; left: calc(1.5rem + 9px); top: 0; bottom: 0; width: 14px;
+  background: linear-gradient(90deg, var(--blue) 0 5px, transparent 5px 9px, var(--amber) 9px) }
+.stop { position: relative; padding: 0 0 7rem var(--rail) }
+.stop h2 { position: relative }
+.stop h2::before { content: ""; position: absolute; left: calc(1px - var(--rail)); top: .06em; width: 30px; height: 30px; border-radius: 50%; background: var(--ground); border: 5px solid var(--ink); z-index: 1 }
+.stop.end { padding-bottom: 4rem }
+.tram { position: absolute; left: calc(1.5rem - 4px); top: 0; width: 40px; height: 40px; border-radius: 50%; z-index: 2; background: var(--amber); border: 4px solid var(--ground); box-shadow: 0 0 0 2px var(--amber);
+  display: grid; place-items: center; transform: translateY(var(--y)); will-change: transform }
+.tram svg { width: 20px }
+.two { display: grid; grid-template-columns: 1fr minmax(0, 330px); gap: 3rem; align-items: center }
+.two > * { min-width: 0 }
+.two.wide { grid-template-columns: 1fr minmax(0, 430px) }
+.shot { border-radius: 1.6rem }
+.demo { border-radius: 2rem; border: 1px solid var(--line); width: 100% }
+
+/* What Live and Stimato mean, drawn as the app draws them */
+.legend { list-style: none; margin: 1.75rem 0 0; padding: 0; display: grid; gap: 1rem; max-width: 34em }
+.legend li { display: grid; grid-template-columns: 7.6rem 1fr; gap: 1rem; align-items: start }
+.chip { border-radius: .8rem; padding: .35rem .7rem; border: 1px solid var(--line); background: var(--panel); line-height: 1.25; font-weight: 500 }
+.chip small { display: block; font-weight: 400; font-size: .85rem; color: var(--soft) }
+.chip.live { background: #0e2b26; border-color: #1c5a4a } .chip.live small { color: var(--green) }
+
+.widgets { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2rem; align-items: flex-start }
+.widgets img { flex: 1 1 200px; min-width: 0 }
+.widgets img:nth-child(-n+2) { flex: 2 1 290px }
+
+/* Style switch: works with the keyboard, and without scripts the first picture stays */
+.tabs { display: inline-flex; flex-wrap: wrap; gap: .3rem; margin-top: 1.75rem; padding: .35rem; border-radius: 1.7rem; background: var(--panel); border: 1px solid var(--line) }
+.tabs button { font: inherit; font-size: 1rem; color: var(--soft); background: none; border: 0; border-radius: 1.4rem; min-height: 2.75rem; padding: 0 1.1rem; cursor: pointer }
+.tabs button[aria-pressed=true] { background: var(--ink); color: var(--ground); font-weight: 500 }
+.skins { display: grid; grid-template-columns: minmax(0, 1fr) } .skins img { grid-area: 1 / 1; opacity: 0; transform: scale(.96); transition: opacity .3s, transform .5s cubic-bezier(.3, 1.6, .5, 1) }
+.skins img.on { opacity: 1; transform: none }
+
+ol.steps { margin: 1.5rem 0 0; padding-left: 1.4rem; max-width: 34em } ol.steps li { margin-top: .6rem; padding-left: .3rem } ol.steps li::marker { color: var(--amber); font-weight: 600 }
+code { font: .92em ui-monospace, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; padding: .1em .4em }
+footer { border-top: 1px solid var(--line); padding: 2.5rem 0 3.5rem; font-size: .98rem; color: var(--soft) }
+footer p { max-width: 62em } footer a { color: var(--ink) }
+
+@media (max-width: 820px) {
+  :root { --rail: 3.4rem }
+  .top, .two, .two.wide { grid-template-columns: minmax(0, 1fr) }
+  .two { gap: 2rem } .two > :last-child { max-width: 300px } .two.wide > :last-child { max-width: 400px }
+  .stop { padding-bottom: 5rem }
+  .wrap { padding: 0 1.1rem } .top { padding-top: 2.5rem; padding-bottom: 3.5rem }
+  .widgets img:last-child { max-width: 210px }
+  .route::before { left: calc(1.1rem + 9px) } .tram { left: calc(1.1rem - 4px) }
+  .legend li { grid-template-columns: 1fr; gap: .4rem } .chip { justify-self: start }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } .btn, .skins img { transition: none } }
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <div>
+    <img class="icon" src="images/icon.png" width="192" height="192" alt="">
+    <h1>ToBus</h1>
+    <p class="lead">Bus, tram e metro di Torino,<br><b>dove sono davvero.</b></p>
+    <div class="go">
+      <a class="btn main" href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
+      <a class="btn alt" href="https://github.com/apocal26/ToBus">Codice su GitHub</a>
+    </div>
+    <p class="soft small">Gratis, senza pubblicità e senza account. Android 7.0 o successivo.</p>
+  </div>
+  <img src="images/phones.webp" width="986" height="891" alt="Tre schermate di ToBus: arrivi alla fermata, mappa della linea 9 e un tram seguito dal vivo" fetchpriority="high">
+</header>
+
+<main class="wrap route" id="route">
+  <div class="tram" id="tram" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#14100a"><path d="M12 21 4.5 4.5 12 8l7.5-3.5z"/></svg></div>
+
+  <section class="stop two">
+    <div>
+      <h2>Segui il tuo mezzo sulla mappa</h2>
+      <p>Scegli una linea e vedi tutti i mezzi in servizio, con direzione, prossima fermata e capolinea.</p>
+      <p class="soft">ToBus confronta più fonti pubbliche: toglie i doppioni, i mezzi in deposito e le posizioni vecchie.</p>
+    </div>
+    <img class="demo" src="images/demo.webp" width="360" height="800" loading="lazy" alt="Dalla mappa alla fermata D'Azeglio, fino al tram in arrivo">
+  </section>
+
+  <section class="stop two">
+    <div>
+      <h2>Sai sempre quanto fidarti</h2>
+      <p>Ogni passaggio dice da dove viene. Una stima non è mai mostrata come se fosse in diretta.</p>
+      <ul class="legend">
+        <li><span class="chip live">9 min<small>● Live</small></span><span>Previsione in tempo reale. Se il mezzo è noto, lo tocchi e lo segui sulla mappa.</span></li>
+        <li><span class="chip">37 min<small>● Stimato</small></span><span>Orario programmato: il mezzo non è ancora tracciato.</span></li>
+      </ul>
+      <p class="soft">Se le fonti non rispondono, l'app lo dice. Se la fermata è sospesa o spostata, lo vedi subito.</p>
+    </div>
+    <img src="images/phone_stop.webp" width="480" height="1042" loading="lazy" alt="Arrivi delle linee 9 e 33 alla fermata D'Azeglio">
+  </section>
+
+  <section class="stop two wide">
+    <div>
+      <h2>Ti avvisa quando è ora di uscire</h2>
+      <p>Tocca la campanella e l'app segue il prossimo mezzo. Oppure scegli giorni e fascia oraria, e l'avviso parte da solo.</p>
+      <p class="soft">Minuti e distanza restano sulla schermata di blocco finché il mezzo arriva.</p>
+    </div>
+    <img class="shot" src="images/arrival_live_update.webp" width="1080" height="852" loading="lazy" alt="Notifica sulla schermata di blocco: linea 12, meno di un minuto, 275 metri">
+  </section>
+
+  <section class="stop">
+    <h2>Anche senza aprire l'app</h2>
+    <p>Tre widget per la schermata Home: la tua linea in diretta, i minuti di attesa alla fermata e gli avvisi GTT delle tue linee.</p>
+    <div class="widgets">
+      <img src="images/widget_map.webp" width="709" height="440" loading="lazy" alt="Widget Mappa con sei tram della linea 4">
+      <img src="images/widget_stop.webp" width="709" height="440" loading="lazy" alt="Widget Fermate con i prossimi arrivi a D'Azeglio">
+      <img src="images/widget_alerts.webp" width="339" height="440" loading="lazy" alt="Widget Avvisi con una deviazione della linea 35">
+    </div>
+  </section>
+
+  <section class="stop two">
+    <div>
+      <h2>Scegli come vederla</h2>
+      <p>Due stili, quattro mappe e quattro combinazioni di colori. Le schede si trascinano, i selettori seguono il dito.</p>
+      <div class="tabs" role="group" aria-label="Stile dell'app">
+        <button type="button" aria-pressed="true">Vetro</button>
+        <button type="button" aria-pressed="false">Expressive scuro</button>
+        <button type="button" aria-pressed="false">Expressive chiaro</button>
+      </div>
+    </div>
+    <div class="skins" id="skins">
+      <img class="on" src="images/phone_glass.webp" width="480" height="1042" loading="lazy" alt="Stile Liquid Glass, con la mappa scura">
+      <img src="images/phone_expressive_dark.webp" width="480" height="1042" loading="lazy" alt="Stile Material Expressive scuro" aria-hidden="true">
+      <img src="images/phone_expressive_light.webp" width="480" height="1042" loading="lazy" alt="Stile Material Expressive chiaro" aria-hidden="true">
+    </div>
+  </section>
+
+  <section class="stop end">
+    <h2>Capolinea: installala</h2>
+    <ol class="steps">
+      <li>Dal telefono apri la <a href="https://github.com/apocal26/ToBus/releases/latest">pagina di download</a>.</li>
+      <li>Scarica il file <code>arm64-v8a</code>, adatto a quasi tutti i telefoni recenti. Se non è compatibile, scarica <code>universal</code>.</li>
+      <li>Apri il file e conferma. ToBus non è sul Play Store, quindi Android mostra il normale avviso per le app installate da fuori.</li>
+    </ol>
+    <div class="go"><a class="btn main" href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
+    <a class="btn alt" href="https://github.com/apocal26/ToBus/issues/new/choose">Segnala un problema</a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>ToBus è un progetto personale e open source, sviluppato con il supporto dell'AI. Non è un'app ufficiale e non è affiliata a GTT S.p.A., 5T, Muoversi a Torino o al Comune di Torino. Orari e posizioni sono indicativi.</p>
+    <p>Dati: GTT S.p.A., 5T / MaTO e <a href="https://busone.app">BusOne</a>. Mappe: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://openmaptiles.org">OpenMapTiles</a>.</p>
+    <p>Nessun account, nessun tracciamento: <a href="https://github.com/apocal26/ToBus#privacy-fonti-e-note-legali">privacy e note legali</a>. Codice con licenza <a href="https://github.com/apocal26/ToBus/blob/main/LICENSE">GNU GPL 3</a>.</p>
+  </div>
+</footer>
+
+<script>
+// The tram stands at the height the reader has reached; with reduced motion it waits at the first stop.
+const route = document.getElementById('route'), tram = document.getElementById('tram');
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  let queued = false;
+  const move = () => {
+    queued = false;
+    const box = route.getBoundingClientRect();
+    const y = Math.min(Math.max(innerHeight * .45 - box.top, 0), box.height - 40);
+    tram.style.setProperty('--y', y + 'px');
+  };
+  const ask = () => { if (!queued) { queued = true; requestAnimationFrame(move); } };
+  addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); addEventListener('load', ask); move();
+}
+const skins = [...document.querySelectorAll('#skins img')], tabs = [...document.querySelectorAll('.tabs button')];
+tabs.forEach((tab, i) => tab.addEventListener('click', () => {
+  tabs.forEach((t, k) => t.setAttribute('aria-pressed', k === i));
+  skins.forEach((s, k) => { s.classList.toggle('on', k === i); s.toggleAttribute('aria-hidden', k !== i); if (k !== i) s.setAttribute('aria-hidden', 'true'); });
+}));
+</script>
+</body>
+</html>
