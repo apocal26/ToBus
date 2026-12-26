@@ -87,6 +87,9 @@ class SourceSwitchTest {
 
     @Test fun `the file in the repository is valid`() {
         val file = listOf(File("config/sources.json"), File("../config/sources.json")).first { it.exists() }
-        assertNotNull(SourceSwitch.parse(file.readText()))
+        val text = file.readText()
+        assertNotNull(SourceSwitch.parse(text))
+        // A notice that is wrong or too long is dropped in silence on the phones: here it is told before it is published
+        if ("notice" in text) assertNotNull("The notice in config/sources.json is not valid", AppNotice.parse(text))
     }
 }

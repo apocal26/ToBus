@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
@@ -57,6 +58,7 @@ import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.data.network.SourceSwitch
 import com.tobus.ui.components.CreditsAndLicensesDialog
 import com.tobus.ui.components.InteractiveTurinMap
 import com.tobus.ui.glass.LightHapticKind
@@ -903,12 +905,14 @@ fun MapScreen(
     }
 
     if (showAlertsDialog && uiState.settings.showServiceAlerts) {
+        val appNotice by SourceSwitch.notice.collectAsStateWithLifecycle()
         GttAlertsDialog(
             selectedLine = uiState.settings.selectedLine,
             favoriteLines = uiState.favoriteLines,
             lineAlerts = uiState.lineAlerts,
             allAlerts = uiState.allAlerts,
             alertsKnown = uiState.alertsKnown,
+            appNotice = appNotice?.takeIf { it.isCurrent(uiState.nowMillis) },
             longRunningAlerts = longRunningAlerts,
             isRefreshing = uiState.isRefreshingAlerts,
             onRefresh = onRefreshAlerts,

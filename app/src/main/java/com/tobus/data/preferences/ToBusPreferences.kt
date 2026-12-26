@@ -82,6 +82,19 @@ class ToBusPreferences private constructor(context: Context) {
             key == KEY_PENDING_PIN_STOP_WIDGET_CONFIG ||
             key == KEY_PENDING_PIN_STOP_WIDGET_TS
 
+    private val _dismissedNoticeIds = MutableStateFlow(
+        deviceLocalPrefs.getStringSet(KEY_DISMISSED_NOTICE_IDS, null).orEmpty().toSet(),
+    )
+
+    /** Notices of ToBus already read on this phone. Kept apart from the backup: a new phone may show them once more. */
+    val dismissedNoticeIds: StateFlow<Set<String>> = _dismissedNoticeIds.asStateFlow()
+
+    fun dismissNotice(id: String) {
+        val ids = _dismissedNoticeIds.value + id
+        _dismissedNoticeIds.value = ids
+        deviceLocalPrefs.edit().putStringSet(KEY_DISMISSED_NOTICE_IDS, ids).apply()
+    }
+
     private val _settings = MutableStateFlow(readSettings())
     val settings: StateFlow<UserWidgetSettings> = _settings.asStateFlow()
 
@@ -1299,6 +1312,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val DEVICE_LOCAL_PREFS_NAME = "tobus_device_local_prefs"
         private const val KEY_CHECKED_ALERT_DIRECTIONS = "checked_alert_directions"
         private const val KEY_CHECKED_FAVORITE_DIRECTIONS = "checked_favorite_directions"
+        private const val KEY_DISMISSED_NOTICE_IDS = "dismissed_notice_ids"
         private const val KEY_DEVICE_LOCAL_MIGRATED = "device_local_migrated_v1"
         private const val KEY_NEXT_FAV_ALERT_ALARM_AT_MS = "next_fav_alert_alarm_at_ms"
         private const val KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS = "next_widget_periodic_alarm_at_ms"

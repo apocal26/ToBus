@@ -10,12 +10,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A service the app reads from, with the name used for it in `config/sources.json`. */
@@ -47,7 +51,8 @@ enum class RemoteSource(val id: String) {
 
 /**
  * Turns a source off on every phone without a new version of the app: some have no written licence (docs/DATA_SOURCES.md), and if
- * their owner objects a store review would take days. `config/sources.json` on the main branch holds only names: `{"off": ["mato"]}`.
+ * their owner objects a store review would take days. `config/sources.json` on the main branch holds the names: `{"off": ["mato"]}`,
+ * and when needed a message for the users ([AppNotice]).
  *
  * A source that is off behaves exactly like one that does not answer, a case every reader already handles. If the file cannot be
  * read, the last one read stays valid: a source switched off on request must not come back because of a network error.
@@ -58,6 +63,8 @@ object SourceSwitch : Interceptor {
     internal const val REFRESH_MS = 6L * 3600L * 1000L
     private const val RETRY_MS = 30L * 60L * 1000L
     private const val MAX_BYTES = 16L * 1024L
+    // Every bracket escaped: the regular expressions of Android are stricter than those of the tests on a computer
+    private val OFF_LIST = Regex("""[\{,]\s*"off"\s*:\s*(\[[^\]]*\])""")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val isRefreshing = AtomicBoolean(false)
@@ -68,12 +75,18 @@ object SourceSwitch : Interceptor {
     @Volatile private var file: File? = null
     @Volatile private var off: Set<RemoteSource> = emptySet()
     @Volatile private var lastTryMillis = 0L
+    private val _notice = MutableStateFlow<AppNotice?>(null)
+
+    /** The notice in the last file read, current or not: whoever shows it asks [AppNotice.isCurrent]. */
+    val notice: StateFlow<AppNotice?> = _notice.asStateFlow()
 
     /** Reads the last list. Called before any client is used, from the app as well as from widgets and alerts. */
     fun attach(filesDir: File) {
         if (file != null) return
         val stored = File(filesDir, FILE_NAME)
-        off = runCatching { parse(stored.readText()) }.getOrNull().orEmpty()
+        val text = runCatching { stored.readText() }.getOrNull().orEmpty()
+        off = parse(text).orEmpty()
+        _notice.value = AppNotice.parse(text)
         file = stored
     }
 
@@ -106,11 +119,13 @@ object SourceSwitch : Interceptor {
         val text = runSuspendCatching {
             client.newCall(Request.Builder().url(url).header("User-Agent", TOBUS_USER_AGENT).build()).awaitResponse().use { response ->
                 val body = response.body
-                if (!response.isSuccessful || body == null || body.contentLength() > MAX_BYTES) null else body.string()
+                // Counted on what arrives: a compressed answer does not declare its length
+                if (!response.isSuccessful || body == null || body.source().request(MAX_BYTES + 1)) null else body.string()
             }
         }.getOrNull() ?: return
         val fresh = parse(text) ?: return
         off = fresh
+        _notice.value = AppNotice.parse(text)
         runCatching {
             val new = File(stored.path + ".new")
             new.writeText(text)
@@ -118,14 +133,21 @@ object SourceSwitch : Interceptor {
         }
     }
 
-    /** The sources named in the file; names this version does not know are ignored. Null when it is not the expected file. */
+    /**
+     * The sources named in the file; names this version does not know are ignored. Null when it is not the expected file.
+     *
+     * A comma missing in the notice makes the whole file unreadable as JSON: then the list is looked for by itself, because a source
+     * must go off on request whatever is written next to it.
+     */
     internal fun parse(text: String): Set<RemoteSource>? = runCatching {
-        val names = JSONObject(text).getJSONArray("off")
+        val names = runCatching { JSONObject(text) }.getOrNull()?.getJSONArray("off")
+            ?: JSONArray(checkNotNull(OFF_LIST.find(text)).groupValues[1])
         (0 until names.length()).mapNotNull { i -> RemoteSource.entries.find { it.id == names.getString(i) } }.toSet()
     }.getOrNull()
 
-    internal fun resetForTest(sources: Set<RemoteSource> = emptySet()) {
+    internal fun resetForTest(sources: Set<RemoteSource> = emptySet(), notice: AppNotice? = null) {
         file = null
+        _notice.value = notice
         off = sources
         lastTryMillis = 0L
     }
