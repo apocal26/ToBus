@@ -51,6 +51,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-robolectric-m2-
 
+      - name: Test the detours engine on real data
+        run: python3 -m unittest discover tools/detours
+
       - name: Run Unit Tests
         run: |
           set -o pipefail
@@ -80,3 +83,7 @@ jobs:
 
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      # The Play version has its own manifest and resources: a mistake there would show up only on the day of the bundle
+      - name: Assemble the Play Store variant
+        run: gradle :app:assembleDebug -PtobusStore=play --no-daemon --stacktrace
