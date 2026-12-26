@@ -1221,10 +1221,10 @@ object TransitMapBitmapRenderer {
         }
         for (detour in detours) {
             if (detour.replaced.size >= 2) pathOf(detour.replaced, 1.475f).draw(2.6f, if (isDark) 0xFF475063.toInt() else 0xFFB4BCC8.toInt(), Paint.Cap.BUTT)
-            val path = pathOf(detour.path, 2.7f)
-            path.draw(5.6f, if (isDark) 0xE606080E.toInt() else 0xF2FFFFFF.toInt())
-            path.draw(4.6f, if (isDark) 0xFFFF5A3C.toInt() else 0xFFD9331A.toInt())
-            path.draw(2.5f, colorOf(detour.directionId))
+            val path = pathOf(detour.path, 1.9f)
+            path.draw(4.3f, if (isDark) 0xE606080E.toInt() else 0xF2FFFFFF.toInt())
+            path.draw(3.5f, if (isDark) 0xFFFF5A3C.toInt() else 0xFFD9331A.toInt())
+            path.draw(1.9f, colorOf(detour.directionId))
         }
     }
 
