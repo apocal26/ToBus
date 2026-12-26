@@ -88,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -710,17 +711,6 @@ fun LinePickerSheet(
                         transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                 }
-                .drawBehind {
-                    // Bottom overscroll skirt seals the bottom edge during upward rubber-band stretch
-                    if (dragOffsetY < 0f && !isGlass) {
-                        val skirtHeight = (-dragOffsetY + 8.dp.toPx()).coerceAtMost(maxUpwardStretchPx + 12.dp.toPx())
-                        drawRect(
-                            color = sheetSurfaceColor,
-                            topLeft = Offset(0f, size.height - 1f),
-                            size = Size(size.width, skirtHeight + 1f),
-                        )
-                    }
-                }
                 .then(
                     if (isGlass) {
                         Modifier.realGlass(
@@ -732,20 +722,11 @@ fun LinePickerSheet(
                             sinksBy = SheetGlassSink,
                         )
                     } else {
-                        Modifier.background(sheetSurfaceColor, activeSheetShape)
-                    },
-                )
-                .then(
-                    if (isGlass) {
-                        Modifier
-                    } else if (isExpressive) {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = 0.32f),
-                            shape = activeSheetShape,
+                        Modifier.sheetBody(
+                            color = sheetSurfaceColor,
+                            rim = if (isExpressive) SolidColor(colorScheme.outlineVariant.copy(alpha = 0.32f)) else SheetTopRimBrush,
+                            corner = if (isExpressive) 32.dp else 28.dp,
                         )
-                    } else {
-                        Modifier.border(width = 1.dp, brush = SheetTopRimBrush, shape = activeSheetShape)
                     },
                 )
                 .pointerInput(Unit) {
@@ -1531,9 +1512,10 @@ fun LinePickerSheet(
                             state = linesListState,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .sinkBelowSheet()
                                 .testTag("active_lines_grid"),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 20.dp + navigationBarHeight()),
+                            contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 20.dp + navigationBarHeight() + SheetListSink),
                         ) {
                             if (isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()) {
                                 item(
@@ -1729,6 +1711,7 @@ fun LinePickerSheet(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(24.dp)
+                        .sinkBelowSheet()
                         .background(bottomSheetFadeBrush),
                 )
             }
