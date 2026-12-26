@@ -63,10 +63,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -743,6 +746,31 @@ internal fun AlertsSearchBar(
     }
 }
 
+/**
+ * Which alerts were opened with "Read more". The window keeps them, not the cards: turning the phone, a list forgets the state of the
+ * rows that end off screen, and an alert opened in portrait was closed again after a look in landscape.
+ */
+internal class OpenAlerts(keys: List<String> = emptyList()) {
+    private val keys = mutableStateListOf<String>().apply { addAll(keys) }
+
+    operator fun contains(alert: ServiceAlertInfo): Boolean = key(alert) in keys
+    fun toggle(alert: ServiceAlertInfo) {
+        if (!keys.remove(key(alert))) keys.add(key(alert))
+    }
+
+    private fun key(alert: ServiceAlertInfo) = "${alert.id}_${alert.headerText.hashCode()}"
+
+    companion object {
+        val Saver = listSaver<OpenAlerts, String>(save = { it.keys.toList() }, restore = { OpenAlerts(it) })
+    }
+}
+
+@Composable
+internal fun rememberOpenAlerts(): OpenAlerts = rememberSaveable(saver = OpenAlerts.Saver) { OpenAlerts() }
+
+/** Null outside the alerts window: a card on its own keeps its own state. */
+internal val LocalOpenAlerts = staticCompositionLocalOf<OpenAlerts?> { null }
+
 @Composable
 internal fun AlertItemCard(
     alert: ServiceAlertInfo,
@@ -782,7 +810,8 @@ internal fun AlertItemCard(
         ?: remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
     var hasTextOverflow by remember(alert.id, alert.headerText, alert.descriptionText) { mutableStateOf(false) }
-    var isExpanded by rememberSaveable(alert.id, alert.headerText) { mutableStateOf(false) }
+    val openAlerts = LocalOpenAlerts.current ?: rememberOpenAlerts()
+    val isExpanded = alert in openAlerts
     val canExpand = isExpanded || hasTextOverflow
 
     val sortedLines = remember(alert.affectedLines, selectedLine, favoriteSet) {
@@ -855,7 +884,7 @@ internal fun AlertItemCard(
                         .clip(cardShape)
                         .clickable {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            isExpanded = !isExpanded
+                            openAlerts.toggle(alert)
                         }
                         .then(
                             if (isReducedMotion) {
