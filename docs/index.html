@@ -26,7 +26,7 @@
 @font-face { font-family: Bricolage; src: url(fonts/bricolage_grotesque.woff2) format("woff2"); font-weight: 200 800; font-display: swap }
 :root { --ground: #0a0d15; --panel: #131927; --line: #263047; --ink: #eef1f7; --soft: #a9b3c6; --amber: #ffb000; --blue: #38bdf8; --green: #34d399;
   --rail: 4rem; --y: 0px }
-* { box-sizing: border-box }
+*, ::before, ::after { box-sizing: border-box }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.125rem/1.6 Outfit, system-ui, sans-serif; overflow-x: hidden }
 img { max-width: 100%; height: auto; display: block }
@@ -53,7 +53,7 @@ p { margin: 1rem 0 0; max-width: 34em; text-wrap: pretty }
 
 /* The line: two directions side by side, a stop for each section, a tram that follows the reading */
 .route { position: relative }
-.route::before { content: ""; position: absolute; left: calc(1.5rem + 9px); top: 0; bottom: 0; width: 14px;
+.route::before { content: ""; position: absolute; left: calc(1.5rem + 9px); top: 1rem; bottom: 0; width: 14px;
   background: linear-gradient(90deg, var(--blue) 0 5px, transparent 5px 9px, var(--amber) 9px) }
 .stop { position: relative; padding: 0 0 7rem var(--rail) }
 .stop h2 { position: relative }
@@ -175,7 +175,7 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
       </div>
     </div>
     <div class="skins" id="skins">
-      <img class="on" src="images/phone_glass.webp" width="480" height="1042" loading="lazy" alt="Stile Liquid Glass, con la mappa scura">
+      <img class="on" src="images/phone_glass.webp" width="480" height="1042" loading="lazy" alt="Stile Liquid Glass: un tram della linea 9 seguito sulla mappa scura">
       <img src="images/phone_expressive_dark.webp" width="480" height="1042" loading="lazy" alt="Stile Material Expressive scuro" aria-hidden="true">
       <img src="images/phone_expressive_light.webp" width="480" height="1042" loading="lazy" alt="Stile Material Expressive chiaro" aria-hidden="true">
     </div>
@@ -202,19 +202,25 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
 </footer>
 
 <script>
-// The tram stands at the height the reader has reached; with reduced motion it waits at the first stop.
+// The tram stands at the height the reader has reached and is drawn to the centre of a stop as it passes.
+// With reduced motion it waits at the first stop.
 const route = document.getElementById('route'), tram = document.getElementById('tram');
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  let queued = false;
-  const move = () => {
-    queued = false;
-    const box = route.getBoundingClientRect();
-    const y = Math.min(Math.max(innerHeight * .45 - box.top, 0), box.height - 40);
-    tram.style.setProperty('--y', y + 'px');
-  };
-  const ask = () => { if (!queued) { queued = true; requestAnimationFrame(move); } };
-  addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); addEventListener('load', ask); move();
-}
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, heads = [...route.querySelectorAll('h2')];
+const PULL = 44; // px around a stop within which the tram slows down towards it
+let queued = false;
+const move = () => {
+  queued = false;
+  const box = route.getBoundingClientRect();
+  // The centre of each stop's circle, measured from the top of the line: it follows the CSS of "h2::before"
+  const stops = heads.map(h => { const c = getComputedStyle(h, '::before'); return h.getBoundingClientRect().top - box.top + parseFloat(c.top) + parseFloat(c.height) / 2; });
+  let y = still ? stops[0] : Math.min(Math.max(innerHeight * .45 - box.top, stops[0]), box.height - 24);
+  const near = stops.find(c => Math.abs(y - c) < PULL);
+  if (near !== undefined) y = near + (y - near) * ((y - near) / PULL) ** 2;
+  tram.style.setProperty('--y', y - tram.offsetHeight / 2 + 'px');
+};
+const ask = () => { if (!queued) { queued = true; requestAnimationFrame(move); } };
+if (!still) addEventListener('scroll', ask, { passive: true });
+addEventListener('resize', ask); addEventListener('load', ask); document.fonts?.ready.then(ask); move();
 const skins = [...document.querySelectorAll('#skins img')], tabs = [...document.querySelectorAll('.tabs button')];
 tabs.forEach((tab, i) => tab.addEventListener('click', () => {
   tabs.forEach((t, k) => t.setAttribute('aria-pressed', k === i));
