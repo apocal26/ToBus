@@ -651,6 +651,19 @@ class StopArrivalAlertEngineTest {
             nowMillis = now,
         )
         assertNull("Uncorroborated schedule must not fire when line has 0 active buses", ghostRejected)
+
+        // 5. The same with no vehicle visible in the whole city: the timetable alone never starts an alert
+        fun pickWithoutPositions(arrival: StopArrival) = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = nearCapolineaRule,
+            arrivals = listOf(arrival),
+            liveVehicles = emptyList(),
+            routePatterns = patterns,
+            nowMillis = now,
+        )
+        assertNull(pickWithoutPositions(staticMatoGhost))
+        assertNull(pickWithoutPositions(staticMatoGhost.copy(sourceLabel = "Orario GTT")))
+        // A live prediction of the stop board still does
+        assertNotNull(pickWithoutPositions(staticMatoGhost.copy(isRealtime = true, sourceLabel = "GTT Palina")))
     }
 
     @Test
