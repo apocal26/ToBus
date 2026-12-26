@@ -39,7 +39,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Strict RAM-only main-thread lookup (`getMemoryCachedTile`) so UI scrolling never blocks on disk I/O
  * - In-flight request deduplication so rapid pan/zoom never fires duplicate HTTP calls
  */
-class MapTileManager private constructor(context: Context) {
+class MapTileManager internal constructor(
+    context: Context,
+    private val httpClientOverride: OkHttpClient? = null,
+) {
 
     private val appContext = context.applicationContext
 
@@ -59,16 +62,18 @@ class MapTileManager private constructor(context: Context) {
     }
 
     private val httpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        val dispatcher = Dispatcher().apply {
-            maxRequests = 48
-            maxRequestsPerHost = 20
+        httpClientOverride ?: run {
+            val dispatcher = Dispatcher().apply {
+                maxRequests = 48
+                maxRequestsPerHost = 20
+            }
+            OkHttpClient.Builder()
+                .dispatcher(dispatcher)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(6, TimeUnit.SECONDS)
+                .addInterceptor(SourceSwitch)
+                .build()
         }
-        OkHttpClient.Builder()
-            .dispatcher(dispatcher)
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .addInterceptor(SourceSwitch)
-            .build()
     }
 
     private val maxCacheSizeKb: Int = computeAdaptiveCacheSizeKb(appContext)
@@ -83,6 +88,7 @@ class MapTileManager private constructor(context: Context) {
     private val vectorUrlLock = Mutex()
     @Volatile private var vectorUrl: String? = null
     @Volatile private var vectorUrlReadAt = 0L
+    @Volatile private var vectorUrlFailedAt = -1L
     private val tileWriteCount = AtomicInteger(0)
 
     fun clearMemoryCache() {
@@ -315,13 +321,19 @@ class MapTileManager private constructor(context: Context) {
 
     private suspend fun vectorTileUrl(): String? = vectorUrlLock.withLock {
         val now = SystemClock.elapsedRealtime()
-        vectorUrl?.takeIf { vectorUrlReadAt > 0L && now - vectorUrlReadAt < VECTOR_URL_TTL_MS }?.let { return@withLock it }
+        vectorUrl?.takeIf { vectorUrlReadAt > 0L && now - vectorUrlReadAt in 0L until VECTOR_URL_TTL_MS }?.let { return@withLock it }
+        if (vectorUrlFailedAt >= 0L && now - vectorUrlFailedAt in 0L until VECTOR_URL_RETRY_COOLDOWN_MS) {
+            return@withLock vectorUrl
+        }
         val read = download(TurinVectorStyleBuilder.TILEJSON_URL)?.let { body ->
             runCatching { JSONObject(String(body)).getJSONArray("tiles").getString(0) }.getOrNull()
         }
         if (read != null) {
             vectorUrl = read
             vectorUrlReadAt = now
+            vectorUrlFailedAt = -1L
+        } else {
+            vectorUrlFailedAt = now
         }
         vectorUrl
     }
@@ -377,6 +389,7 @@ class MapTileManager private constructor(context: Context) {
         private val USER_AGENT = "ToBusAndroid/${BuildConfig.VERSION_NAME} ($REPO_URL; transit widget)"
         private val OSM_FR_SUBDOMAINS = arrayOf("a", "b", "c")
         private const val VECTOR_URL_TTL_MS = 24 * 60 * 60 * 1000L
+        private const val VECTOR_URL_RETRY_COOLDOWN_MS = 60 * 1000L
         private const val MAX_DISK_TILES = 600
         private const val DISK_TRIM_WRITE_INTERVAL = 25
 
