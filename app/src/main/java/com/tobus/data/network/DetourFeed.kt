@@ -75,7 +75,7 @@ object DetourFeed {
     }
 
     private suspend fun download(url: String): String? = runSuspendCatching {
-        client.newCall(Request.Builder().url(url).header("User-Agent", "ToBusTorino/${BuildConfig.VERSION_NAME}").build())
+        client.newCall(Request.Builder().url(url).header("User-Agent", TOBUS_USER_AGENT).build())
             .awaitResponse().use { response ->
                 val body = response.body
                 if (!response.isSuccessful || body == null || body.contentLength() > MAX_BYTES) return@use null
