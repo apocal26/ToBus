@@ -151,4 +151,19 @@ class ProvisionalTimetableTest {
         assertEquals("GTT and BusOne asked once each", 2, attempts)
         assertTrue(store.hasCachedGtfsZip())
     }
+
+    @Test
+    fun `a timetable saved with the clock ahead is refreshed once the clock is corrected`() = runBlocking {
+        saved.parentFile!!.mkdirs()
+        saved.writeBytes(timetable("20261216"))
+        saved.setLastModified(System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1000L)
+        var attempts = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            attempts++
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(timetable("20261226").toResponseBody(null)).build()
+        }.build()
+        GttStaticRouteStore(app, client).prefetchGtfsZip()
+        assertEquals("A file stamped in the future must be refreshed", 1, attempts)
+    }
 }

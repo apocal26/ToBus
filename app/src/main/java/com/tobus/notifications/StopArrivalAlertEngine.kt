@@ -158,6 +158,10 @@ object StopArrivalAlertEngine {
             }
 
             if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) {
+                for (ruleId in activeTracks.keys) {
+                    prefs.removeActiveLiveTrackState(ruleId)
+                    StopArrivalLiveNotifier.cancelNotification(appContext, ruleId)
+                }
                 syncActiveTrackingRunners(appContext, hasActiveTracks = false, forceFgsRetry = false)
                 StopArrivalAlertScheduler.syncSchedule(appContext, nowMillis)
                 return@withLock

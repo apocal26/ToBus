@@ -425,4 +425,61 @@ class GttOutageAndDiagnosticsTest {
             ),
         )
     }
+
+    @Test
+    fun citywideStaleAndFrozenOutagesRecoverWhenFleetShrinksAndTelemetryIsHealthy() {
+        val detector = GttServiceOutageDetector()
+        val t0 = 1_750_000_000_000L
+        val staleTs = (t0 / 1000L) - 600L
+        val staleVehicles = makeCityVehicles(30, 10, staleTs, t0)
+        val warmupReports = mapOf(
+            "GTT Ufficiale" to makeSourceReport("GTT Ufficiale", SourceMotionStatus.WARMING_UP, 30, 0, false, 0L),
+        )
+
+        assertNull(detector.evaluateSuccess(staleVehicles, staleTs, warmupReports, DataSourceMode.AUTO, healthyWifi, t0))
+        val t1 = t0 + 45_000L
+        val staleOutage = detector.evaluateSuccess(
+            makeCityVehicles(30, 10, staleTs, t1), staleTs, warmupReports, DataSourceMode.AUTO, healthyWifi, t1,
+        )
+        assertEquals(GttOutageKind.CITYWIDE_STALE_FEED, staleOutage?.kind)
+
+        // Sparse still-stale poll should NOT clear prematurely
+        val t2 = t1 + 20_000L
+        val sparseStillStale = makeCityVehicles(5, 2, staleTs, t2)
+        assertEquals(
+            GttOutageKind.CITYWIDE_STALE_FEED,
+            detector.evaluateSuccess(sparseStillStale, staleTs, warmupReports, DataSourceMode.AUTO, healthyWifi, t2)?.kind,
+        )
+
+        // Nighttime sparse fleet with fresh timestamps -> must clear stale outage
+        val t3 = t2 + 20_000L
+        val freshTs = (t3 / 1000L) - 10L
+        val nightFresh = makeCityVehicles(4, 2, freshTs, t3)
+        assertNull(
+            "Fresh sparse nighttime fleet must clear CITYWIDE_STALE_FEED",
+            detector.evaluateSuccess(nightFresh, freshTs, emptyMap(), DataSourceMode.AUTO, healthyWifi, t3),
+        )
+
+        // Now confirm CITYWIDE_FROZEN_FLEET and verify recovery on single-line MATO_LIVE with moving buses
+        val detector2 = GttServiceOutageDetector()
+        val largeVehicles = makeCityVehicles(40, 14, (t0 / 1000L) - 10L, t0)
+        val allFrozen = mapOf(
+            "GTT Ufficiale" to makeSourceReport("GTT Ufficiale", SourceMotionStatus.FROZEN, 40, 0, true, 220L),
+        )
+        assertNull(detector2.evaluateSuccess(largeVehicles, t0 / 1000L, allFrozen, DataSourceMode.AUTO, healthyWifi, t0))
+        val frozenOutage = detector2.evaluateSuccess(
+            largeVehicles, t0 / 1000L, allFrozen, DataSourceMode.AUTO, healthyWifi, t0 + 25_000L,
+        )
+        assertEquals(GttOutageKind.CITYWIDE_FROZEN_FLEET, frozenOutage?.kind)
+
+        val tMato = t0 + 50_000L
+        val singleLineMato = makeCityVehicles(3, 1, (tMato / 1000L) - 5L, tMato)
+        val movingMato = mapOf(
+            "MaTO Live" to makeSourceReport("MaTO Live", SourceMotionStatus.MOVING, 3, 2, false, 0L),
+        )
+        assertNull(
+            "Healthy single-line MATO_LIVE stream must clear CITYWIDE_FROZEN_FLEET",
+            detector2.evaluateSuccess(singleLineMato, tMato / 1000L, movingMato, DataSourceMode.MATO_LIVE, healthyWifi, tMato),
+        )
+    }
 }

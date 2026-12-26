@@ -267,6 +267,65 @@ class MatoEndpointFailoverTest {
         assertEquals("Only the vehicle MaTO follows is live", listOf("11"), board.filter { it.isRealtime }.map { it.lineCode })
     }
 
+    @Test
+    fun vehiclePositionsTryAlternateShortNamesForTwoNameLines() = runBlocking {
+        val nowSec = capturedAtMillis / 1000L
+        val askedNames = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val bodyText = okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+            val name = bodyText.substringAfter("routes(name: \\\"").substringBefore("\\\"")
+            askedNames += name
+            val json = when (name) {
+                "13+" -> """{"data":{"routes":[{"gtfsId":"gtt:13BU","shortName":"13+","patterns":[{"directionId":0,"vehiclePositions":[{"vehicleId":"gtt:9320","label":"9320","lat":45.0710,"lon":7.6850,"heading":90.0,"speed":5.0,"lastUpdated":$nowSec,"trip":{"gtfsId":"gtt:T1"}}]}]}]}}"""
+                "STAR 1" -> """{"data":{"routes":[{"gtfsId":"gtt:ST1U","shortName":"STAR 1","patterns":[{"directionId":0,"vehiclePositions":[{"vehicleId":"gtt:71","label":"71","lat":45.0680,"lon":7.6810,"heading":180.0,"speed":4.0,"lastUpdated":$nowSec,"trip":{"gtfsId":"gtt:T2"}}]}]}]}}"""
+                else -> """{"data":{"routes":[]}}"""
+            }
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(json.toResponseBody(null))
+                .build()
+        }.build()
+
+        val gql = GttMatoGraphQlClient({ client }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+        val buses13B = gql.fetchVehiclePositions("13B", capturedAtMillis)
+        val busesSt1 = gql.fetchVehiclePositions("ST1", capturedAtMillis)
+
+        assertEquals(listOf("9320"), buses13B.map { it.vehicleId })
+        assertEquals(listOf("13B"), buses13B.map { it.lineCode })
+        assertEquals(listOf("71"), busesSt1.map { it.vehicleId })
+        assertEquals(listOf("ST1"), busesSt1.map { it.lineCode })
+        assertTrue("Expected shortName queries, got $askedNames", "13+" in askedNames && "STAR 1" in askedNames)
+    }
+
+    @Test
+    fun stopBoardAndVehiclePositionsAbortImmediatelyOn401_410_429() = runBlocking {
+        for (code in listOf(401, 410, 429)) {
+            MatoEndpointHealth.reset()
+            requestedUrls.clear()
+            val c = client { code to "Rejected" }
+            assertTrue(arrivals(c, capturedAtMillis).isEmpty())
+            assertEquals(
+                "HTTP $code on stop board must contact each endpoint once, got $requestedUrls",
+                GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS.size,
+                requestedUrls.size,
+            )
+
+            MatoEndpointHealth.reset()
+            requestedUrls.clear()
+            val vp = GttMatoGraphQlClient({ c }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+            assertTrue(vp.fetchVehiclePositions("4", capturedAtMillis).isEmpty())
+            assertEquals(
+                "HTTP $code on vehiclePositions must contact each endpoint once, got $requestedUrls",
+                1,
+                requestedUrls.size,
+            )
+        }
+    }
+
     private companion object {
         // plan.muoversiatorino.it, stop 40, 24/12/2026 14:50, reduced to two trips of line 33.
         const val STOP_40 = """{"data":{"stop":{"stoptimesForPatterns":[{"pattern":{"headsign":"COLLEGNO, STAZIONE","route":{"shortName":"33"}},"stoptimes":[

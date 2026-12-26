@@ -21,6 +21,8 @@ import com.tobus.util.awaitResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -39,7 +41,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Strict RAM-only main-thread lookup (`getMemoryCachedTile`) so UI scrolling never blocks on disk I/O
  * - In-flight request deduplication so rapid pan/zoom never fires duplicate HTTP calls
  */
-class MapTileManager private constructor(context: Context) {
+class MapTileManager internal constructor(
+    context: Context,
+    private val httpClientOverride: OkHttpClient? = null,
+) {
 
     private val appContext = context.applicationContext
 
@@ -59,16 +64,18 @@ class MapTileManager private constructor(context: Context) {
     }
 
     private val httpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        val dispatcher = Dispatcher().apply {
-            maxRequests = 48
-            maxRequestsPerHost = 20
+        httpClientOverride ?: run {
+            val dispatcher = Dispatcher().apply {
+                maxRequests = 48
+                maxRequestsPerHost = 20
+            }
+            OkHttpClient.Builder()
+                .dispatcher(dispatcher)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(6, TimeUnit.SECONDS)
+                .addInterceptor(SourceSwitch)
+                .build()
         }
-        OkHttpClient.Builder()
-            .dispatcher(dispatcher)
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .addInterceptor(SourceSwitch)
-            .build()
     }
 
     private val maxCacheSizeKb: Int = computeAdaptiveCacheSizeKb(appContext)
@@ -83,6 +90,7 @@ class MapTileManager private constructor(context: Context) {
     private val vectorUrlLock = Mutex()
     @Volatile private var vectorUrl: String? = null
     @Volatile private var vectorUrlReadAt = 0L
+    @Volatile private var vectorUrlFailedAt = -1L
     private val tileWriteCount = AtomicInteger(0)
 
     fun clearMemoryCache() {
@@ -218,54 +226,68 @@ class MapTileManager private constructor(context: Context) {
             }
         }
 
-        // Deduplicate concurrent fetches for the same tile
-        val existingDeferred = inFlightRequests[key]
-        if (existingDeferred != null) {
-            return existingDeferred.await()
-        }
-
-        val deferred = CompletableDeferred<Bitmap?>()
-        val prev = inFlightRequests.putIfAbsent(key, deferred)
-        if (prev != null) {
-            return prev.await()
-        }
-
-        return try {
-            var result: Bitmap? = null
-            for (url in urlProvider()) {
+        // Deduplicate concurrent fetches for the same tile without letting one caller's
+        // cancellation poison other still-active waiters with null.
+        while (true) {
+            val existingDeferred = inFlightRequests[key]
+            if (existingDeferred != null) {
                 try {
-                    val request = Request.Builder()
-                        .url(url)
-                        .header("User-Agent", USER_AGENT)
-                        .header("Accept", "image/png,image/*;q=0.9,*/*;q=0.8")
-                        .build()
-
-                    httpClient.newCall(request).awaitResponse().use { response ->
-                        if (!response.isSuccessful) continue
-                        val bytes = response.body?.bytes() ?: continue
-                        if (bytes.size < 100) continue
-                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
-                        memoryCache.put(key, bitmap)
-                        saveToDisk(key, bytes)
-                        result = bitmap
-                        break
-                    }
+                    return existingDeferred.await()
                 } catch (ce: CancellationException) {
-                    throw ce
-                } catch (e: Exception) {
-                    Log.d(TAG, "Tile skip $url: ${e.message}")
+                    currentCoroutineContext().ensureActive()
+                    continue
                 }
             }
-            deferred.complete(result)
-            result
-        } catch (ce: CancellationException) {
-            deferred.complete(null)
-            throw ce
-        } catch (t: Throwable) {
-            deferred.complete(null)
-            null
-        } finally {
-            inFlightRequests.remove(key, deferred)
+
+            val deferred = CompletableDeferred<Bitmap?>()
+            val prev = inFlightRequests.putIfAbsent(key, deferred)
+            if (prev != null) {
+                try {
+                    return prev.await()
+                } catch (ce: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+            }
+
+            return try {
+                var result: Bitmap? = null
+                for (url in urlProvider()) {
+                    try {
+                        val request = Request.Builder()
+                            .url(url)
+                            .header("User-Agent", USER_AGENT)
+                            .header("Accept", "image/png,image/*;q=0.9,*/*;q=0.8")
+                            .build()
+
+                        httpClient.newCall(request).awaitResponse().use { response ->
+                            if (!response.isSuccessful) continue
+                            val bytes = response.body?.bytes() ?: continue
+                            if (bytes.size < 100) continue
+                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                            memoryCache.put(key, bitmap)
+                            saveToDisk(key, bytes)
+                            result = bitmap
+                            break
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        Log.d(TAG, "Tile skip $url: ${e.message}")
+                    }
+                }
+                deferred.complete(result)
+                result
+            } catch (ce: CancellationException) {
+                inFlightRequests.remove(key, deferred)
+                deferred.cancel(ce)
+                throw ce
+            } catch (t: Throwable) {
+                deferred.complete(null)
+                null
+            } finally {
+                inFlightRequests.remove(key, deferred)
+            }
         }
     }
 
@@ -293,35 +315,56 @@ class MapTileManager private constructor(context: Context) {
     private suspend fun loadVectorTile(dataZoom: Int, z: Int, x: Int, y: Int): VectorTile? {
         val shift = z - dataZoom
         val path = "$dataZoom/${x shr shift}/${y shr shift}"
-        vectorTiles.get(path)?.let { return it }
-        val mine = CompletableDeferred<VectorTile?>()
-        vectorTilesInFlight.putIfAbsent(path, mine)?.let { return it.await() }
-        var tile: VectorTile? = null
-        try {
-            val template = vectorTileUrl()
-            if (template != null) {
-                val url = template.replace("{z}/{x}/{y}", path)
-                tile = download(url)?.let { VectorTile.parse(it, PlainMapPainter.LAYERS) }
-                // The address holds the date of the map and changes every week: ask for the new one next time
-                if (tile == null) vectorUrlReadAt = 0L
+        while (true) {
+            vectorTiles.get(path)?.let { return it }
+            val mine = CompletableDeferred<VectorTile?>()
+            val existing = vectorTilesInFlight.putIfAbsent(path, mine)
+            if (existing != null) {
+                try {
+                    return existing.await()
+                } catch (ce: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
             }
-            tile?.let { vectorTiles.put(path, it) }
-        } finally {
-            vectorTilesInFlight.remove(path, mine)
-            mine.complete(tile)
+            var tile: VectorTile? = null
+            try {
+                val template = vectorTileUrl()
+                if (template != null) {
+                    val url = template.replace("{z}/{x}/{y}", path)
+                    tile = download(url)?.let { VectorTile.parse(it, PlainMapPainter.LAYERS) }
+                    // The address holds the date of the map and changes every week: ask for the new one next time
+                    if (tile == null) vectorUrlReadAt = 0L
+                }
+                tile?.let { vectorTiles.put(path, it) }
+                mine.complete(tile)
+                return tile
+            } catch (ce: CancellationException) {
+                vectorTilesInFlight.remove(path, mine)
+                mine.cancel(ce)
+                throw ce
+            } finally {
+                vectorTilesInFlight.remove(path, mine)
+                if (!mine.isCompleted) mine.complete(tile)
+            }
         }
-        return tile
     }
 
     private suspend fun vectorTileUrl(): String? = vectorUrlLock.withLock {
         val now = SystemClock.elapsedRealtime()
-        vectorUrl?.takeIf { vectorUrlReadAt > 0L && now - vectorUrlReadAt < VECTOR_URL_TTL_MS }?.let { return@withLock it }
+        vectorUrl?.takeIf { vectorUrlReadAt > 0L && now - vectorUrlReadAt in 0L until VECTOR_URL_TTL_MS }?.let { return@withLock it }
+        if (vectorUrlFailedAt >= 0L && now - vectorUrlFailedAt in 0L until VECTOR_URL_RETRY_COOLDOWN_MS) {
+            return@withLock vectorUrl
+        }
         val read = download(TurinVectorStyleBuilder.TILEJSON_URL)?.let { body ->
             runCatching { JSONObject(String(body)).getJSONArray("tiles").getString(0) }.getOrNull()
         }
         if (read != null) {
             vectorUrl = read
             vectorUrlReadAt = now
+            vectorUrlFailedAt = -1L
+        } else {
+            vectorUrlFailedAt = now
         }
         vectorUrl
     }
@@ -377,6 +420,7 @@ class MapTileManager private constructor(context: Context) {
         private val USER_AGENT = "ToBusAndroid/${BuildConfig.VERSION_NAME} ($REPO_URL; transit widget)"
         private val OSM_FR_SUBDOMAINS = arrayOf("a", "b", "c")
         private const val VECTOR_URL_TTL_MS = 24 * 60 * 60 * 1000L
+        private const val VECTOR_URL_RETRY_COOLDOWN_MS = 60 * 1000L
         private const val MAX_DISK_TILES = 600
         private const val DISK_TRIM_WRITE_INTERVAL = 25
 
