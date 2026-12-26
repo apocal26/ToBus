@@ -90,7 +90,7 @@ private class GlassLimitStore(context: Context) {
 
 /** The glass to draw now: the best allowed, stepping down by itself where the GPU cannot keep up. */
 @Composable
-internal fun rememberGlassQuality(isLowRam: Boolean): GlassQuality {
+internal fun rememberGlassQuality(isLowRam: Boolean, isGlassActive: Boolean = true): GlassQuality {
     val context = LocalContext.current
     val power = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     var isPowerSaving by remember { mutableStateOf(power?.isPowerSaveMode == true) }
@@ -111,8 +111,8 @@ internal fun rememberGlassQuality(isLowRam: Boolean): GlassQuality {
     val quality = minOf(bestGlassQuality(Build.VERSION.SDK_INT, isLowRam, isPowerSaving), limit)
 
     val window = (context as? Activity)?.window
-    DisposableEffect(window, quality) {
-        val stop = if (window != null && quality != GlassQuality.DRAWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    DisposableEffect(window, quality, isGlassActive) {
+        val stop = if (isGlassActive && window != null && quality != GlassQuality.DRAWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             watchGpu(window) {
                 limit = GlassQuality.entries[quality.ordinal - 1]
                 store.write(limit)
