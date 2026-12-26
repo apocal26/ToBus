@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
 import com.tobus.util.awaitResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -351,61 +352,73 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         }
 
         val key = buildStopTimetableCacheKey(stop, normLine, clampedOffset, nowMillis)
-        synchronized(stopLineTimetableCacheLock) {
-            stopLineTimetableCache[key]?.let { return@withContext it }
-        }
-
-        val ownDeferred = CompletableDeferred<StopLineDayTimetable>()
-        val existing = inFlightStopTimetables.putIfAbsent(key, ownDeferred)
-        if (existing != null) {
-            return@withContext existing.await()
-        }
-
-        try {
-            val result = try {
-                GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
-                    zipFile = zipFile,
-                    stop = stop,
-                    lineCode = lineCode,
-                    dayOffset = clampedOffset,
-                    nowMillis = nowMillis,
-                )
-            } catch (e: Exception) {
-                Log.d(TAG, "Programmazione giornaliera non disponibile per ${stop.stopId} L.$lineCode: ${e.message}")
-                val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
-                val cal = java.util.Calendar.getInstance(romeTz).apply {
-                    timeInMillis = nowMillis
-                    add(java.util.Calendar.DAY_OF_YEAR, clampedOffset)
-                }
-                val yyyymmdd = cal.get(java.util.Calendar.YEAR) * 10_000 +
-                    (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
-                    cal.get(java.util.Calendar.DAY_OF_MONTH)
-                StopLineDayTimetable(
-                    stopId = stop.stopId,
-                    lineCode = lineCode.trim().uppercase(),
-                    dayOffset = clampedOffset,
-                    dateYyyymmdd = yyyymmdd,
-                    dayOfWeekCalendar = cal.get(java.util.Calendar.DAY_OF_WEEK),
-                    dayOfMonth = cal.get(java.util.Calendar.DAY_OF_MONTH),
-                    monthZeroBased = cal.get(java.util.Calendar.MONTH),
-                    departures = emptyList(),
-                    sourceAvailable = false,
-                    isCalendarExpired = false,
-                )
+        while (true) {
+            synchronized(stopLineTimetableCacheLock) {
+                stopLineTimetableCache[key]?.let { return@withContext it }
             }
-            if (result.sourceAvailable && !result.isCalendarExpired) {
-                synchronized(stopLineTimetableCacheLock) {
-                    stopLineTimetableCache[key] = result
+
+            val ownDeferred = CompletableDeferred<StopLineDayTimetable>()
+            val existing = inFlightStopTimetables.putIfAbsent(key, ownDeferred)
+            if (existing != null) {
+                try {
+                    return@withContext existing.await()
+                } catch (ce: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
                 }
             }
-            ownDeferred.complete(result)
-            result
-        } catch (t: Throwable) {
-            ownDeferred.completeExceptionally(t)
-            throw t
-        } finally {
-            inFlightStopTimetables.remove(key, ownDeferred)
+
+            return@withContext try {
+                val result = try {
+                    GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+                        zipFile = zipFile,
+                        stop = stop,
+                        lineCode = lineCode,
+                        dayOffset = clampedOffset,
+                        nowMillis = nowMillis,
+                    )
+                } catch (e: Exception) {
+                    Log.d(TAG, "Programmazione giornaliera non disponibile per ${stop.stopId} L.$lineCode: ${e.message}")
+                    val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
+                    val cal = java.util.Calendar.getInstance(romeTz).apply {
+                        timeInMillis = nowMillis
+                        add(java.util.Calendar.DAY_OF_YEAR, clampedOffset)
+                    }
+                    val yyyymmdd = cal.get(java.util.Calendar.YEAR) * 10_000 +
+                        (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
+                        cal.get(java.util.Calendar.DAY_OF_MONTH)
+                    StopLineDayTimetable(
+                        stopId = stop.stopId,
+                        lineCode = lineCode.trim().uppercase(),
+                        dayOffset = clampedOffset,
+                        dateYyyymmdd = yyyymmdd,
+                        dayOfWeekCalendar = cal.get(java.util.Calendar.DAY_OF_WEEK),
+                        dayOfMonth = cal.get(java.util.Calendar.DAY_OF_MONTH),
+                        monthZeroBased = cal.get(java.util.Calendar.MONTH),
+                        departures = emptyList(),
+                        sourceAvailable = false,
+                        isCalendarExpired = false,
+                    )
+                }
+                if (result.sourceAvailable && !result.isCalendarExpired) {
+                    synchronized(stopLineTimetableCacheLock) {
+                        stopLineTimetableCache[key] = result
+                    }
+                }
+                ownDeferred.complete(result)
+                result
+            } catch (ce: CancellationException) {
+                inFlightStopTimetables.remove(key, ownDeferred)
+                ownDeferred.cancel(ce)
+                throw ce
+            } catch (t: Throwable) {
+                ownDeferred.completeExceptionally(t)
+                throw t
+            } finally {
+                inFlightStopTimetables.remove(key, ownDeferred)
+            }
         }
+        error("Unreachable")
     }
 
     private fun buildTerminusScheduleCacheKey(normLine: String, nowMillis: Long): String {
@@ -456,35 +469,46 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
     ): GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex? {
         if (!hasCachedGtfsZip()) return null
         val key = buildTerminusScheduleCacheKey(normLine, nowMillis)
-        synchronized(terminusScheduleCacheLock) {
-            terminusScheduleCache[key]?.let { return it.index }
-        }
-        val ownDeferred = CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>()
-        val existing = inFlightTerminusSchedules.putIfAbsent(key, ownDeferred)
-        if (existing != null) {
-            return existing.await()
-        }
-        return try {
-            val built = try {
-                GtfsStaticScheduleAndSearch.extractLineTerminusScheduleFromZip(
-                    zipFile = gtfsZipFile,
-                    lineCode = normLine,
-                    nowMillis = nowMillis,
-                )
-            } catch (e: Exception) {
-                Log.d(TAG, "Indice partenze capolinea non risolto per $normLine: ${e.message}")
-                null
-            }
+        while (true) {
             synchronized(terminusScheduleCacheLock) {
-                terminusScheduleCache[key] = CachedTerminusSchedule(built)
+                terminusScheduleCache[key]?.let { return it.index }
             }
-            ownDeferred.complete(built)
-            built
-        } catch (t: Throwable) {
-            ownDeferred.complete(null)
-            throw t
-        } finally {
-            inFlightTerminusSchedules.remove(key, ownDeferred)
+            val ownDeferred = CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>()
+            val existing = inFlightTerminusSchedules.putIfAbsent(key, ownDeferred)
+            if (existing != null) {
+                try {
+                    return existing.await()
+                } catch (ce: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+            }
+            return try {
+                val built = try {
+                    GtfsStaticScheduleAndSearch.extractLineTerminusScheduleFromZip(
+                        zipFile = gtfsZipFile,
+                        lineCode = normLine,
+                        nowMillis = nowMillis,
+                    )
+                } catch (e: Exception) {
+                    Log.d(TAG, "Indice partenze capolinea non risolto per $normLine: ${e.message}")
+                    null
+                }
+                synchronized(terminusScheduleCacheLock) {
+                    terminusScheduleCache[key] = CachedTerminusSchedule(built)
+                }
+                ownDeferred.complete(built)
+                built
+            } catch (ce: CancellationException) {
+                inFlightTerminusSchedules.remove(key, ownDeferred)
+                ownDeferred.cancel(ce)
+                throw ce
+            } catch (t: Throwable) {
+                ownDeferred.complete(null)
+                throw t
+            } finally {
+                inFlightTerminusSchedules.remove(key, ownDeferred)
+            }
         }
     }
 
