@@ -506,45 +506,46 @@ internal object GttStopArrivalsParser {
                 (obj["Passaggi"] as? List<*>)?.let { addAll(it) }
                 (obj["PassaggiPR"] as? List<*>)?.let { addAll(it) }
             }
+            val resolvedSchedEntries = schedRawList.mapNotNull { resolveClockToEpoch(it?.toString().orEmpty()) }
+            for ((epoch, isStarRt) in resolvedSchedEntries) {
+                if (!isStarRt) continue
+                // Preserve bunched back-to-back star-RT buses (e.g. "15:30*", "15:31*"),
+                // skipping only PassaggiRT overlap or exact duplicate across Passaggi/PassaggiPR.
+                if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } || !starRtEpochs.add(epoch)) continue
+                out.add(
+                    StopArrival(
+                        lineCode = lineCode,
+                        headsign = headsign,
+                        arrivalEpochSeconds = epoch,
+                        isRealtime = true,
+                        sourceLabel = "GTT Palina",
+                    ),
+                )
+            }
             // Runs whose minute has gone count too: a late bus belongs to one of them, not to the next run. Real case,
             // 24/12/2026 15:19, stop 249, line 11: the 15:23 bus was the 15:16 run, and 15:34 had to stay.
             val runsAlreadyLive = timetableRunsAlreadyLive(
-                live = rtFromExplicitArray,
+                live = rtFromExplicitArray + starRtEpochs,
                 timetable = schedRawList
                     .mapNotNull { clockToEpoch(it?.toString().orEmpty()) }
                     .filter { (_, isStarRt) -> !isStarRt }
                     .map { (epoch, _) -> epoch },
             )
-            for (t in schedRawList) {
-                val (epoch, isStarRt) = resolveClockToEpoch(t?.toString().orEmpty()) ?: continue
-                if (isStarRt) {
-                    // Preserve bunched back-to-back star-RT buses (e.g. "15:30*", "15:31*"),
-                    // skipping only PassaggiRT overlap or exact duplicate across Passaggi/PassaggiPR.
-                    if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } || !starRtEpochs.add(epoch)) continue
-                    out.add(
-                        StopArrival(
-                            lineCode = lineCode,
-                            headsign = headsign,
-                            arrivalEpochSeconds = epoch,
-                            isRealtime = true,
-                            sourceLabel = "GTT Palina",
-                        ),
-                    )
-                } else {
-                    if (epoch in runsAlreadyLive) continue
-                    if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } ||
-                        starRtEpochs.any { abs(it - epoch) <= 120L }
-                    ) continue
-                    out.add(
-                        StopArrival(
-                            lineCode = lineCode,
-                            headsign = headsign,
-                            arrivalEpochSeconds = epoch,
-                            isRealtime = false,
-                            sourceLabel = GTT_TIMETABLE_LABEL,
-                        ),
-                    )
-                }
+            for ((epoch, isStarRt) in resolvedSchedEntries) {
+                if (isStarRt) continue
+                if (epoch in runsAlreadyLive) continue
+                if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } ||
+                    starRtEpochs.any { abs(it - epoch) <= 120L }
+                ) continue
+                out.add(
+                    StopArrival(
+                        lineCode = lineCode,
+                        headsign = headsign,
+                        arrivalEpochSeconds = epoch,
+                        isRealtime = false,
+                        sourceLabel = GTT_TIMETABLE_LABEL,
+                    ),
+                )
             }
         }
 
