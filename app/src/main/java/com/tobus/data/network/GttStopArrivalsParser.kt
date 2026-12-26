@@ -260,7 +260,7 @@ internal object GttStopArrivalsParser {
                             if (!resp.isSuccessful) {
                                 MatoEndpointHealth.recordHttpFailure(endpoint, resp.code, nowMillis)
                                 failures[host] = "HTTP ${resp.code}"
-                                if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
+                                if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis) || resp.code >= 500) {
                                     endpointFailed = true
                                 }
                                 continue
