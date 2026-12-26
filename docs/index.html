@@ -69,7 +69,19 @@ p { margin: 1rem 0 0; max-width: 34em; text-wrap: pretty }
 .two > * { min-width: 0 }
 .two.wide { grid-template-columns: 1fr minmax(0, 430px) }
 .shot { border-radius: 1.6rem }
-.demo { border-radius: 2rem; border: 1px solid var(--line); width: 100% }
+.film { display: block; width: 100%; height: auto; margin-top: 2rem; border-radius: 1.4rem; border: 1px solid var(--line); background: var(--panel) }
+/* The phone with the app moving, and in front of it a vehicle to play with */
+.stage { position: relative; display: grid; justify-items: center }
+.stage .demo { width: min(276px, 70%); border-radius: 2.2rem; box-shadow: 0 0 0 7px #161d2c, 0 0 0 8px #37435e, 0 2.5rem 5rem #000a }
+.models { width: min(100%, 400px); margin-top: -8.5rem; position: relative; z-index: 1; text-align: center }
+.models::before { content: ""; position: absolute; inset: 1rem -1rem 0; z-index: -1; background: linear-gradient(transparent, var(--ground) 52%) }
+.models canvas { display: block; width: 100%; aspect-ratio: 1.55; cursor: grab; touch-action: pan-y; -webkit-tap-highlight-color: transparent; outline: 0 }
+.models canvas:active { cursor: grabbing } .models canvas:focus-visible { outline: 3px solid var(--blue); outline-offset: -6px; border-radius: 1.6rem }
+/* The other vehicles are pictures: they pull in from the left when their stop comes on screen */
+.arrives { width: min(100%, 300px); margin-top: 1.6rem; transition: transform 1.1s cubic-bezier(.2, .9, .3, 1.08), opacity .5s }
+.arrives.away { transform: translateX(-70px); opacity: 0 }
+.models p { margin: -.6rem auto 0 }
+.demo { display: block; border-radius: 2rem; border: 1px solid var(--line); width: 100%; height: auto }
 
 /* What Live and Stimato mean, drawn as the app draws them */
 .legend { list-style: none; margin: 1.75rem 0 0; padding: 0; display: grid; gap: 1rem; max-width: 34em }
@@ -99,7 +111,7 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
   .top, .two, .two.wide { grid-template-columns: minmax(0, 1fr) }
   .two { gap: 2rem } /* min(): a picture wider than the screen made the whole page scroll sideways */
   .two > :last-child { max-width: min(100%, 300px) } .two.wide > :last-child { max-width: min(100%, 400px) }
-  .stop { padding-bottom: 5rem }
+  .stop { padding-bottom: 5rem } .top { gap: 3rem } .models { width: min(100%, 300px); margin-top: -6.5rem }
   .wrap { padding: 0 1.1rem } .top { padding-top: 2.5rem; padding-bottom: 3.5rem }
   .widgets img:last-child { max-width: 210px }
   .route::before { left: calc(1.1rem + 9px) } .tram { left: calc(1.1rem - 4px) }
@@ -107,6 +119,7 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } .btn, .skins img { transition: none } }
 </style>
+<link rel="preload" as="image" href="images/demo_poster.webp">
 </head>
 <body>
 
@@ -123,19 +136,28 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
     <p class="soon">Presto anche sul Play Store</p>
     <p class="soft small">Gratis, senza pubblicità e senza account. Android 7.0 o successivo.<span id="size"></span></p>
   </div>
-  <img src="images/phones.webp" width="986" height="891" alt="Tre schermate di ToBus: arrivi alla fermata, mappa della linea 9 e un tram seguito dal vivo" fetchpriority="high">
+  <div class="stage">
+    <!-- The script below plays it only while it is on screen; without the script the controls stay -->
+    <video class="demo" id="demo" src="images/demo.mp4" poster="images/demo_poster.webp" width="540" height="1200" muted loop playsinline controls preload="none"
+      aria-label="Un tram della linea 4 seguito sulla mappa, gli arrivi alla fermata, l'avviso rapido e il cambio di stile"></video>
+    <!-- modellino.js shows it when the browser can draw in 3D -->
+    <div class="models" id="modellino" hidden>
+      <canvas id="mezzo" tabindex="0" role="img" aria-label="Modellino 3D di un bus: trascinalo per girarlo, toccalo per salutarlo. Da tastiera: frecce e Invio"></canvas>
+      <p class="soft small">Fallo girare col dito.</p>
+    </div>
+  </div>
 </header>
 
 <main class="wrap route" id="route">
   <div class="tram" id="tram" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#14100a"><path d="M12 21 4.5 4.5 12 8l7.5-3.5z"/></svg></div>
 
-  <section class="stop two">
+  <section class="stop two wide">
     <div>
       <h2>Segui il tuo mezzo sulla mappa</h2>
       <p>Scegli una linea e vedi tutti i mezzi in servizio, con direzione, prossima fermata e capolinea.</p>
       <p class="soft">ToBus confronta più fonti pubbliche: toglie i doppioni, i mezzi in deposito e le posizioni vecchie.</p>
     </div>
-    <img class="demo" src="images/demo.webp" width="360" height="800" loading="lazy" alt="Dalla mappa alla fermata D'Azeglio, fino al tram in arrivo">
+    <img src="images/phones.webp" width="986" height="891" loading="lazy" alt="Tre schermate di ToBus: arrivi alla fermata, mappa della linea 9 e un tram seguito dal vivo">
   </section>
 
   <section class="stop two">
@@ -156,6 +178,7 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
       <h2>Ti avvisa quando è ora di uscire</h2>
       <p>Tocca la campanella e l'app segue il prossimo mezzo. Oppure scegli giorni e fascia oraria, e l'avviso parte da solo.</p>
       <p class="soft">Minuti e distanza restano sulla schermata di blocco finché il mezzo arriva.</p>
+      <img class="arrives" src="images/modellino_tram.webp" width="760" height="449" loading="lazy" alt="">
     </div>
     <img class="shot" src="images/arrival_live_update.webp" width="1080" height="852" loading="lazy" alt="Notifica sulla schermata di blocco: linea 12, meno di un minuto, 275 metri">
   </section>
@@ -174,7 +197,7 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
     <div>
       <h2>Scegli come vederla</h2>
       <p>Due stili, quattro mappe e quattro combinazioni di colori. Le schede si trascinano, i selettori seguono il dito.</p>
-      <div class="tabs" role="group" aria-label="Stile dell'app">
+      <div class="tabs" id="styles" role="group" aria-label="Stile dell'app">
         <button type="button" aria-pressed="true">Vetro</button>
         <button type="button" aria-pressed="false">Expressive scuro</button>
         <button type="button" aria-pressed="false">Expressive chiaro</button>
@@ -187,8 +210,15 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
     </div>
   </section>
 
+  <section class="stop">
+    <h2>Tutta l'app in un minuto</h2>
+    <p>Mappa, arrivi, avvisi, orari, ricerca e stili: ripresa da un telefono vero, con i tram di quel momento.</p>
+    <video class="film" src="images/presentazione.mp4" poster="images/presentazione.webp" width="1920" height="1080" muted playsinline controls preload="none" aria-label="Presentazione di ToBus, senza audio"></video>
+  </section>
+
   <section class="stop end">
     <h2>Capolinea: installala</h2>
+    <img class="arrives" src="images/modellino_storico.webp" width="760" height="440" loading="lazy" alt="">
     <ol class="steps">
       <li>Dal telefono premi <b>Scarica per Android</b>: il download parte subito.</li>
       <li>Apri il file e conferma. Per ora ToBus non è sul Play Store (ci arriverà presto), quindi Android mostra il normale avviso per le app installate da fuori.</li>
@@ -212,6 +242,20 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
 // With reduced motion it waits at the first stop.
 const route = document.getElementById('route'), tram = document.getElementById('tram');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, heads = [...route.querySelectorAll('h2')];
+
+// The demo: smooth video, played only in view. Reduced motion, or a phone that refuses autoplay (battery saver), gets the controls
+const demo = document.getElementById('demo');
+if (!still && 'IntersectionObserver' in window) {
+  demo.controls = false;
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting) demo.play().catch(err => { if (err.name === 'NotAllowedError') demo.controls = true });
+    else demo.pause();
+  }, { threshold: .25 }).observe(demo);
+}
+if (!still && 'IntersectionObserver' in window) {
+  const pull = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('away'); pull.unobserve(e.target); } }), { threshold: .4 });
+  document.querySelectorAll('.arrives').forEach(v => { v.classList.add('away'); pull.observe(v); });
+}
 const PULL = 44; // px around a stop within which the tram slows down towards it
 let queued = false;
 const move = () => {
@@ -235,11 +279,12 @@ fetch('https://api.github.com/repos/apocal26/ToBus/releases/latest').then(r => r
   document.querySelectorAll('[data-apk]').forEach(a => a.href = apk.browser_download_url);
   document.getElementById('size').textContent = ` Il file pesa ${Math.round(apk.size / 1e6)} MB.`;
 }).catch(() => {});
-const skins = [...document.querySelectorAll('#skins img')], tabs = [...document.querySelectorAll('.tabs button')];
+const skins = [...document.querySelectorAll('#skins img')], tabs = [...document.querySelectorAll('#styles button')];
 tabs.forEach((tab, i) => tab.addEventListener('click', () => {
   tabs.forEach((t, k) => t.setAttribute('aria-pressed', k === i));
   skins.forEach((s, k) => { s.classList.toggle('on', k === i); s.toggleAttribute('aria-hidden', k !== i); if (k !== i) s.setAttribute('aria-hidden', 'true'); });
 }));
 </script>
+<script src="modellino.js" defer></script>
 </body>
 </html>
