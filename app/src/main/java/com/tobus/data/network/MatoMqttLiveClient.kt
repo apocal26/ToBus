@@ -294,6 +294,12 @@ class MatoMqttLiveClient(
 
     fun ensureHealthyConnection(nowMillis: Long = System.currentTimeMillis()) {
         if (!isActiveDesired.get()) return
+        if (SourceSwitch.isOff(RemoteSource.MATO)) {
+            if (activeWebSocket != null) {
+                scope.launch { openSocketImpl() }
+            }
+            return
+        }
         val ws = activeWebSocket
         val lastActivity = maxOf(
             lastParsedVehicleAtMillis.get(),
@@ -334,7 +340,7 @@ class MatoMqttLiveClient(
         lineCode: String?,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
-        if (!isActiveDesired.get()) return
+        if (!isActiveDesired.get() || SourceSwitch.isOff(RemoteSource.MATO)) return
         if (nowMillis - lastNudgeMillis < 30_000L) return
         lastNudgeMillis = nowMillis
 
