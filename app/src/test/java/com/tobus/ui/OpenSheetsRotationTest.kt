@@ -1,23 +1,48 @@
 package com.tobus.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
+import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
+import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.UserWidgetSettings
+import com.tobus.data.model.tr
+import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.preferences.ToBusConfigBackup
+import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.ui.components.LinePickerSheet
+import com.tobus.ui.components.StopHubAccordionCard
+import com.tobus.ui.components.StopSearchGrouping
+import com.tobus.ui.components.StopSearchTabContent
+import com.tobus.ui.screens.AlertItemCard
+import com.tobus.ui.screens.MAX_SAVED_BACKUP_JSON_BYTES
+import com.tobus.ui.screens.PendingImportBackupSaver
 import com.tobus.ui.screens.QuickOneShotAlertRequest
+import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.StopLineTimetableContent
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -116,5 +141,309 @@ class OpenSheetsRotationTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf(timetable, alert), seen)
+    }
+
+    @Test
+    fun thePendingDeleteArrivalRuleSurvivesRotation() {
+        val rule = StopArrivalAlertRule(
+            id = "rule-1",
+            lineCode = "4",
+            stopId = "317",
+            stopCode = "317",
+            stopName = "SANTA RITA",
+            directionId = 0,
+            lat = 45.0435,
+            lon = 7.6382,
+        )
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ToBusTheme {
+                StopArrivalAlertsScreen(
+                    rules = listOf(rule),
+                    activeLiveRuleIds = emptySet(),
+                    allLines = emptyList(),
+                    favoriteStops = emptyList(),
+                    isLoadingLines = false,
+                    onEnsureLinesLoaded = {},
+                    onLoadRoutePatternsForLine = { emptyList() },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onStopLiveTracking = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("arrival_rule_delete_rule-1").performClick()
+        composeRule.onNodeWithTag("confirm_delete_arrival_rule_dialog").assertExists()
+
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithTag("confirm_delete_arrival_rule_dialog").assertExists()
+    }
+
+    @Test
+    fun thePendingDeleteDialogClosesWhenRuleDisappears() {
+        val rule1 = StopArrivalAlertRule(
+            id = "rule-1",
+            lineCode = "4",
+            stopId = "317",
+            stopCode = "317",
+            stopName = "SANTA RITA",
+            directionId = 0,
+            lat = 45.0435,
+            lon = 7.6382,
+        )
+        val rule2 = rule1.copy(id = "rule-2", lineCode = "15", stopId = "318", stopCode = "318")
+        var rules by mutableStateOf(listOf(rule1, rule2))
+        val deletedIds = mutableListOf<String>()
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ToBusTheme {
+                StopArrivalAlertsScreen(
+                    rules = rules,
+                    activeLiveRuleIds = emptySet(),
+                    allLines = emptyList(),
+                    favoriteStops = emptyList(),
+                    isLoadingLines = false,
+                    onEnsureLinesLoaded = {},
+                    onLoadRoutePatternsForLine = { emptyList() },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = { deletedIds += it },
+                    onStopLiveTracking = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("arrival_rule_delete_rule-1").performClick()
+        composeRule.onNodeWithTag("confirm_delete_arrival_rule_dialog").assertExists()
+
+        composeRule.runOnIdle { rules = listOf(rule2) }
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithTag("confirm_delete_arrival_rule_dialog").assertDoesNotExist()
+        assertTrue(deletedIds.isEmpty())
+    }
+
+    @Test
+    fun theExpandedStopHubSurvivesRotation() {
+        val entries = listOf(
+            StopSearchEntry("1001", "1001", "PORTA NUOVA", 45.0620, 7.6780, listOf("4"), listOf("Falchera")),
+            StopSearchEntry("1002", "1002", "PORTA NUOVA", 45.0622, 7.6782, listOf("4"), listOf("Strada del Drosso")),
+            StopSearchEntry("2001", "2001", "PORTA SUSA", 45.0720, 7.6650, listOf("10"), listOf("Settembrini")),
+            StopSearchEntry("2002", "2002", "PORTA SUSA", 45.0722, 7.6652, listOf("10"), listOf("Massari")),
+        )
+        val hubs = StopSearchGrouping.groupStopsIntoHubs(
+            entries = entries,
+            query = "",
+            selectedLine = "",
+            favoriteLines = emptySet(),
+            favoriteStopIds = emptySet(),
+            filterMode = StopSearchFilterMode.ALL,
+            userLat = null,
+            userLon = null,
+        )
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ToBusTheme {
+                StopSearchTabContent(
+                    isLoadingStopIndex = false,
+                    stopSearchResults = entries,
+                    stopSearchUnfilteredCount = entries.size,
+                    stopQuery = "",
+                    activeFilter = StopSearchFilterMode.ALL,
+                    selectedLine = "",
+                    favoriteLines = emptyList(),
+                    favoriteStops = emptyList(),
+                    favoriteStopIds = emptySet(),
+                    recentSearchedStops = emptyList(),
+                    userLocation = null,
+                    stopListState = rememberLazyListState(),
+                    starPath = Path(),
+                    starOutlineStroke = Stroke(width = 2f),
+                    onSelectFilter = {},
+                    onSelectStop = {},
+                    onToggleFavoriteStop = {},
+                    onClearRecentStops = {},
+                    onDismiss = {},
+                    precomputedHubs = hubs,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Porta Susa").performClick()
+        composeRule.onNodeWithText("2001", substring = true).assertIsDisplayed()
+
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("2001", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun theShowAllPolesToggleSurvivesRotation() {
+        val entries = (1..6).map { i ->
+            StopSearchEntry(
+                stopId = "300$i",
+                stopCode = "300$i",
+                name = "CASTELLO",
+                lat = 45.0708 + i * 0.0001,
+                lon = 7.6857 + i * 0.0001,
+                lines = listOf("15"),
+                headsigns = listOf("Dir $i"),
+            )
+        }
+        val hub = StopSearchGrouping.groupStopsIntoHubs(
+            entries = entries,
+            query = "",
+            selectedLine = "",
+            favoriteLines = emptySet(),
+            favoriteStopIds = emptySet(),
+            filterMode = StopSearchFilterMode.ALL,
+            userLat = null,
+            userLon = null,
+        ).single()
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ToBusTheme {
+                StopHubAccordionCard(
+                    hub = hub,
+                    isExpanded = true,
+                    highlightTokens = emptyList(),
+                    starPath = Path(),
+                    starOutlineStroke = Stroke(width = 2f),
+                    onToggleExpand = {},
+                    onSelectStop = {},
+                    onToggleFavoriteStop = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("3006", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(tr("Mostra altre 2 paline", "Show 2 more poles")).performClick()
+        composeRule.onNodeWithText("3006", substring = true).assertExists()
+
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("3006", substring = true).assertExists()
+    }
+
+    @Test
+    fun theExpandedAlertCardSurvivesRotation() {
+        val longDescription = (1..8).joinToString("\n") { "Dettaglio importante della deviazione linea 4 riga numero $it." }
+        val alert = ServiceAlertInfo(
+            id = "alert-1",
+            headerText = "Deviazione linea 4",
+            descriptionText = longDescription,
+            affectedLines = setOf("4"),
+        )
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ToBusTheme {
+                AlertItemCard(
+                    alert = alert,
+                    selectedLine = "4",
+                    favoriteSet = emptySet(),
+                    nowSec = 1_798_200_000L,
+                    highlightForLine = true,
+                )
+            }
+        }
+        composeRule.onNodeWithText(tr("Leggi tutto", "Read more")).performClick()
+        composeRule.onNodeWithText(tr("Riduci", "Less")).assertExists()
+
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText(tr("Riduci", "Less")).assertExists()
+    }
+
+    @Test
+    fun thePendingImportBackupSurvivesRotation() {
+        val backup = ToBusConfigBackup(
+            schemaVersion = ToBusConfigBackupCodec.CURRENT_SCHEMA_VERSION,
+            appVersion = "1.2.0",
+            exportedAtMillis = 1_798_200_000_000L,
+            settings = UserWidgetSettings(selectedLine = "4"),
+            favoriteStops = listOf(FavoriteStop("317", "317", "SANTA RITA", 45.0435, 7.6382, "4", 0)),
+            favoriteLines = listOf("4", "15"),
+            stopArrivalAlertRules = emptyList(),
+        )
+        var restored: ToBusConfigBackup? = null
+        var opened = false
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            val state = rememberSaveable(stateSaver = PendingImportBackupSaver) {
+                mutableStateOf<ToBusConfigBackup?>(null)
+            }
+            LaunchedEffect(Unit) {
+                if (!opened) {
+                    opened = true
+                    state.value = backup
+                }
+            }
+            restored = state.value
+        }
+        composeRule.waitForIdle()
+
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        assertEquals(backup.summary, restored?.summary)
+        assertEquals(backup.favoriteLines, restored?.favoriteLines)
+        assertEquals(backup.favoriteStops, restored?.favoriteStops)
+    }
+
+    @Test
+    fun oversizedImportBackupIsDroppedWithoutCrashing() {
+        val hugeRules = (1..12).map { i ->
+            StopArrivalAlertRule(
+                id = "rule-$i",
+                lineCode = "4",
+                stopId = "$i",
+                stopCode = "$i",
+                stopName = "FERMATA ${"A".repeat(10_000)} $i",
+                directionId = 0,
+                lat = 45.05,
+                lon = 7.68,
+            )
+        }
+        val oversizedBackup = ToBusConfigBackup(
+            schemaVersion = ToBusConfigBackupCodec.CURRENT_SCHEMA_VERSION,
+            appVersion = "1.2.0",
+            exportedAtMillis = 1_798_200_000_000L,
+            settings = UserWidgetSettings(selectedLine = "4"),
+            favoriteStops = emptyList(),
+            favoriteLines = listOf("4"),
+            stopArrivalAlertRules = hugeRules,
+        )
+        val encodedSize = ToBusConfigBackupCodec.encodeToJson(
+            settings = oversizedBackup.settings,
+            favoriteStops = oversizedBackup.favoriteStops,
+            favoriteLines = oversizedBackup.favoriteLines,
+            stopArrivalAlertRules = oversizedBackup.stopArrivalAlertRules,
+            nowMillis = oversizedBackup.exportedAtMillis,
+            appVersion = oversizedBackup.appVersion,
+        ).toByteArray(Charsets.UTF_8).size
+        assertTrue("Expected test backup JSON > 100 KB, was $encodedSize", encodedSize > MAX_SAVED_BACKUP_JSON_BYTES)
+
+        var restored: ToBusConfigBackup? = oversizedBackup
+        var opened = false
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            val state = rememberSaveable(stateSaver = PendingImportBackupSaver) {
+                mutableStateOf<ToBusConfigBackup?>(null)
+            }
+            LaunchedEffect(Unit) {
+                if (!opened) {
+                    opened = true
+                    state.value = oversizedBackup
+                }
+            }
+            restored = state.value
+        }
+        composeRule.waitForIdle()
+
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        assertNull(restored)
     }
 }

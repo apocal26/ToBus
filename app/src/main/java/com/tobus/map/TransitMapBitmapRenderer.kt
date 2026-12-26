@@ -31,6 +31,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -146,24 +150,14 @@ object TransitMapBitmapRenderer {
 
             effectiveCameraMode == WidgetCameraMode.FIXED_AREA -> settings.fixedCamera
 
-            else -> {
-                val pad = computeWidgetAutoFitPadding(
-                    widthPx = safeW,
-                    heightPx = safeH,
-                    densityScale = scale,
-                    isCompactSquare = isCompactSquare,
-                )
-                WebMercator.computeAutoFitCamera(
-                    vehicles = visibleVehicles,
-                    patterns = if (settings.showRouteInWidget) visiblePatterns else emptyList(),
-                    viewportWidthPx = safeW,
-                    viewportHeightPx = safeH,
-                    paddingFraction = pad.horizontalFraction,
-                    maxZoom = if (isCompactSquare) 14.0 else 14.6,
-                    topPaddingFraction = pad.topFraction,
-                    bottomPaddingFraction = pad.bottomFraction,
-                )
-            }
+            else -> computeWidgetAutoFitCamera(
+                vehicles = visibleVehicles,
+                patterns = if (settings.showRouteInWidget) visiblePatterns else emptyList(),
+                widthPx = safeW,
+                heightPx = safeH,
+                densityScale = scale,
+                isCompactSquare = isCompactSquare,
+            )
         }
 
         // Pre-project on-screen vehicles once so dynamic density/zoom scaling & drawing share exact coordinates
@@ -556,6 +550,336 @@ object TransitMapBitmapRenderer {
         canvas.drawLine(widthPx * 0.24f, heightPx * 0.95f, widthPx * 0.52f, heightPx * 0.10f, majorPaint)
         canvas.drawLine(widthPx * 0.05f, heightPx * 0.78f, widthPx * 0.90f, heightPx * 0.42f, majorPaint)
         canvas.drawLine(widthPx * 0.46f, heightPx * 0.40f, widthPx * 0.88f, heightPx * 0.56f, majorPaint)
+    }
+
+    internal fun computeWidgetAutoFitCamera(
+        vehicles: List<BusVehicle>,
+        patterns: List<RoutePattern>,
+        widthPx: Int,
+        heightPx: Int,
+        densityScale: Float,
+        isCompactSquare: Boolean,
+    ): CameraState {
+        val safeScale = densityScale.coerceIn(1.5f, 3.5f).toDouble()
+        val widthDp = widthPx / safeScale
+        // Also cover a 4x2 map widget resized to a narrow 2x2 slot (e.g. 172x224 dp on Pixel Launcher),
+        // where BusMapWidgetUpdater keeps isCompactSquare = false because height exceeds 210 dp.
+        val useCornerAwareFraming = isCompactSquare || widthDp <= 210.0
+        if (useCornerAwareFraming) {
+            return computeCompactSquareAutoFitCamera(
+                vehicles = vehicles,
+                patterns = patterns,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                safeScale = safeScale,
+                isCompactSquare = isCompactSquare,
+            )
+        }
+        val pad = computeWidgetAutoFitPadding(
+            widthPx = widthPx,
+            heightPx = heightPx,
+            densityScale = densityScale,
+            isCompactSquare = false,
+        )
+        return WebMercator.computeAutoFitCamera(
+            vehicles = vehicles,
+            patterns = patterns,
+            viewportWidthPx = widthPx,
+            viewportHeightPx = heightPx,
+            paddingFraction = pad.horizontalFraction,
+            maxZoom = 14.6,
+            topPaddingFraction = pad.topFraction,
+            bottomPaddingFraction = pad.bottomFraction,
+        )
+    }
+
+    private data class CornerRect(val left: Double, val top: Double, val right: Double, val bottom: Double) {
+        fun contains(x: Double, y: Double): Boolean = x in left..right && y in top..bottom
+
+        fun penetrationDepth(x: Double, y: Double): Double =
+            if (!contains(x, y)) 0.0 else min(min(x - left, right - x), min(y - top, bottom - y))
+    }
+
+    private fun GeoPoint.isValidWidgetCoord(): Boolean =
+        lat.isFinite() &&
+            lon.isFinite() &&
+            lat in -85.0..85.0 &&
+            lon in -180.0..180.0 &&
+            (kotlin.math.abs(lat) > 0.05 || kotlin.math.abs(lon) > 0.05)
+
+    private fun buildCompactCornerRects(
+        widthDp: Double,
+        heightDp: Double,
+        oversample: Double,
+        isCompactSquare: Boolean,
+        clearanceDp: Double,
+    ): List<CornerRect> {
+        val effW = widthDp / oversample
+        val c = clearanceDp * oversample
+        return if (isCompactSquare) {
+            // widget_bus_map_square.xml: at >=165dp the header pill can show short text ("0 tram").
+            val tlBase = if (effW >= 162.0) 96.0 else 84.0
+            val tlRight = min(effW - 50.0, tlBase) * oversample
+            val trLeft = widthDp - 44.0 * oversample
+            val topBottom = 44.0 * oversample
+            val blRight = 56.0 * oversample
+            val blTop = heightDp - 30.0 * oversample
+            val creditH = (if (effW < 150.0) 24.0 else 16.0) * oversample
+            val brLeft = max(54.0 * oversample, widthDp - 108.0 * oversample)
+            listOf(
+                CornerRect(0.0, 0.0, tlRight + c, topBottom + c),
+                CornerRect(trLeft - c, 0.0, widthDp, topBottom + c),
+                CornerRect(0.0, blTop - c, blRight + c, heightDp),
+                CornerRect(brLeft - c, heightDp - creditH - c, widthDp, heightDp),
+            )
+        } else {
+            // widget_bus_map.xml resized to a narrow 2x2 slot (measured on Pixel Launcher: 172.2 x 224 dp).
+            val tlRight = min(effW - 56.0, 105.0) * oversample
+            val trLeft = widthDp - 50.0 * oversample
+            val topBottom = 50.0 * oversample
+            val blRight = 60.0 * oversample
+            val blTop = heightDp - 34.0 * oversample
+            val creditH = (if (effW < 155.0) 24.0 else 18.0) * oversample
+            val brLeft = max(62.0 * oversample, widthDp - 110.0 * oversample)
+            listOf(
+                CornerRect(0.0, 0.0, tlRight + c, topBottom + c),
+                CornerRect(trLeft - c, 0.0, widthDp, topBottom + c),
+                CornerRect(0.0, blTop - c, blRight + c, heightDp),
+                CornerRect(brLeft - c, heightDp - creditH - c, widthDp, heightDp),
+            )
+        }
+    }
+
+    /**
+     * Frames routes inside the open center of compact 2×2 widgets instead of applying uniform
+     * top/bottom padding across the entire width. Tries horizontal/vertical camera shifts at the
+     * highest fitting zoom so termini stay clear of the 4 corner overlays, reducing zoom only as
+     * little as needed when shifts alone cannot clear the corners.
+     */
+    private fun computeCompactSquareAutoFitCamera(
+        vehicles: List<BusVehicle>,
+        patterns: List<RoutePattern>,
+        widthPx: Int,
+        heightPx: Int,
+        safeScale: Double,
+        isCompactSquare: Boolean,
+    ): CameraState {
+        val validPatterns = patterns.mapNotNull { pattern ->
+            val pts = pattern.points.ifEmpty { pattern.stops.map { GeoPoint(it.lat, it.lon) } }
+                .filter { it.isValidWidgetCoord() }
+            if (pts.isEmpty()) null else pts
+        }
+        val routePoints = validPatterns.flatten()
+        val nonDepotVehicles = vehicles.filter {
+            GttFleetAnalyzer.resolveVehicleDepot(it) == null
+        }
+        val activeVehiclePoints = (nonDepotVehicles.ifEmpty { vehicles })
+            .map { GeoPoint(it.latitude, it.longitude) }
+            .filter { it.isValidWidgetCoord() }
+
+        val framingPoints = when {
+            routePoints.isNotEmpty() -> routePoints
+            activeVehiclePoints.isNotEmpty() -> activeVehiclePoints
+            else -> return CameraState()
+        }
+
+        if (framingPoints.size < 2) {
+            val pad = computeWidgetAutoFitPadding(widthPx, heightPx, safeScale.toFloat(), isCompactSquare)
+            return WebMercator.computeAutoFitCamera(
+                vehicles = vehicles,
+                patterns = patterns,
+                viewportWidthPx = widthPx,
+                viewportHeightPx = heightPx,
+                paddingFraction = pad.horizontalFraction,
+                maxZoom = if (isCompactSquare) 14.0 else 14.6,
+                topPaddingFraction = pad.topFraction,
+                bottomPaddingFraction = pad.bottomFraction,
+            )
+        }
+
+        var minLat = Double.POSITIVE_INFINITY
+        var maxLat = Double.NEGATIVE_INFINITY
+        var minLon = Double.POSITIVE_INFINITY
+        var maxLon = Double.NEGATIVE_INFINITY
+        for (p in framingPoints) {
+            minLat = min(minLat, p.lat)
+            maxLat = max(maxLat, p.lat)
+            minLon = min(minLon, p.lon)
+            maxLon = max(maxLon, p.lon)
+        }
+        if (routePoints.isNotEmpty() && activeVehiclePoints.isNotEmpty()) {
+            val marginDeg = 0.008
+            for (v in activeVehiclePoints) {
+                if (v.lat in (minLat - marginDeg)..(maxLat + marginDeg) &&
+                    v.lon in (minLon - marginDeg)..(maxLon + marginDeg)
+                ) {
+                    minLat = min(minLat, v.lat)
+                    maxLat = max(maxLat, v.lat)
+                    minLon = min(minLon, v.lon)
+                    maxLon = max(maxLon, v.lon)
+                }
+            }
+        }
+
+        val rawAnchors = ArrayList<GeoPoint>()
+        if (validPatterns.isNotEmpty()) {
+            for (pts in validPatterns) {
+                val first = pts.first()
+                val last = pts.last()
+                rawAnchors.add(first)
+                rawAnchors.add(last)
+                // For circular loops where start and end meet, protect top and bottom arcs too.
+                if (pts.size >= 4 && GttFleetAnalyzer.haversineMeters(first.lat, first.lon, last.lat, last.lon) < 350.0) {
+                    rawAnchors.add(pts.maxBy { it.lat })
+                    rawAnchors.add(pts.minBy { it.lat })
+                }
+            }
+        } else {
+            val step = max(1, (activeVehiclePoints.size + 11) / 12)
+            var idx = 0
+            while (idx < activeVehiclePoints.size) {
+                rawAnchors.add(activeVehiclePoints[idx])
+                idx += step
+            }
+        }
+        val anchorPoints = ArrayList<GeoPoint>(rawAnchors.size)
+        for (pt in rawAnchors) {
+            if (anchorPoints.none { GttFleetAnalyzer.haversineMeters(it.lat, it.lon, pt.lat, pt.lon) < 150.0 }) {
+                anchorPoints.add(pt)
+            }
+        }
+
+        val bodyPoints = if (framingPoints.size <= 36) {
+            framingPoints
+        } else {
+            val step = max(1, framingPoints.size / 36)
+            framingPoints.filterIndexed { idx, _ -> idx % step == 0 }
+        }
+
+        val (x1, y1) = WebMercator.latLonToWorldPixel(maxLat, minLon, 0.0)
+        val (x2, y2) = WebMercator.latLonToWorldPixel(minLat, maxLon, 0.0)
+        val midX0 = (x1 + x2) / 2.0
+        val midY0 = (y1 + y2) / 2.0
+        val spanX = max(x2 - x1, 0.0005)
+        val spanY = max(y2 - y1, 0.0005)
+
+        val anchorWorld0 = anchorPoints.map { WebMercator.latLonToWorldPixel(it.lat, it.lon, 0.0) }
+        val bodyWorld0 = bodyPoints.map { WebMercator.latLonToWorldPixel(it.lat, it.lon, 0.0) }
+
+        val widthDp = widthPx / safeScale
+        val heightDp = heightPx / safeScale
+        // BusMapWidgetUpdater oversamples compact square bitmaps up to 3.5x while capping densityScale
+        // at 3.0f, making widthPx/scale ~1.12–1.17x larger than physical screen dp.
+        val oversample = if (isCompactSquare && safeScale >= 2.95 && min(widthPx, heightPx) <= 580) 1.15 else 1.0
+        val effMin = min(widthDp, heightDp) / oversample
+
+        val edgeMarginDp = 12.0 * oversample
+        val usableW = max(widthDp - 2.0 * edgeMarginDp, 32.0) * safeScale
+        val usableH = max(heightDp - 2.0 * edgeMarginDp, 32.0) * safeScale
+        val maxZoom = if (isCompactSquare) 14.0 else 14.6
+        val zMax = min(log2(usableW / spanX), log2(usableH / spanY)).coerceIn(9.5, maxZoom)
+        val zMin = max(9.2, zMax - 1.6)
+
+        val desiredClearanceDp = when {
+            effMin >= 145.0 -> 6.0
+            effMin >= 125.0 -> 3.5
+            else -> 2.5
+        }
+
+        data class Candidate(val zoom: Double, val dxDp: Double, val dyDp: Double)
+
+        fun search(clearanceDp: Double): Candidate? {
+            val rectsBuf = buildCompactCornerRects(widthDp, heightDp, oversample, isCompactSquare, clearanceDp)
+            val rectsRaw = buildCompactCornerRects(widthDp, heightDp, oversample, isCompactSquare, 0.0)
+            var z = zMax
+            while (z >= zMin - 1e-9) {
+                val pxPerWorld0 = 2.0.pow(z) / safeScale
+                val routeW = spanX * pxPerWorld0
+                val routeH = spanY * pxPerWorld0
+                val maxDx = max(0.0, (widthDp - 2.0 * edgeMarginDp - routeW) / 2.0)
+                val maxDy = max(0.0, (heightDp - 2.0 * edgeMarginDp - routeH) / 2.0)
+                val stepsX = if (maxDx < 0.5) doubleArrayOf(0.0) else DoubleArray(11) { i -> -maxDx + (2.0 * maxDx * i) / 10.0 }
+                val stepsY = if (maxDy < 0.5) doubleArrayOf(0.0) else DoubleArray(11) { i -> -maxDy + (2.0 * maxDy * i) / 10.0 }
+
+                var bestHits = Int.MAX_VALUE
+                var bestPen = Double.POSITIVE_INFINITY
+                var bestShift = Double.POSITIVE_INFINITY
+                var bestCandidate: Candidate? = null
+
+                for (dx in stepsX) {
+                    val baseX = widthDp / 2.0 + dx
+                    for (dy in stepsY) {
+                        val baseY = heightDp / 2.0 + dy
+                        var anchorsClear = true
+                        for ((ax0, ay0) in anchorWorld0) {
+                            val px = baseX + (ax0 - midX0) * pxPerWorld0
+                            val py = baseY + (ay0 - midY0) * pxPerWorld0
+                            if (rectsBuf.any { it.contains(px, py) }) {
+                                anchorsClear = false
+                                break
+                            }
+                        }
+                        if (!anchorsClear) continue
+
+                        var bodyHits = 0
+                        var bodyPen = 0.0
+                        for ((bx0, by0) in bodyWorld0) {
+                            val px = baseX + (bx0 - midX0) * pxPerWorld0
+                            val py = baseY + (by0 - midY0) * pxPerWorld0
+                            if (rectsRaw.any { it.contains(px, py) }) {
+                                bodyHits++
+                            }
+                            var maxPointPen = 0.0
+                            for (rect in rectsBuf) {
+                                val pen = rect.penetrationDepth(px, py)
+                                if (pen > maxPointPen) maxPointPen = pen
+                            }
+                            bodyPen += maxPointPen
+                        }
+                        val shiftCost = hypot(dx, dy)
+                        val isBetter = bodyHits < bestHits ||
+                            (bodyHits == bestHits && bodyPen < bestPen - 0.01) ||
+                            (bodyHits == bestHits && kotlin.math.abs(bodyPen - bestPen) <= 0.01 && shiftCost < bestShift)
+                        if (isBetter) {
+                            bestHits = bodyHits
+                            bestPen = bodyPen
+                            bestShift = shiftCost
+                            bestCandidate = Candidate(z, dx, dy)
+                        }
+                    }
+                }
+                if (bestCandidate != null) return bestCandidate
+                z -= 0.04
+            }
+            return null
+        }
+
+        val chosen = search(desiredClearanceDp)
+            ?: (if (desiredClearanceDp > 3.0) search(3.0) else null)
+            ?: search(0.0)
+        if (chosen == null) {
+            val pad = computeWidgetAutoFitPadding(widthPx, heightPx, safeScale.toFloat(), isCompactSquare)
+            return WebMercator.computeAutoFitCamera(
+                vehicles = vehicles,
+                patterns = patterns,
+                viewportWidthPx = widthPx,
+                viewportHeightPx = heightPx,
+                paddingFraction = pad.horizontalFraction,
+                maxZoom = maxZoom,
+                topPaddingFraction = pad.topFraction,
+                bottomPaddingFraction = pad.bottomFraction,
+            )
+        }
+
+        val scaleFactor = 2.0.pow(chosen.zoom)
+        val centerWorldX = midX0 * scaleFactor - chosen.dxDp * safeScale
+        val centerWorldY = midY0 * scaleFactor - chosen.dyDp * safeScale
+        val centerGeo = WebMercator.worldPixelToLatLon(centerWorldX, centerWorldY, chosen.zoom)
+        return CameraState(
+            centerLat = centerGeo.lat,
+            centerLon = centerGeo.lon,
+            zoom = chosen.zoom,
+        )
     }
 
     internal data class WidgetAutoFitPadding(

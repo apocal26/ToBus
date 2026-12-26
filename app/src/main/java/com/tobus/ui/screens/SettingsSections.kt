@@ -425,7 +425,8 @@ internal fun MapSettingsSection(
                     text = tr("Stile mappa", "Map style"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
-                    maxLines = 1,
+                    // Wraps instead of ellipsizing beside the System theme chip at 1.5x font scale
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )

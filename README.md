@@ -37,6 +37,14 @@ Con l'app puoi:
 - leggere gli avvisi GTT su scioperi, deviazioni e disservizi, filtrati per le linee che usi;
 - tenere mappa, fermate preferite e avvisi direttamente sulla schermata Home con i widget.
 
+### Novità della 1.2.0
+
+- **Fermate sospese o spostate:** gli avvisi GTT compaiono sulla scheda fermata, negli avvisi salvati, nelle notifiche e nel widget Fermate.
+- **Ritorno della rete e stato dati chiaro:** mappa e fermate si aggiornano da soli appena torna la connessione, e in assenza di dati GTT l'app lo segnala chiaramente invece di dire "nessun arrivo".
+- **Mappa più leggibile:** sulle mappe chiare percorso e mezzi usano tinte più scure e coerenti, e dove andata e ritorno condividono la stessa via le due linee sono affiancate.
+- **Vetro adattivo e controlli trascinabili:** l'effetto vetro si semplifica con il risparmio energetico attivo, e selettori e interruttori rispondono anche al trascinamento.
+- **Widget rinnovati:** il widget Fermate ha il formato a tabellone con i minuti in evidenza, il widget Avvisi è più leggibile e il widget Mappa 2×2 inquadra i capolinea senza coprirli con i comandi.
+
 ---
 
 ## Mappa, fermate e arrivi
@@ -87,7 +95,7 @@ Dalle impostazioni puoi scegliere quali categorie di avvisi ricevere come notifi
 
 ## Avvisi di arrivo sulla schermata di blocco
 
-Puoi farti avvisare quando il bus sta per arrivare in due modi. Il più rapido è toccare la campanella accanto a una linea nella scheda di una fermata: l'app segue il prossimo mezzo in arrivo. Se invece prendi sempre lo stesso bus per andare a scuola o al lavoro, da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo bus** imposti giorni e orari, e la notifica parte da sola.
+Puoi farti avvisare quando il bus sta per arrivare in due modi. Il più rapido è toccare la campanella accanto a una linea nella scheda di una fermata: l'app segue il prossimo mezzo in arrivo. Se invece prendi sempre lo stesso bus per andare a scuola o al lavoro, da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo alla fermata** imposti giorni e orari, e la notifica parte da sola.
 
 <div align="center">
 <table>
@@ -129,7 +137,7 @@ La notifica si chiude da sola quando il bus arriva, oppure con un tocco su **Fer
 </table>
 </div>
 
-C'è anche un terzo widget, **Avvisi Preferite**, che mostra le deviazioni e i disservizi in corso sulle tue linee. Tutti si aggiornano con un tocco e seguono sia lo stile **Material Expressive** sia **Liquid Glass** (chiaro o scuro) usando i colori scelti nell'app.
+C'è anche un terzo widget, **Avvisi Preferite**, che mostra le deviazioni e i disservizi in corso sulle tue linee. Tutti si aggiornano con un tocco e seguono lo stile **Liquid Glass** o **Material Expressive** (chiaro o scuro) usando i colori scelti nell'app.
 
 ---
 

@@ -632,7 +632,7 @@ internal fun SelectedStopArrivalsCard(
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (isExpressiveEmpty) cs.onPrimaryContainer else TextPrimary,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
