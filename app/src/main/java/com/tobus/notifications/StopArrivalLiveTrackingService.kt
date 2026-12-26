@@ -508,11 +508,9 @@ class StopArrivalLiveTrackingService : Service() {
                 return false
             }
             if (isServiceRunning) return true
+            if (fgsTimeoutBackoffActive) return false
             if (forceRetry) {
                 bgStartBlockedUntilChange = false
-                fgsTimeoutBackoffActive = false
-            } else if (fgsTimeoutBackoffActive) {
-                return false
             } else if (bgStartBlockedUntilChange && !StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)) {
                 return false
             }
