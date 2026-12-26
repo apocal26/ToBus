@@ -135,6 +135,11 @@ def names_street(text, street):
 # --------------------------------------------------------------------------------------------------------- stops in the text
 
 NUMBER = re.compile(r"(?:ferma\w+|n[.°ro]*|numero|e|,)\s*(?:n[.°ro]*|numero)?\s*(\d{1,5})\b", re.I)
+EXCLUSION = re.compile(r"\b(?:eccezione|tranne|esclusion\w*|esclus[aei])\b")
+STOP_LIST = re.compile(
+    r"ferma\w+\s+(?:(?:provvisori\w*|temporane\w*|esistent\w*)\s+)?(?:(?:numero|n)\s+)?"
+    r"(\d{1,5}(?:\s*(?:,|e|ed|-|/)\s*(?:(?:numero|n)\s+)?\d{1,5})*)\b"
+)
 
 
 def sentences(text):
@@ -147,13 +152,17 @@ def stop_numbers(notice):
     added, off, every = set(), set(), False
     for s in sentences(notice.text):
         p = plain(s)
-        served, _, left_out = p.partition("eccezione")
-        if not left_out:
-            served, _, left_out = p.partition("tranne")
+        parts = EXCLUSION.split(p, maxsplit=1)
+        served = parts[0]
+        left_out = parts[1] if len(parts) > 1 else ""
         off |= set(NUMBER.findall(left_out))
-        if re.search(r"tutte le fermate", served) and not re.search(r"sospes|soppress|non ", served):
+        if (
+            re.search(r"tutte le fermate", served)
+            and re.search(r"effettu|osservat|servit", served)
+            and not re.search(r"sospes|soppress|ripristinat|non ", served)
+        ):
             every = True
-        numbers = set(re.findall(r"ferma\w+ (?:provvisori\w+ )?(?:numero |n )?(\d{1,5})\b", served))
+        numbers = {n for group in STOP_LIST.findall(served) for n in re.findall(r"\d{1,5}", group)}
         if re.search(r"sospes|soppress|non (?:e'?|sono|viene|vengono|sara\w*) (?:effettua|servit)|non transit", served):
             off |= numbers
         elif re.search(r"effettu|istituit|osservat|provvisori|temporane", served):
