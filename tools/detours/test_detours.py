@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine
 import notices
+import run
 import stops
 
 DATA = json.load(gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "line68.json.gz"), "rt"))
@@ -71,6 +72,15 @@ class Stops(unittest.TestCase):
         # positions alone never confirm a stop
         self.assertFalse(any(e.declared for e in stops.extra(d, others, set())))
 
+    def test_resolve_stop_ids_normalizes_leading_zeros_and_keeps_duplicates(self):
+        table_stops = {
+            "S1": ((0.0, 0.0), "0490", "PANETTI"),
+            "S2": ((1.0, 1.0), "490", "PANETTI B"),
+            "S3": ((2.0, 2.0), " 3286 ", "FERRUCCI"),
+        }
+        self.assertEqual({"S1", "S2"}, run.resolve_stop_ids({"490"}, table_stops))
+        self.assertEqual({"S3"}, run.resolve_stop_ids({"3286", "9999"}, table_stops))
+
 
 class Notices(unittest.TestCase):
     def notice(self, text, title="Linea 94 deviata", periods=()):
@@ -102,6 +112,25 @@ class Notices(unittest.TestCase):
         self.assertEqual((set(), {"3286"}, True), (added, off, every))
         self.assertEqual(({"490"}, set(), False), notices.stop_numbers(self.notice("E' effettuata la fermata n. 490 “Panetti”, in via Artom.")))
         self.assertEqual((set(), {"2794"}, False), notices.stop_numbers(self.notice("saranno sospese le fermate numero 2794 denominata X")))
+
+    def test_stops_exclusions_lists_and_restored_notices(self):
+        self.assertEqual(
+            (set(), {"3286"}, True),
+            notices.stop_numbers(self.notice(
+                "Saranno effettuate tutte le fermate sul percorso deviato, ad esclusione della fermata n. 3286.")),
+        )
+        self.assertEqual(
+            (set(), {"1234", "5678", "9012"}, False),
+            notices.stop_numbers(self.notice("Sono sospese le fermate n. 1234, 5678 e 9012 in via Roma.")),
+        )
+        self.assertEqual(
+            ({"490", "491", "492"}, set(), False),
+            notices.stop_numbers(self.notice("Sono effettuate le fermate provvisorie n. 490, 491 e 492.")),
+        )
+        self.assertEqual(
+            (set(), set(), False),
+            notices.stop_numbers(self.notice("Ripristinate tutte le fermate sul percorso normale.")),
+        )
 
 
 if __name__ == "__main__":

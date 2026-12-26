@@ -517,7 +517,25 @@ internal class GttServiceOutageDetector(
                 firstStalePollMillis = 0L
                 consecutiveFrozenPolls = 0
                 firstFrozenPollMillis = 0L
-                if (previousOutage != null && previousOutage.kind == GttOutageKind.SERVERS_UNREACHABLE) {
+                val nowSecSparse = nowMillis / 1000L
+                val shouldClearPrevious = when (previousOutage?.kind) {
+                    GttOutageKind.SERVERS_UNREACHABLE -> true
+                    GttOutageKind.CITYWIDE_STALE_FEED -> {
+                        nonDepotCount == 0 ||
+                            sourceReports.values.any { it.status == SourceMotionStatus.MOVING } ||
+                            nonDepot.any {
+                                it.timestampSeconds > 0L &&
+                                    (nowSecSparse - it.timestampSeconds).coerceAtLeast(0L) < STALE_VEHICLE_AGE_SEC
+                            }
+                    }
+                    GttOutageKind.CITYWIDE_FROZEN_FLEET -> {
+                        nonDepotCount == 0 ||
+                            sourceReports.values.any { it.status == SourceMotionStatus.MOVING } ||
+                            (sourceReports.isNotEmpty() && sourceReports.values.none { it.status == SourceMotionStatus.FROZEN })
+                    }
+                    else -> false
+                }
+                if (previousOutage != null && shouldClearPrevious) {
                     activeOutage = null
                     logRecovery(previousOutage, "risposta feed ripristinata ($nonDepotCount mezzi)")
                 }

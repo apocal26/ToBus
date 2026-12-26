@@ -63,7 +63,7 @@ internal class GttRealtimeHttpFeeds(
                 httpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                     val bytes = resp.body?.bytes() ?: throw IOException("Corpo vuoto")
-                    if (bytes.isEmpty()) throw IOException("Feed vuoto")
+                    if (!GtfsRtProtobufParser.isValidFeedMessage(bytes)) throw IOException("Feed GTFS-RT non valido")
                     val snap = GtfsRtProtobufParser.parseFeedMessage(bytes, name, nowMillis)
                     val latency = SystemClock.elapsedRealtime() - start
                     return VehicleSourceResult(
@@ -118,7 +118,7 @@ internal class GttRealtimeHttpFeeds(
                 httpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) continue
                     val bytes = resp.body?.bytes() ?: continue
-                    if (bytes.isEmpty()) continue
+                    if (!GtfsRtProtobufParser.isValidFeedMessage(bytes)) continue
                     val list = GtfsRtProtobufParser.parseTripUpdates(bytes)
                     val latency = SystemClock.elapsedRealtime() - start
                     return TripUpdatesSourceResult(
@@ -170,6 +170,7 @@ internal class GttRealtimeHttpFeeds(
                 httpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) continue
                     val bytes = resp.body?.bytes() ?: continue
+                    if (!GtfsRtProtobufParser.isValidFeedMessage(bytes)) continue
                     val rawList = GtfsRtProtobufParser.parseServiceAlerts(bytes)
                     val nowSec = System.currentTimeMillis() / 1000L
                     val list = ServiceAlertOrganizer.cleanAndDeduplicate(

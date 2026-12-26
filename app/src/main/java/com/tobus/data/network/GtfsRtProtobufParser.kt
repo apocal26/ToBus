@@ -26,6 +26,87 @@ object GtfsRtProtobufParser {
     private const val WIRE_LENGTH_DELIMITED = 2
     private const val WIRE_32BIT = 5
 
+    /**
+     * Strictly validates that [bytes] is a non-empty, well-formed GTFS-Realtime `FeedMessage`
+     * containing a valid `FeedHeader` with `gtfs_realtime_version`. Rejects empty payloads, HTML
+     * error/captive-portal pages, JSON, and truncated streams before they can be misinterpreted
+     * as an empty live feed.
+     */
+    fun isValidFeedMessage(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        var pos = 0
+        val limit = bytes.size
+        fun readVarint(end: Int): Long? {
+            var result = 0L
+            var shift = 0
+            while (pos < end && shift < 64) {
+                val b = bytes[pos++].toInt() and 0xFF
+                result = result or ((b and 0x7F).toLong() shl shift)
+                if ((b and 0x80) == 0) return result
+                shift += 7
+            }
+            return null
+        }
+
+        fun validateHeader(start: Int, end: Int): Boolean {
+            val savedPos = pos
+            pos = start
+            var hasVersion = false
+            while (pos < end) {
+                val tag = readVarint(end) ?: return false
+                val fieldNumber = tag ushr 3
+                val wireType = (tag and 0x07L).toInt()
+                if (tag <= 0L || fieldNumber <= 0L) return false
+                when (wireType) {
+                    WIRE_VARINT -> if (readVarint(end) == null) return false
+                    WIRE_64BIT -> if (pos + 8 > end) return false else pos += 8
+                    WIRE_32BIT -> if (pos + 4 > end) return false else pos += 4
+                    WIRE_LENGTH_DELIMITED -> {
+                        val len = readVarint(end) ?: return false
+                        if (len < 0L || len > (end - pos).toLong()) return false
+                        val strStart = pos
+                        pos += len.toInt()
+                        if (fieldNumber == 1L && len in 1L..16L) {
+                            val ver = String(bytes, strStart, len.toInt(), StandardCharsets.UTF_8)
+                            if (ver.any { it in '0'..'9' } && ver.all { it in '0'..'9' || it == '.' }) {
+                                hasVersion = true
+                            }
+                        }
+                    }
+                    else -> return false
+                }
+            }
+            pos = savedPos
+            return hasVersion
+        }
+
+        var hasValidHeader = false
+        while (pos < limit) {
+            val tag = readVarint(limit) ?: return false
+            val fieldNumber = tag ushr 3
+            val wireType = (tag and 0x07L).toInt()
+            if (tag <= 0L || fieldNumber <= 0L) return false
+            when (wireType) {
+                WIRE_VARINT -> if (readVarint(limit) == null) return false
+                WIRE_64BIT -> if (pos + 8 > limit) return false else pos += 8
+                WIRE_32BIT -> if (pos + 4 > limit) return false else pos += 4
+                WIRE_LENGTH_DELIMITED -> {
+                    val len = readVarint(limit) ?: return false
+                    if (len < 0L || len > (limit - pos).toLong()) return false
+                    val subStart = pos
+                    val subEnd = pos + len.toInt()
+                    pos = subEnd
+                    if (fieldNumber == 1L) {
+                        if (!validateHeader(subStart, subEnd)) return false
+                        hasValidHeader = true
+                    }
+                }
+                else -> return false
+            }
+        }
+        return hasValidHeader
+    }
+
     fun parseFeedMessage(
         bytes: ByteArray,
         sourceName: String = "GTT GTFS-RT",

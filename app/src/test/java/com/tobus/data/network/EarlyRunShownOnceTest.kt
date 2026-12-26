@@ -81,4 +81,22 @@ class EarlyRunShownOnceTest {
         val rows = shown("2026-12-24T14:55:00", listOf("14:56", "15:05"), listOf("14:56", "15:05", "15:13", "15:22"))
         assertEquals(listOf("14:56", "15:05", "~15:13", "~15:22"), rows)
     }
+
+    @Test
+    fun `a star-suffixed live passage in Passaggi suppresses its timetable run regardless of order`() {
+        val boardEarly = """[{"Linea":"56","Direzione":"X","PassaggiRT":[],"Passaggi":["00:18*","00:27","01:01"]}]"""
+        val nowEarly = LocalDateTime.parse("2026-12-25T00:05:34").atZone(rome).toInstant().toEpochMilli()
+        val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(rome)
+        val rowsEarly = GttStopArrivalsParser.parseGttPalinaJson(boardEarly, nowEarly)
+            .sortedBy { it.arrivalEpochSeconds }
+            .map { (if (it.isRealtime) "" else "~") + clock.format(java.time.Instant.ofEpochSecond(it.arrivalEpochSeconds)) }
+        assertEquals(listOf("00:18"), rowsEarly)
+
+        val boardUnordered = """[{"Linea":"56","Direzione":"X","PassaggiRT":[],"Passaggi":["15:30","15:31*"]}]"""
+        val nowUnordered = LocalDateTime.parse("2026-12-24T15:20:00").atZone(rome).toInstant().toEpochMilli()
+        val rowsUnordered = GttStopArrivalsParser.parseGttPalinaJson(boardUnordered, nowUnordered)
+            .sortedBy { it.arrivalEpochSeconds }
+            .map { (if (it.isRealtime) "" else "~") + clock.format(java.time.Instant.ofEpochSecond(it.arrivalEpochSeconds)) }
+        assertEquals(listOf("15:31"), rowsUnordered)
+    }
 }
