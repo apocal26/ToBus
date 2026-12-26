@@ -78,6 +78,7 @@ object AppUpdateChecker {
         force: Boolean = false,
         nowMillis: Long = System.currentTimeMillis(),
         currentVersionName: String = BuildConfig.VERSION_NAME,
+        httpClient: OkHttpClient = client,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val repoSlug = normalizeRepoSlug(preferences.getGithubRepo())
             ?: return@withContext UpdateCheckResult.RepoNotConfigured
@@ -99,7 +100,7 @@ object AppUpdateChecker {
                 .header("User-Agent", "ToBusTorino/${currentVersionName}")
                 .build()
 
-            val info = client.newCall(request).awaitResponse().use { resp ->
+            val info = httpClient.newCall(request).awaitResponse().use { resp ->
                 if (resp.code == 404) {
                     // Repo has no published releases yet; record check so we don't retry until tomorrow
                     preferences.setLastUpdateCheckMillis(nowMillis)
@@ -109,7 +110,11 @@ object AppUpdateChecker {
                     return@withContext UpdateCheckResult.Error("GitHub HTTP ${resp.code}")
                 }
                 val body = resp.body?.string().orEmpty()
-                preferences.setLastUpdateCheckMillis(nowMillis)
+                if (!isValidJsonContainer(body)) {
+                    return@withContext UpdateCheckResult.Error(
+                        tr("risposta non valida da GitHub", "invalid response from GitHub"),
+                    )
+                }
 
                 parseBestReleaseFromListJson(body, includePrereleases = includePrereleases)
                     ?: parseLatestReleaseJson(body, includePrereleases = includePrereleases)
@@ -121,17 +126,26 @@ object AppUpdateChecker {
                     .header("X-GitHub-Api-Version", "2022-11-28")
                     .header("User-Agent", "ToBusTorino/${currentVersionName}")
                     .build()
-                client.newCall(latestReq).awaitResponse().use { latestResp ->
+                httpClient.newCall(latestReq).awaitResponse().use { latestResp ->
                     if (latestResp.isSuccessful) {
                         val latestBody = latestResp.body?.string().orEmpty()
+                        if (!isValidJsonContainer(latestBody)) {
+                            return@withContext UpdateCheckResult.Error(
+                                tr("risposta non valida da GitHub", "invalid response from GitHub"),
+                            )
+                        }
                         parseLatestReleaseJson(latestBody, includePrereleases = false)
-                    } else {
+                    } else if (latestResp.code == 404) {
                         null
+                    } else {
+                        return@withContext UpdateCheckResult.Error("GitHub HTTP ${latestResp.code}")
                     }
                 }
             } else {
                 null
-            } ?: return@withContext UpdateCheckResult.UpToDate
+            }
+            preferences.setLastUpdateCheckMillis(nowMillis)
+            if (info == null) return@withContext UpdateCheckResult.UpToDate
 
             if (!isRemoteNewer(currentVersionName, info.tagName)) {
                 return@withContext UpdateCheckResult.UpToDate
@@ -160,6 +174,16 @@ object AppUpdateChecker {
      */
     internal fun isThrottled(lastMillis: Long, nowMillis: Long, intervalMillis: Long): Boolean =
         lastMillis > 0L && (nowMillis - lastMillis) in 0L until intervalMillis
+
+    private fun isValidJsonContainer(body: String): Boolean {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return false
+        return when (trimmed[0]) {
+            '[' -> MinimalJsonParser.parseArray(trimmed) != null
+            '{' -> MinimalJsonParser.parseObject(trimmed) != null
+            else -> false
+        }
+    }
 
     /**
      * Normalizes user input such as `https://github.com/user/ToBus`, `github.com/user/ToBus.git`,
