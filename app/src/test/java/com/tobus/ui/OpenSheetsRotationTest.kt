@@ -1,6 +1,7 @@
 package com.tobus.ui
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,11 +35,13 @@ import com.tobus.ui.components.StopHubAccordionCard
 import com.tobus.ui.components.StopSearchGrouping
 import com.tobus.ui.components.StopSearchTabContent
 import com.tobus.ui.screens.AlertItemCard
+import com.tobus.ui.screens.LocalOpenAlerts
 import com.tobus.ui.screens.MAX_SAVED_BACKUP_JSON_BYTES
 import com.tobus.ui.screens.PendingImportBackupSaver
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.StopLineTimetableContent
+import com.tobus.ui.screens.rememberOpenAlerts
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -351,6 +354,34 @@ class OpenSheetsRotationTest {
         composeRule.onNodeWithText(tr("Riduci", "Less")).assertExists()
 
         tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText(tr("Riduci", "Less")).assertExists()
+    }
+
+    /** Seen on 26/12/2026: in landscape the card is off screen, and turning back it was closed. */
+    @Test
+    fun theExpandedAlertCardIsRememberedWhileOffScreen() {
+        val alert = ServiceAlertInfo(
+            id = "alert-1",
+            headerText = "Deviazione linea 4",
+            descriptionText = (1..8).joinToString("\n") { "Riga numero $it della deviazione." },
+            affectedLines = setOf("4"),
+        )
+        var isOnScreen by mutableStateOf(true)
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ToBusTheme {
+                CompositionLocalProvider(LocalOpenAlerts provides rememberOpenAlerts()) {
+                    if (isOnScreen) AlertItemCard(alert, "4", emptySet(), nowSec = 1_798_200_000L, highlightForLine = true)
+                }
+            }
+        }
+        composeRule.onNodeWithText(tr("Leggi tutto", "Read more")).performClick()
+        isOnScreen = false
+        composeRule.waitForIdle()
+
+        tester.emulateSavedInstanceStateRestore()
+        isOnScreen = true
 
         composeRule.onNodeWithText(tr("Riduci", "Less")).assertExists()
     }

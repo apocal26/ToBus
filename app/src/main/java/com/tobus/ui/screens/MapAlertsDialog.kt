@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -193,6 +194,7 @@ internal fun GttAlertsDialog(
     var scopeFilter by rememberSaveable { mutableStateOf(AlertsScopeFilter.ALL) }
     var selectedCategory by rememberSaveable { mutableStateOf<ServiceAlertCategory?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val openAlerts = rememberOpenAlerts()
 
     val effectiveScope = when {
         scopeFilter == AlertsScopeFilter.ACTIVE_LINE && normalizedSelected.isEmpty() -> AlertsScopeFilter.ALL
@@ -999,115 +1001,117 @@ internal fun GttAlertsDialog(
                                         },
                                 ) {
                                     val otherSectionAccent = TextSubtitle
-                                    LazyColumn(
-                                        state = listState,
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 10.dp),
-                                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
-                                    ) {
-                                        if (target.scope == AlertsScopeFilter.ALL) {
-                                            var isFirstSection = true
-                                            if (targetSelected.isNotEmpty()) {
-                                                alertSectionBlock(
-                                                    sectionKey = "sec_active",
-                                                    title = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
-                                                    countLabel = tr("Linea attiva", "Active line"),
-                                                    accent = highestHeaderStyle?.accent ?: secondaryAccent,
-                                                    alerts = targetSelected,
+                                    CompositionLocalProvider(LocalOpenAlerts provides openAlerts) {
+                                        LazyColumn(
+                                            state = listState,
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 10.dp),
+                                            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+                                        ) {
+                                            if (target.scope == AlertsScopeFilter.ALL) {
+                                                var isFirstSection = true
+                                                if (targetSelected.isNotEmpty()) {
+                                                    alertSectionBlock(
+                                                        sectionKey = "sec_active",
+                                                        title = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
+                                                        countLabel = tr("Linea attiva", "Active line"),
+                                                        accent = highestHeaderStyle?.accent ?: secondaryAccent,
+                                                        alerts = targetSelected,
+                                                        selectedLine = normalizedSelected,
+                                                        favoriteSet = favoriteSet,
+                                                        nowSec = nowSec,
+                                                        highlightForLine = true,
+                                                        showNetworkBadgeOnCards = false,
+                                                        isFirstSection = isFirstSection,
+                                                        categoryByAlert = categoryByAlert,
+                                                    )
+                                                    isFirstSection = false
+                                                }
+                                                if (targetLongRunning.isNotEmpty()) isFirstSection = false
+                                                longRunningAlertsBlock(
+                                                    alerts = targetLongRunning,
+                                                    expanded = longRunningExpanded,
+                                                    onToggle = { longRunningExpanded = !longRunningExpanded },
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
-                                                    highlightForLine = true,
-                                                    showNetworkBadgeOnCards = false,
-                                                    isFirstSection = isFirstSection,
-                                                    categoryByAlert = categoryByAlert,
                                                 )
-                                                isFirstSection = false
-                                            }
-                                            if (targetLongRunning.isNotEmpty()) isFirstSection = false
-                                            longRunningAlertsBlock(
-                                                alerts = targetLongRunning,
-                                                expanded = longRunningExpanded,
-                                                onToggle = { longRunningExpanded = !longRunningExpanded },
-                                                selectedLine = normalizedSelected,
-                                                favoriteSet = favoriteSet,
-                                                nowSec = nowSec,
-                                            )
-                                            if (targetFavorites.isNotEmpty()) {
-                                                alertSectionBlock(
-                                                    sectionKey = "sec_favorites",
-                                                    title = tr("Linee preferite", "Favorite lines"),
-                                                    countLabel = "${targetFavorites.size}",
-                                                    accent = primaryAccent,
-                                                    alerts = targetFavorites,
+                                                if (targetFavorites.isNotEmpty()) {
+                                                    alertSectionBlock(
+                                                        sectionKey = "sec_favorites",
+                                                        title = tr("Linee preferite", "Favorite lines"),
+                                                        countLabel = "${targetFavorites.size}",
+                                                        accent = primaryAccent,
+                                                        alerts = targetFavorites,
+                                                        selectedLine = normalizedSelected,
+                                                        favoriteSet = favoriteSet,
+                                                        nowSec = nowSec,
+                                                        highlightForLine = false,
+                                                        showNetworkBadgeOnCards = false,
+                                                        isFirstSection = isFirstSection,
+                                                        categoryByAlert = categoryByAlert,
+                                                    )
+                                                    isFirstSection = false
+                                                }
+                                                if (targetNetwork.isNotEmpty()) {
+                                                    alertSectionBlock(
+                                                        sectionKey = "sec_network",
+                                                        title = tr("Tutta la rete GTT", "Entire GTT network"),
+                                                        countLabel = "${targetNetwork.size}",
+                                                        accent = secondaryAccent,
+                                                        alerts = targetNetwork,
+                                                        selectedLine = normalizedSelected,
+                                                        favoriteSet = favoriteSet,
+                                                        nowSec = nowSec,
+                                                        highlightForLine = false,
+                                                        showNetworkBadgeOnCards = false,
+                                                        isFirstSection = isFirstSection,
+                                                        categoryByAlert = categoryByAlert,
+                                                    )
+                                                    isFirstSection = false
+                                                }
+                                                if (targetOther.isNotEmpty()) {
+                                                    alertSectionBlock(
+                                                        sectionKey = "sec_other",
+                                                        title = tr("Altre linee", "Other lines"),
+                                                        countLabel = "${targetOther.size}",
+                                                        accent = otherSectionAccent,
+                                                        alerts = targetOther,
+                                                        selectedLine = normalizedSelected,
+                                                        favoriteSet = favoriteSet,
+                                                        nowSec = nowSec,
+                                                        highlightForLine = false,
+                                                        showNetworkBadgeOnCards = false,
+                                                        isFirstSection = isFirstSection,
+                                                        categoryByAlert = categoryByAlert,
+                                                    )
+                                                }
+                                            } else {
+                                                itemsIndexed(
+                                                    items = targetScopedFlat,
+                                                    key = { _, it -> "flat_${it.id}_${it.headerText.hashCode()}" },
+                                                ) { idx, alert ->
+                                                    AlertItemCard(
+                                                        alert = alert,
+                                                        selectedLine = normalizedSelected,
+                                                        favoriteSet = favoriteSet,
+                                                        nowSec = nowSec,
+                                                        highlightForLine = target.scope == AlertsScopeFilter.ACTIVE_LINE,
+                                                        showNetworkBadge = target.scope != AlertsScopeFilter.NETWORK_WIDE,
+                                                        indexInGroup = idx,
+                                                        groupSize = targetScopedFlat.size,
+                                                        precomputedCategory = categoryByAlert[alert],
+                                                    )
+                                                }
+                                                longRunningAlertsBlock(
+                                                    alerts = targetLongRunning,
+                                                    expanded = longRunningExpanded,
+                                                    onToggle = { longRunningExpanded = !longRunningExpanded },
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
-                                                    highlightForLine = false,
-                                                    showNetworkBadgeOnCards = false,
-                                                    isFirstSection = isFirstSection,
-                                                    categoryByAlert = categoryByAlert,
-                                                )
-                                                isFirstSection = false
-                                            }
-                                            if (targetNetwork.isNotEmpty()) {
-                                                alertSectionBlock(
-                                                    sectionKey = "sec_network",
-                                                    title = tr("Tutta la rete GTT", "Entire GTT network"),
-                                                    countLabel = "${targetNetwork.size}",
-                                                    accent = secondaryAccent,
-                                                    alerts = targetNetwork,
-                                                    selectedLine = normalizedSelected,
-                                                    favoriteSet = favoriteSet,
-                                                    nowSec = nowSec,
-                                                    highlightForLine = false,
-                                                    showNetworkBadgeOnCards = false,
-                                                    isFirstSection = isFirstSection,
-                                                    categoryByAlert = categoryByAlert,
-                                                )
-                                                isFirstSection = false
-                                            }
-                                            if (targetOther.isNotEmpty()) {
-                                                alertSectionBlock(
-                                                    sectionKey = "sec_other",
-                                                    title = tr("Altre linee", "Other lines"),
-                                                    countLabel = "${targetOther.size}",
-                                                    accent = otherSectionAccent,
-                                                    alerts = targetOther,
-                                                    selectedLine = normalizedSelected,
-                                                    favoriteSet = favoriteSet,
-                                                    nowSec = nowSec,
-                                                    highlightForLine = false,
-                                                    showNetworkBadgeOnCards = false,
-                                                    isFirstSection = isFirstSection,
-                                                    categoryByAlert = categoryByAlert,
                                                 )
                                             }
-                                        } else {
-                                            itemsIndexed(
-                                                items = targetScopedFlat,
-                                                key = { _, it -> "flat_${it.id}_${it.headerText.hashCode()}" },
-                                            ) { idx, alert ->
-                                                AlertItemCard(
-                                                    alert = alert,
-                                                    selectedLine = normalizedSelected,
-                                                    favoriteSet = favoriteSet,
-                                                    nowSec = nowSec,
-                                                    highlightForLine = target.scope == AlertsScopeFilter.ACTIVE_LINE,
-                                                    showNetworkBadge = target.scope != AlertsScopeFilter.NETWORK_WIDE,
-                                                    indexInGroup = idx,
-                                                    groupSize = targetScopedFlat.size,
-                                                    precomputedCategory = categoryByAlert[alert],
-                                                )
-                                            }
-                                            longRunningAlertsBlock(
-                                                alerts = targetLongRunning,
-                                                expanded = longRunningExpanded,
-                                                onToggle = { longRunningExpanded = !longRunningExpanded },
-                                                selectedLine = normalizedSelected,
-                                                favoriteSet = favoriteSet,
-                                                nowSec = nowSec,
-                                            )
                                         }
                                     }
 
