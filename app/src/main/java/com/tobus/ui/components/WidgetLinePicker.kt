@@ -537,8 +537,11 @@ fun WidgetLinePickerContent(
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 16.dp + if (applyStatusBarPadding) 0.dp else navigationBarHeight()),
+                        .fillMaxWidth()
+                        .then(if (applyStatusBarPadding) Modifier else Modifier.sinkBelowSheet()),
+                    contentPadding = PaddingValues(
+                        bottom = 16.dp + if (applyStatusBarPadding) 0.dp else navigationBarHeight() + SheetListSink,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (favoriteSummaries.isNotEmpty()) {

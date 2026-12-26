@@ -64,8 +64,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -359,16 +363,6 @@ internal fun WidgetConfiguratorModalSheet(
                         transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                 }
-                .drawBehind {
-                    if (dragOffsetY < 0f && !isGlass) {
-                        val skirtHeight = (-dragOffsetY + 8.dp.toPx()).coerceAtMost(maxUpwardStretchPx + 12.dp.toPx())
-                        drawRect(
-                            color = sheetSurfaceColor,
-                            topLeft = Offset(0f, size.height - 1f),
-                            size = Size(size.width, skirtHeight + 1f),
-                        )
-                    }
-                }
                 .then(
                     if (isGlass) {
                         Modifier.realGlass(
@@ -380,23 +374,10 @@ internal fun WidgetConfiguratorModalSheet(
                             sinksBy = SheetGlassSink,
                         )
                     } else {
-                        Modifier.background(sheetSurfaceColor, activeSheetShape)
-                    },
-                )
-                .then(
-                    if (isGlass) {
-                        Modifier
-                    } else if (isExpressive) {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = 0.32f),
-                            shape = activeSheetShape,
-                        )
-                    } else {
-                        Modifier.border(
-                            width = 1.dp,
-                            brush = WidgetSheetGlassTopRimBrush,
-                            shape = activeSheetShape,
+                        Modifier.sheetBody(
+                            color = sheetSurfaceColor,
+                            rim = if (isExpressive) SolidColor(colorScheme.outlineVariant.copy(alpha = 0.32f)) else WidgetSheetGlassTopRimBrush,
+                            corner = if (isExpressive) 32.dp else 28.dp,
                         )
                     },
                 )
@@ -563,6 +544,35 @@ internal fun <S> AnimatedContentTransitionScope<S>.widgetConfiguratorStepTransit
         slideOutHorizontally(animationSpec = tween(durationMillis = 150)) { fullWidth -> -(fullWidth / 12) * dir } +
             fadeOut(animationSpec = tween(durationMillis = 130)),
     )
+}
+
+/** Ground and rim of a sheet that is not glass. As [realGlass] does, it goes on below the screen, so no edge shows when pulled upwards. */
+internal fun Modifier.sheetBody(color: Color, rim: Brush, corner: Dp): Modifier = drawBehind {
+    val body = Size(size.width, size.height + SheetGlassSink.toPx())
+    drawRoundRect(color, size = body, cornerRadius = CornerRadius(corner.toPx()))
+    val stroke = 1.dp.toPx()
+    drawRoundRect(
+        brush = rim,
+        topLeft = Offset(stroke / 2f, stroke / 2f),
+        size = Size(body.width - stroke, body.height - stroke),
+        cornerRadius = CornerRadius(corner.toPx() - stroke / 2f),
+        style = Stroke(stroke),
+    )
+}
+
+/** More than a sheet can be pulled upwards (22 dp). */
+internal val SheetListSink = 24.dp
+
+/**
+ * Lets a list at the bottom of a sheet go on below the screen. Pulled upwards, the whole sheet moves: a list ending at the edge of the
+ * screen showed its cards cut in a straight line there (seen by the user on 26/12/2026). Add [SheetListSink] to its bottom padding.
+ */
+internal fun Modifier.sinkBelowSheet(): Modifier = layout { measurable, constraints ->
+    val sink = SheetListSink.roundToPx()
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = constraints.minHeight + sink, maxHeight = constraints.maxHeight + sink),
+    )
+    layout(placeable.width, placeable.height - sink) { placeable.place(0, 0) }
 }
 
 /** Room to leave at the end of a list that goes on behind the system bar. */

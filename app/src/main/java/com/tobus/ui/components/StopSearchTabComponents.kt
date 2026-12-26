@@ -362,11 +362,12 @@ internal fun StopSearchTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .sinkBelowSheet()
                         .testTag("stop_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(
                         top = 2.dp,
-                        bottom = phoneListBottomPad,
+                        bottom = phoneListBottomPad + SheetListSink,
                     ),
                 ) {
                     // Discovery Home: Recent searched stops strip
