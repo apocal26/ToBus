@@ -13,6 +13,7 @@ import csv
 import datetime
 import gzip
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -30,6 +31,8 @@ import stops
 
 RT = "https://percorsieorari.gtt.to.it/das_gtfsrt/"
 GTFS = "https://www.gtt.to.it/open_data/gtt_gtfs.zip"
+GTFS_COPY, BUSONE = "https://proxy.busone.app/gtt/gtfs.zip", {"X-BusOne-Client": "ToBus", "X-BusOne-Use": "nonprofit"}
+NO_ANSWER = (urllib.error.URLError, OSError, http.client.HTTPException)  # an answer cut halfway is an HTTPException, not an OSError
 OVERPASS = "https://overpass-api.de/api/interpreter"
 AGENT = {"User-Agent": "ToBus"}
 ROME = zoneinfo.ZoneInfo("Europe/Rome")
@@ -51,22 +54,34 @@ def get(url, headers=None, data=None, timeout=60):
 # ---------------------------------------------------------------------------------------------------------------- timetable
 
 def download_gtfs(folder):
-    """GTT's timetable, asked again only when it has changed."""
+    """GTT's timetable, asked again only when it has changed. BusOne's copy if GTT does not answer: the routes are the same ones."""
     path, tag = os.path.join(folder, "gtfs.zip"), os.path.join(folder, "gtfs.modified")
     known = open(tag).read() if os.path.exists(tag) and os.path.exists(path) else ""
-    try:
-        with get(GTFS, {"If-Modified-Since": known} if known else None, timeout=300) as r:
-            data, modified = r.read(), r.headers.get("Last-Modified", "")
-        zipfile.ZipFile(io.BytesIO(data)).getinfo("shapes.txt")
-        with open(path, "wb") as f:
-            f.write(data)
-        with open(tag, "w") as f:
-            f.write(modified)
-    except (urllib.error.URLError, OSError, KeyError, zipfile.BadZipFile) as x:
-        if not (isinstance(x, urllib.error.HTTPError) and x.code == 304):
-            if not os.path.exists(path):
-                raise
-            log("timetable not downloaded, using the last one:", type(x).__name__)
+    for url, headers in ((GTFS, {"If-Modified-Since": known} if known else {}), (GTFS, {}), (GTFS_COPY, BUSONE)):
+        start = time.time()
+        try:
+            with get(url, headers, timeout=40) as r:
+                data, modified = r.read(), r.headers.get("Last-Modified", "")
+            zipfile.ZipFile(io.BytesIO(data)).getinfo("shapes.txt")
+        except urllib.error.HTTPError as x:
+            if x.code == 304:
+                return path
+            log(f"timetable not received from {url}: HTTP {x.code}")
+        except (*NO_ANSWER, KeyError, zipfile.BadZipFile) as x:
+            log(f"timetable not received from {url} after {time.time() - start:.0f} s: {x!r}")
+        else:
+            log(f"timetable of {modified} from {url} in {time.time() - start:.0f} s")
+            with open(path, "wb") as f:
+                f.write(data)
+            with open(tag, "w") as f:
+                f.write(modified if url == GTFS else "")
+            return path
+        if os.path.exists(path):
+            break
+        time.sleep(5)
+    if not os.path.exists(path):
+        raise OSError("no timetable, from GTT or from BusOne")
+    log("using the last timetable")
     return path
 
 
@@ -148,7 +163,7 @@ def ways_in(box, folder, source=None):
             keep = [{"tags": w["tags"], "geometry": w["geometry"]} for w in answer["elements"] if "geometry" in w]
             json.dump(keep, open(path, "w"))
             return keep
-        except (urllib.error.URLError, OSError, ValueError, KeyError) as x:
+        except (*NO_ANSWER, ValueError, KeyError) as x:
             log("streets not received:", type(x).__name__, str(x)[:80])
     return None
 
@@ -209,7 +224,7 @@ def watch(minutes, lines, tracks):
                         last[vehicle] = when
                         tracks[route][vehicle].append((when, round(lat, 5), round(lon, 5)))
             failures = 0
-        except (urllib.error.URLError, OSError, ValueError, IndexError) as x:
+        except (*NO_ANSWER, ValueError, IndexError) as x:
             failures += 1
             log("positions not received:", type(x).__name__)
             if failures >= 8:
@@ -244,7 +259,7 @@ def in_force(detour, tracks):
     return sum(d for _, d in latest) >= min(IN_FORCE, len(latest)), len(normal)
 
 
-def detours_of(line, notes, table, tracks, folder, source=None):
+def detours_of(line, notes, table, tracks, folder, source=None, now=0):
     """The published form of the detours of one line, with the reasons for those left out."""
     out = []
     by_direction = collections.defaultdict(list)
@@ -289,6 +304,7 @@ def detours_of(line, notes, table, tracks, folder, source=None):
             out.append({
                 "id": hashlib.sha1(f"{line}{direction}{best.id}{d.start // 100}".encode()).hexdigest()[:12],
                 "line": table.name[line], "route": line, "direction": int(direction), "notice": best.id,
+                "until": max((e for b, e in best.periods if e and (b or 0) <= now), default=0),
                 "seen": max(p.time for p in d.supporters), "vehicles": vehicles, "passages": len(d.supporters),
                 "path": [list(engine.latlon(p)) for p in simplify(d.line.points)],
                 "replaced": [list(engine.latlon(p)) for p in simplify(d.route.cut(d.start, d.end))],
@@ -337,16 +353,17 @@ def main():
         for path in a.replay:
             replay(path, by_line, tracks, now)
     else:
+        timetable = download_gtfs(a.state)  # first: without it an hour of watching would be wasted
         watch(a.minutes, by_line, tracks)
         now = int(time.time())
         json.dump(tracks, gzip.open(memory, "wt"))
 
-    table = Timetable(a.gtfs or download_gtfs(a.state), datetime.datetime.fromtimestamp(now, ROME) - datetime.timedelta(hours=4))
+    table = Timetable(a.gtfs or timetable, datetime.datetime.fromtimestamp(now, ROME) - datetime.timedelta(hours=4))
     source = json.load(open(a.streets))["elements"] if a.streets else None
     out = []
     for line in sorted(by_line):
         ready = {v: [(t, engine.xy((lat, lon))) for t, lat, lon in sorted(set(tr))] for v, tr in tracks[line].items()}
-        out += detours_of(line, by_line[line], table, ready, a.state, source)
+        out += detours_of(line, by_line[line], table, ready, a.state, source, now)
     write(a.out, now, out)
 
 
@@ -358,4 +375,11 @@ def write(path, now, detours):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        # GitHub shows this line on the page of the run, also to who cannot open its log
+        import traceback
+        where = traceback.extract_tb(error.__traceback__)[-1]
+        print(f"::error title=Detours::{error!r} at {os.path.basename(where.filename)}:{where.lineno}".replace("\n", " "), flush=True)
+        raise
