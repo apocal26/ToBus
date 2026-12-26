@@ -50,6 +50,9 @@ p { margin: 1rem 0 0; max-width: 34em; text-wrap: pretty }
 .btn.main { background: var(--amber); color: #14100a }
 .btn.alt { border: 1px solid var(--line); color: var(--ink); background: var(--panel) }
 .small { font-size: .95rem }
+.soon { display: flex; align-items: center; gap: .6rem; margin-top: 1.4rem; font-weight: 500 }
+.soon::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--green) }
+.soon + p { margin-top: .4rem }
 
 /* The line: two directions side by side, a stop for each section, a tram that follows the reading */
 .route { position: relative }
@@ -115,6 +118,8 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
       <a class="btn main" href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
       <a class="btn alt" href="https://github.com/apocal26/ToBus">Codice su GitHub</a>
     </div>
+    <!-- When the app is on the Play Store: turn this line into the link, and change step 3 below -->
+    <p class="soon">Presto anche sul Play Store</p>
     <p class="soft small">Gratis, senza pubblicità e senza account. Android 7.0 o successivo.</p>
   </div>
   <img src="images/phones.webp" width="986" height="891" alt="Tre schermate di ToBus: arrivi alla fermata, mappa della linea 9 e un tram seguito dal vivo" fetchpriority="high">
@@ -186,7 +191,7 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
     <ol class="steps">
       <li>Dal telefono apri la <a href="https://github.com/apocal26/ToBus/releases/latest">pagina di download</a>.</li>
       <li>Scarica il file <code>arm64-v8a</code>, adatto a quasi tutti i telefoni recenti. Se non è compatibile, scarica <code>universal</code>.</li>
-      <li>Apri il file e conferma. ToBus non è sul Play Store, quindi Android mostra il normale avviso per le app installate da fuori.</li>
+      <li>Apri il file e conferma. Per ora ToBus non è sul Play Store (ci arriverà presto), quindi Android mostra il normale avviso per le app installate da fuori.</li>
     </ol>
     <div class="go"><a class="btn main" href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
     <a class="btn alt" href="https://github.com/apocal26/ToBus/issues/new/choose">Segnala un problema</a></div>
