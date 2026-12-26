@@ -24,6 +24,8 @@ android {
     ?.replace("\\", "")
     ?.ifBlank { null }
     ?: "apocal26/ToBus"
+  // -PtobusStore=play builds the version for Google Play: the same app without its own updater (docs/DATA_SOURCES.md, app/src/play)
+  val isPlayStore = (project.findProperty("tobusStore") as? String)?.trim().equals("play", ignoreCase = true)
 
   defaultConfig {
     applicationId = "com.tobus"
@@ -32,6 +34,7 @@ android {
     versionCode = ciVersionCode
     versionName = ciVersionName
     buildConfigField("String", "GITHUB_REPO", "\"$ciGithubRepo\"")
+    buildConfigField("boolean", "IS_PLAY_STORE", isPlayStore.toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -75,6 +78,14 @@ android {
         signingConfigs.getByName("debugConfig")
       } else {
         signingConfigs.getByName("debug")
+      }
+    }
+  }
+  if (isPlayStore) {
+    listOf("debug", "release").forEach { type ->
+      sourceSets.getByName(type) {
+        manifest.srcFile("src/play/AndroidManifest.xml")
+        res.srcDir("src/play/res")
       }
     }
   }

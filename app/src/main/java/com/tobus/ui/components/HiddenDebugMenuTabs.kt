@@ -547,63 +547,65 @@ internal fun DebugTestsTab(
             )
         }
 
-        DebugGroupHeader("AGGIORNAMENTI & REPOSITORY")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .background(
-                    if (includeBetaUpdates) amberInk.copy(alpha = 0.14f) else GlassRowFill,
-                    RoundedCornerShape(14.dp),
-                )
-                .border(
-                    1.dp,
-                    if (includeBetaUpdates) amberInk.copy(alpha = 0.45f) else GlassRowBorder,
-                    RoundedCornerShape(14.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        if (!BuildConfig.IS_PLAY_STORE) {
+            DebugGroupHeader("AGGIORNAMENTI & REPOSITORY")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .background(
+                        if (includeBetaUpdates) amberInk.copy(alpha = 0.14f) else GlassRowFill,
+                        RoundedCornerShape(14.dp),
+                    )
+                    .border(
+                        1.dp,
+                        if (includeBetaUpdates) amberInk.copy(alpha = 0.45f) else GlassRowBorder,
+                        RoundedCornerShape(14.dp),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "Ricevi versioni beta (pre-release)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (includeBetaUpdates) {
-                        "Include GitHub pre-release (alpha/beta/rc)"
-                    } else {
-                        "Solo release stabili GitHub (default utenti)"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Ricevi versioni beta (pre-release)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (includeBetaUpdates) {
+                            "Include GitHub pre-release (alpha/beta/rc)"
+                        } else {
+                            "Solo release stabili GitHub (default utenti)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                LiquidGlassSwitch(
+                    checked = includeBetaUpdates,
+                    onCheckedChange = onToggleIncludeBetaUpdates,
+                    accentColor = amberInk,
+                    modifier = Modifier.testTag("debug_toggle_beta_updates"),
                 )
             }
-            LiquidGlassSwitch(
-                checked = includeBetaUpdates,
-                onCheckedChange = onToggleIncludeBetaUpdates,
-                accentColor = amberInk,
-                modifier = Modifier.testTag("debug_toggle_beta_updates"),
+            DebugActionButton(
+                title = "Cambia repository GitHub",
+                subtitle = "Attuale: ${currentGithubRepo.ifBlank { BuildConfig.GITHUB_REPO }}",
+                icon = ToBusIcons.SystemUpdate,
+                accent = cyanInk,
+                enabled = !isRunningAction,
+                testTag = "debug_edit_github_repo",
+                onClick = onEditGithubRepo,
             )
         }
-        DebugActionButton(
-            title = "Cambia repository GitHub",
-            subtitle = "Attuale: ${currentGithubRepo.ifBlank { BuildConfig.GITHUB_REPO }}",
-            icon = ToBusIcons.SystemUpdate,
-            accent = cyanInk,
-            enabled = !isRunningAction,
-            testTag = "debug_edit_github_repo",
-            onClick = onEditGithubRepo,
-        )
 
         DebugGroupHeader("STABILITÀ & DIAGNOSTICA CRASH")
         DebugActionButton(

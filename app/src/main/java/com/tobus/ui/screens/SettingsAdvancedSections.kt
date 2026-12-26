@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +63,7 @@ import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.tr
+import com.tobus.ui.components.PRIVACY_POLICY_URL
 import com.tobus.ui.components.ConfigBackupIcon
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.expressive.ExpressiveSquircleShape
@@ -621,6 +625,9 @@ internal fun AdvancedSettingsSection(
     }
 }
 
+/** What the row with the app's version says and does. */
+private class VersionRow(val icon: ImageVector, val title: String, val subtitle: String, val button: String, val onClick: () -> Unit)
+
 @Composable
 internal fun AppBackupSupportSettingsSection(
     uiState: ToBusUiState,
@@ -633,6 +640,26 @@ internal fun AppBackupSupportSettingsSection(
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+
+    // Google Play updates the app by itself: there the same row, which also opens the hidden menu, leads to the privacy policy
+    val uriHandler = LocalUriHandler.current
+    val versionRow = if (BuildConfig.IS_PLAY_STORE) {
+        VersionRow(
+            icon = Icons.Rounded.Lock,
+            title = tr("Informativa privacy", "Privacy policy"),
+            subtitle = tr("Che cosa esce dal telefono", "What leaves your phone") + " · v${BuildConfig.VERSION_NAME}",
+            button = tr("Leggi", "Read"),
+            onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } },
+        )
+    } else {
+        VersionRow(
+            icon = ToBusIcons.SystemUpdate,
+            title = tr("Aggiornamenti app", "App updates"),
+            subtitle = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+            button = if (uiState.isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+            onClick = onCheckUpdates,
+        )
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     // 6. APP, BACKUP E SUPPORTO (backup, aggiornamenti + debug 7-tap, segnalazioni)
@@ -735,14 +762,14 @@ internal fun AppBackupSupportSettingsSection(
                 }
 
                 ExpressiveActionCard(
-                    title = tr("Aggiornamenti app", "App updates"),
-                    subtitle = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }.replace("/", "\u2060/\u2060")}",
-                    icon = ToBusIcons.SystemUpdate,
+                    title = versionRow.title,
+                    subtitle = versionRow.subtitle.replace("/", "\u2060/\u2060"),
+                    icon = versionRow.icon,
                     enabled = !isCheckingUpdate,
-                    trailingLabel = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+                    trailingLabel = versionRow.button,
                     trailingTestTag = "check_updates_button",
                     restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
-                    onClick = onCheckUpdates,
+                    onClick = versionRow.onClick,
                     onTitleClick = {
                         val now = System.currentTimeMillis()
                         val nextCount = if (now - lastVersionTapMillis <= 1_800L) versionTapCount + 1 else 1
@@ -855,7 +882,7 @@ internal fun AppBackupSupportSettingsSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AccentIconBadge(
-                    icon = ToBusIcons.SystemUpdate,
+                    icon = versionRow.icon,
                     accent = secondaryAccent,
                     size = 38.dp,
                     iconSize = 19.dp,
@@ -882,12 +909,12 @@ internal fun AppBackupSupportSettingsSection(
                         },
                 ) {
                     Text(
-                        text = tr("Aggiornamenti app", "App updates"),
+                        text = versionRow.title,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
                     Text(
-                        text = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+                        text = versionRow.subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                         maxLines = 1,
@@ -905,7 +932,7 @@ internal fun AppBackupSupportSettingsSection(
                             if (!isCheckingUpdate) {
                                 Modifier
                                     .liquidGlassSpecularPress(checkInt)
-                                    .glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
+                                    .glassInteractive(checkInt, enableHoverScale = false, onClick = versionRow.onClick)
                             } else {
                                 Modifier.semantics { disabled() }
                             },
@@ -918,7 +945,7 @@ internal fun AppBackupSupportSettingsSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+                        text = versionRow.button,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isCheckingUpdate) TextSubtitle else TextPrimary,
                     )

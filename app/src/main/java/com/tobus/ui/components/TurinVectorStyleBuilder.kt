@@ -1,5 +1,7 @@
 package com.tobus.ui.components
 
+import com.tobus.data.network.RemoteSource
+import com.tobus.data.network.SourceSwitch
 import com.tobus.map.PiedmontOrthophoto
 import com.tobus.data.model.MapStyle
 import org.json.JSONArray
@@ -813,13 +815,16 @@ internal object TurinVectorStyleBuilder {
                 .put("url", TILEJSON_URL),
         )
         if (isSatellite) {
+            // MapLibre downloads by itself: with the photo switched off its area is moved away from Turin, and nothing is asked for
+            val isPhotoOff = SourceSwitch.isOff(RemoteSource.ORTHOPHOTO)
+            val bounds = if (isPhotoOff) listOf(0.0, 0.0, 0.01, 0.01) else PiedmontOrthophoto.BOUNDS.toList()
             sourcesObj.put(
                 SATELLITE_SOURCE_ID,
                 JSONObject()
                     .put("type", "raster")
                     .put("tiles", JSONArray().put(SATELLITE_TILE_URL))
                     .put("tileSize", SATELLITE_TILE_PX)
-                    .put("bounds", JSONArray(PiedmontOrthophoto.BOUNDS.toList()))
+                    .put("bounds", JSONArray(bounds))
                     .put("maxzoom", 18)
                     .put("attribution", "© ${PiedmontOrthophoto.CREDIT} (CC BY 4.0)"),
             )

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.tobus.BuildConfig
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.FavoriteStop
@@ -440,7 +441,9 @@ object WidgetMapCameraAndScale {
         var bestLon: Double? = null
         var bestTime = 0L
 
-        if (hasPerm) {
+        // A widget updates with the app closed. Google Play counts reading the position there as background use, so that version keeps
+        // to the last position seen with the app open
+        if (hasPerm && !BuildConfig.IS_PLAY_STORE) {
             val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             if (lm != null) {
                 val providers = buildList {
