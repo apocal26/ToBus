@@ -121,6 +121,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
             .readTimeout(45, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
+            .addInterceptor(SourceSwitch)
             .build()
     }
 

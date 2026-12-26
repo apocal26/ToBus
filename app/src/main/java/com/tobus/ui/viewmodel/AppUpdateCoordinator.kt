@@ -1,6 +1,7 @@
 package com.tobus.ui.viewmodel
 
 import android.content.Context
+import com.tobus.BuildConfig
 import com.tobus.data.model.tr
 import com.tobus.data.network.AppUpdateChecker
 import com.tobus.data.network.AppUpdateDownloader
@@ -51,6 +52,7 @@ internal class AppUpdateCoordinator(
      * GitHub Releases check after cold boot settles (suppressed during the first onboarding session).
      */
     fun scheduleStartupCheck() {
+        if (BuildConfig.IS_PLAY_STORE) return
         scheduleCleanup(awaitJob = null)
         if (suppressAutoPromptThisSession) return
         scope.launch(Dispatchers.IO) {
@@ -68,6 +70,7 @@ internal class AppUpdateCoordinator(
     }
 
     fun checkForUpdatesManually() {
+        if (BuildConfig.IS_PLAY_STORE) return
         if (uiState.value.isCheckingUpdate) return
         scope.launch {
             uiState.update { it.copy(isCheckingUpdate = true) }

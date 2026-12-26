@@ -1,6 +1,7 @@
 package com.tobus.data.network
 
 import android.content.Context
+import com.tobus.BuildConfig
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.GttDataOutageReport
@@ -44,11 +45,16 @@ class GttRealtimeRepository private constructor(context: Context) {
 
     private val appContext = context.applicationContext
 
+    init {
+        SourceSwitch.attach(appContext.filesDir)
+    }
+
     private val httpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
             .connectTimeout(7, TimeUnit.SECONDS)
             .readTimeout(9, TimeUnit.SECONDS)
             .followRedirects(true)
+            .addInterceptor(SourceSwitch)
             .build()
     }
 
@@ -77,6 +83,10 @@ class GttRealtimeRepository private constructor(context: Context) {
     private val routeCacheDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         File(appContext.cacheDir, "gtt_routes").apply { mkdirs() }
     }
+
+    // Overpass and Nominatim ask not to be the engine of an app with many users. They are only a reserve (GTT's file has every
+    // route, the depots are in the app), so the Play version does without them
+    private val osmEndpoints = if (BuildConfig.IS_PLAY_STORE) emptyList() else GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS
     internal val routeGeometryService: GttRouteGeometryService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttRouteGeometryService(
             cacheDirProvider = { routeCacheDir },
@@ -84,7 +94,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             staticRouteStoreProvider = { staticRouteStore },
             stopNameCache = stopNameMemoryCache,
             userAgent = TOBUS_USER_AGENT,
-            overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
+            overpassEndpoints = osmEndpoints,
         )
     }
     internal val depotGeometryService: GttDepotGeometryService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -92,7 +102,8 @@ class GttRealtimeRepository private constructor(context: Context) {
             cacheFileProvider = { File(appContext.cacheDir, GttDepotGeometryService.CACHE_FILE_NAME) },
             httpClientProvider = { routeHttpClient },
             userAgent = TOBUS_USER_AGENT,
-            overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
+            overpassEndpoints = osmEndpoints,
+            nominatimSearchUrl = GttDepotGeometryService.DEFAULT_NOMINATIM_SEARCH_URL.takeUnless { BuildConfig.IS_PLAY_STORE },
             bundledDepotsJsonProvider = {
                 runCatching {
                     appContext.assets.open(GttDepotGeometryService.BUNDLED_ASSET_FILE_NAME)

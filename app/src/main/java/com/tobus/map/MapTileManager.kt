@@ -15,6 +15,7 @@ import android.graphics.ColorMatrix
 import android.util.Log
 import android.util.LruCache
 import com.tobus.BuildConfig
+import com.tobus.data.network.SourceSwitch
 import com.tobus.data.model.MapStyle
 import com.tobus.util.awaitResponse
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,10 @@ class MapTileManager private constructor(context: Context) {
 
     private val appContext = context.applicationContext
 
+    init {
+        SourceSwitch.attach(appContext.filesDir)
+    }
+
     private val tileCacheDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val dir = File(appContext.cacheDir, "map_tiles_v7").apply { mkdirs() }
         runCatching {
@@ -62,6 +67,7 @@ class MapTileManager private constructor(context: Context) {
             .dispatcher(dispatcher)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
+            .addInterceptor(SourceSwitch)
             .build()
     }
 

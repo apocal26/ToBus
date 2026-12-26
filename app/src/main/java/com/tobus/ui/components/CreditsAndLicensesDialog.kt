@@ -59,6 +59,9 @@ import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 
+/** The page is `docs/privacy.html`, served by GitHub Pages; Google Play wants it reachable from inside the app too. */
+internal const val PRIVACY_POLICY_URL = "https://apocal26.github.io/ToBus/privacy.html"
+
 @Composable
 fun CreditsAndLicensesDialog(
     githubRepoSlug: String,
@@ -144,6 +147,11 @@ fun CreditsAndLicensesDialog(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextBody,
+                )
+                CreditLinkItem(
+                    title = tr("Informativa privacy", "Privacy policy"),
+                    subtitle = tr("Che cosa esce dal telefono e verso chi.", "What leaves your phone, and where it goes."),
+                    onClick = { openUrl(PRIVACY_POLICY_URL) },
                 )
             }
 
