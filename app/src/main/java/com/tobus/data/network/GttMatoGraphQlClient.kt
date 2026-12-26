@@ -48,11 +48,13 @@ internal class GttMatoGraphQlClient(
         lineCode: String,
         nowMillis: Long,
     ): List<BusVehicle> {
-        val cleanLine = lineCode.trim().uppercase()
-        if (cleanLine.isEmpty()) return emptyList()
+        val cleanLine = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        if (cleanLine.isEmpty() || cleanLine == "?") return emptyList()
         if (nowMillis < vpUnavailableUntilMillis) return emptyList()
-        val safeLine = cleanLine.replace("\"", "").replace("\\", "")
-        val queries = listOf(
+        // OTP indexes two-name and barred GTT routes under route_short_name (13+, STAR 1, 17/, ...)
+        val queryNames = (GtfsRtProtobufParser.alternateFeedQueryCodes(cleanLine) + cleanLine).distinct()
+
+        fun buildQueries(safeLine: String) = listOf(
             """
             {
               routes(name: "$safeLine") {
@@ -106,147 +108,156 @@ internal class GttMatoGraphQlClient(
         val client = httpClientProvider()
 
         val endpointOrder = VP_ENDPOINTS.indices.sortedBy { if (it == preferredVpEndpointIdx) 0 else 1 }
-        val queryOrder = queries.indices.sortedBy { if (it == preferredVpQueryIdx) 0 else 1 }
+        val queryOrder = listOf(0, 1).sortedBy { if (it == preferredVpQueryIdx) 0 else 1 }
         var anyValidVpSchemaResponse = false
 
         for (epIdx in endpointOrder) {
             val endpoint = VP_ENDPOINTS[epIdx]
             if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) continue
             var endpointHttpFailed = false
-            for (qIdx in queryOrder) {
-                if (endpointHttpFailed) break
-                val query = queries[qIdx]
-                try {
-                    val payloadJson = JSONObject().put("query", query).toString()
-                    val req = Request.Builder()
-                        .url(endpoint)
-                        .header("User-Agent", userAgent)
-                        .header("Accept", "application/json")
-                        .post(payloadJson.toRequestBody(mediaType))
-                        .build()
+            var matchedRouteOnEndpoint = false
+            for (queryName in queryNames) {
+                if (endpointHttpFailed || matchedRouteOnEndpoint) break
+                val safeLine = queryName.replace("\"", "").replace("\\", "")
+                val queries = buildQueries(safeLine)
+                for (qIdx in queryOrder) {
+                    if (endpointHttpFailed) break
+                    val query = queries[qIdx]
+                    try {
+                        val payloadJson = JSONObject().put("query", query).toString()
+                        val req = Request.Builder()
+                            .url(endpoint)
+                            .header("User-Agent", userAgent)
+                            .header("Accept", "application/json")
+                            .post(payloadJson.toRequestBody(mediaType))
+                            .build()
 
-                    currentCoroutineContext().ensureActive()
-                    client.newCall(req).awaitResponse().use { resp ->
-                        if (!resp.isSuccessful) {
-                            MatoEndpointHealth.recordHttpFailure(endpoint, resp.code, nowMillis)
-                            if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
-                                endpointHttpFailed = true
-                            }
-                            continue
-                        }
-                        val body = resp.body?.string() ?: continue
-                        val root = JSONObject(body)
-                        val errors = root.optJSONArray("errors")
-                        val routes = root.optJSONObject("data")?.optJSONArray("routes")
-                        if (routes == null) {
-                            if (errors != null && errors.toString().contains("vehiclePositions", ignoreCase = true)) {
-                                endpointHttpFailed = true
-                            }
-                            continue
-                        }
-                        anyValidVpSchemaResponse = true
-                        val out = mutableListOf<BusVehicle>()
-
-                        for (r in 0 until routes.length()) {
-                            val routeObj = routes.optJSONObject(r) ?: continue
-                            val shortName = routeObj.optString("shortName").trim()
-                            val rawRouteId = routeObj.optString("gtfsId").substringAfterLast(":").ifBlank { shortName }
-                            val normRoute = GtfsRtProtobufParser.normalizeGttLineCode(shortName.ifBlank { rawRouteId })
-                            if (!normRoute.equals(cleanLine, ignoreCase = true) &&
-                                !shortName.equals(cleanLine, ignoreCase = true)
-                            ) {
+                        currentCoroutineContext().ensureActive()
+                        client.newCall(req).awaitResponse().use { resp ->
+                            if (!resp.isSuccessful) {
+                                MatoEndpointHealth.recordHttpFailure(endpoint, resp.code, nowMillis)
+                                if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
+                                    endpointHttpFailed = true
+                                }
                                 continue
                             }
+                            val body = resp.body?.string() ?: continue
+                            val root = JSONObject(body)
+                            val errors = root.optJSONArray("errors")
+                            val routes = root.optJSONObject("data")?.optJSONArray("routes")
+                            if (routes == null) {
+                                if (errors != null && errors.toString().contains("vehiclePositions", ignoreCase = true)) {
+                                    endpointHttpFailed = true
+                                }
+                                continue
+                            }
+                            anyValidVpSchemaResponse = true
+                            val out = mutableListOf<BusVehicle>()
 
-                            val patterns = routeObj.optJSONArray("patterns") ?: continue
-                            for (p in 0 until patterns.length()) {
-                                val patObj = patterns.optJSONObject(p) ?: continue
-                                val patDir = if (patObj.isNull("directionId")) null else patObj.optInt("directionId")
-                                val vpArr = patObj.optJSONArray("vehiclePositions") ?: continue
-                                for (vIdx in 0 until vpArr.length()) {
-                                    val vp = vpArr.optJSONObject(vIdx) ?: continue
-                                    val lat = vp.optDouble("lat", Double.NaN)
-                                    val lon = vp.optDouble("lon", Double.NaN)
-                                    if (!lat.isFinite() || !lon.isFinite() || lat !in 44.0..46.5 || lon !in 6.5..9.0) continue
+                            for (r in 0 until routes.length()) {
+                                val routeObj = routes.optJSONObject(r) ?: continue
+                                val shortName = routeObj.optString("shortName").trim()
+                                val rawRouteId = routeObj.optString("gtfsId").substringAfterLast(":").ifBlank { shortName }
+                                val normRoute = GtfsRtProtobufParser.normalizeGttLineCode(shortName.ifBlank { rawRouteId })
+                                if (!normRoute.equals(cleanLine, ignoreCase = true) &&
+                                    !shortName.equals(cleanLine, ignoreCase = true)
+                                ) {
+                                    continue
+                                }
+                                matchedRouteOnEndpoint = true
 
-                                    val rawVeh = vp.optString("vehicleId").substringAfterLast(":").trim()
-                                        .ifBlank { vp.optString("label").trim() }
-                                    val cleanVeh = GtfsRtProtobufParser.canonicalFleetId(rawVeh)
-                                    if (cleanVeh.isEmpty()) continue
-                                    val cleanLabel = GtfsRtProtobufParser.canonicalFleetId(vp.optString("label"))
-                                        .ifBlank { cleanVeh }
+                                val patterns = routeObj.optJSONArray("patterns") ?: continue
+                                for (p in 0 until patterns.length()) {
+                                    val patObj = patterns.optJSONObject(p) ?: continue
+                                    val patDir = if (patObj.isNull("directionId")) null else patObj.optInt("directionId")
+                                    val vpArr = patObj.optJSONArray("vehiclePositions") ?: continue
+                                    for (vIdx in 0 until vpArr.length()) {
+                                        val vp = vpArr.optJSONObject(vIdx) ?: continue
+                                        val lat = vp.optDouble("lat", Double.NaN)
+                                        val lon = vp.optDouble("lon", Double.NaN)
+                                        if (!lat.isFinite() || !lon.isFinite() || lat !in 44.0..46.5 || lon !in 6.5..9.0) continue
 
-                                    val heading = if (vp.isNull("heading")) null else {
-                                        vp.optDouble("heading", Double.NaN).toFloat()
-                                            .takeIf { it.isFinite() && it in 0f..360f }
-                                    }
-                                    val speedKmh = if (vp.isNull("speed")) null else {
-                                        vp.optDouble("speed", Double.NaN).toFloat()
-                                            .takeIf { it.isFinite() && it >= 0f }
-                                            ?.let { s -> if (s <= 25f) s * 3.6f else s }
-                                    }
-                                    val lastUpdRaw = vp.optLong("lastUpdated", 0L)
-                                    val normalizedUpd = if (lastUpdRaw > 1_000_000_000_000L) lastUpdRaw / 1000L else lastUpdRaw
-                                    val hasExplicitTs = normalizedUpd >= 1_600_000_000L
-                                    val tsSec = when {
-                                        !hasExplicitTs -> nowSec
-                                        normalizedUpd > nowSec + 120L -> nowSec
-                                        else -> normalizedUpd
-                                    }
-                                    if (hasExplicitTs && (nowSec - tsSec) > GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS) {
-                                        continue
-                                    }
-                                    val tripId = GtfsRtProtobufParser.normalizeTripId(
-                                        vp.optJSONObject("trip")?.optString("gtfsId"),
-                                    )
-                                    val stopRel = vp.optJSONObject("stopRelationship")
-                                    val stopObj = stopRel?.optJSONObject("stop")
-                                    val stopId = stopObj?.optString("code")?.takeIf { it.isNotBlank() }
-                                        ?: stopObj?.optString("gtfsId")?.substringAfterLast(":")?.takeIf { it.isNotBlank() }
-                                    val status = when (stopRel?.optString("status")?.uppercase()) {
-                                        "INCOMING_AT" -> VehicleStopStatus.INCOMING_AT
-                                        "STOPPED_AT" -> VehicleStopStatus.STOPPED_AT
-                                        else -> VehicleStopStatus.IN_TRANSIT_TO
-                                    }
+                                        val rawVeh = vp.optString("vehicleId").substringAfterLast(":").trim()
+                                            .ifBlank { vp.optString("label").trim() }
+                                        val cleanVeh = GtfsRtProtobufParser.canonicalFleetId(rawVeh)
+                                        if (cleanVeh.isEmpty()) continue
+                                        val cleanLabel = GtfsRtProtobufParser.canonicalFleetId(vp.optString("label"))
+                                            .ifBlank { cleanVeh }
 
-                                    out.add(
-                                        BusVehicle(
-                                            entityId = "mato_gql_${cleanVeh}_$normRoute",
-                                            vehicleId = cleanVeh,
-                                            label = cleanLabel,
-                                            rawRouteId = rawRouteId.uppercase(),
-                                            lineCode = normRoute,
-                                            tripId = tripId,
-                                            directionId = patDir,
-                                            latitude = lat,
-                                            longitude = lon,
-                                            bearing = heading,
-                                            speedKmh = speedKmh,
-                                            timestampSeconds = tsSec,
-                                            stopId = stopId,
-                                            status = status,
-                                            sourceName = "MaTO Live",
-                                            contributingSources = setOf("MaTO Live"),
-                                            nextStopId = stopId,
-                                            fetchedAtMillis = nowMillis,
-                                            hasExplicitTimestamp = hasExplicitTs,
-                                        ),
-                                    )
+                                        val heading = if (vp.isNull("heading")) null else {
+                                            vp.optDouble("heading", Double.NaN).toFloat()
+                                                .takeIf { it.isFinite() && it in 0f..360f }
+                                        }
+                                        val speedKmh = if (vp.isNull("speed")) null else {
+                                            vp.optDouble("speed", Double.NaN).toFloat()
+                                                .takeIf { it.isFinite() && it >= 0f }
+                                                ?.let { s -> if (s <= 25f) s * 3.6f else s }
+                                        }
+                                        val lastUpdRaw = vp.optLong("lastUpdated", 0L)
+                                        val normalizedUpd = if (lastUpdRaw > 1_000_000_000_000L) lastUpdRaw / 1000L else lastUpdRaw
+                                        val hasExplicitTs = normalizedUpd >= 1_600_000_000L
+                                        val tsSec = when {
+                                            !hasExplicitTs -> nowSec
+                                            normalizedUpd > nowSec + 120L -> nowSec
+                                            else -> normalizedUpd
+                                        }
+                                        if (hasExplicitTs && (nowSec - tsSec) > GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS) {
+                                            continue
+                                        }
+                                        val tripId = GtfsRtProtobufParser.normalizeTripId(
+                                            vp.optJSONObject("trip")?.optString("gtfsId"),
+                                        )
+                                        val stopRel = vp.optJSONObject("stopRelationship")
+                                        val stopObj = stopRel?.optJSONObject("stop")
+                                        val stopId = stopObj?.optString("code")?.takeIf { it.isNotBlank() }
+                                            ?: stopObj?.optString("gtfsId")?.substringAfterLast(":")?.takeIf { it.isNotBlank() }
+                                        val status = when (stopRel?.optString("status")?.uppercase()) {
+                                            "INCOMING_AT" -> VehicleStopStatus.INCOMING_AT
+                                            "STOPPED_AT" -> VehicleStopStatus.STOPPED_AT
+                                            else -> VehicleStopStatus.IN_TRANSIT_TO
+                                        }
+
+                                        out.add(
+                                            BusVehicle(
+                                                entityId = "mato_gql_${cleanVeh}_$normRoute",
+                                                vehicleId = cleanVeh,
+                                                label = cleanLabel,
+                                                rawRouteId = rawRouteId.uppercase(),
+                                                lineCode = normRoute,
+                                                tripId = tripId,
+                                                directionId = patDir,
+                                                latitude = lat,
+                                                longitude = lon,
+                                                bearing = heading,
+                                                speedKmh = speedKmh,
+                                                timestampSeconds = tsSec,
+                                                stopId = stopId,
+                                                status = status,
+                                                sourceName = "MaTO Live",
+                                                contributingSources = setOf("MaTO Live"),
+                                                nextStopId = stopId,
+                                                fetchedAtMillis = nowMillis,
+                                                hasExplicitTimestamp = hasExplicitTs,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
+                            if (out.isNotEmpty()) {
+                                preferredVpEndpointIdx = epIdx
+                                preferredVpQueryIdx = qIdx
+                                vpUnavailableUntilMillis = 0L
+                                return out
+                            }
+                            // Valid GraphQL schema response with 0 vehicles for this queryName: skip redundant shape.
+                            break
                         }
-                        if (out.isNotEmpty()) {
-                            preferredVpEndpointIdx = epIdx
-                            preferredVpQueryIdx = qIdx
-                            vpUnavailableUntilMillis = 0L
-                            return out
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        endpointHttpFailed = true
+                        Log.d(TAG, "MaTO GraphQL VP skip $endpoint: ${e.message}")
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    endpointHttpFailed = true
-                    Log.d(TAG, "MaTO GraphQL VP skip $endpoint: ${e.message}")
                 }
             }
         }
