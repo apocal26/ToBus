@@ -136,3 +136,16 @@
 | Aggiunta di un widget dalle Impostazioni (EN, 1.5×, tablet) | `ui/components/WidgetConfiguratorChrome.kt`, `WidgetLinePicker.kt` | **Vista sullo schermo** (telefono EN 1.5×) e **a posto**; coperta da test (telefono e tablet EN 1.5×) | **Vista sullo schermo** (tablet EN 1.5×) e **a posto**; coperta da test (telefono e tablet EN 1.5×) | Nessun troncamento né overflow del pulsante di chiusura. |
 
 - **Dubbi / note:** nessuna modifica effettuata fuori dai file UI consentiti (`ui/glass/`, `data/`, `map/`, `notifications/`, `widget/` intatti). Il selettore `SlidingGlassSegmentedControl` degli stili mappa (`Dark` / `Light` / `Classic` / `Satellite`) è risultato leggibile senza tagli sul telefono 1.5× EN.
+
+---
+
+## Compito 6 — README
+
+- **Commit:** `a8a0794` — `docs: update README for 1.2.0` (`README.md`).
+- **Cosa è stato fatto:**
+  - Aggiunte 5 righe sintetiche sulle novità più utili della 1.2.0 (`### Novità della 1.2.0`), tratte da `docs/NOTE_RILASCIO_1.2.0.md`: fermate sospese/spostate, ritorno della rete e stato dati chiaro, mappa più leggibile (tinte chiare e due direzioni affiancate), vetro adattivo e controlli trascinabili, widget rinnovati.
+  - Aggiornate 2 frasi non più allineate: `Avvisi di arrivo bus` → `Avvisi di arrivo alla fermata` (coerente con `SettingsSections.kt:695,731`) e `seguono sia lo stile **Material Expressive** sia **Liquid Glass** (chiaro o scuro)` → `seguono lo stile **Liquid Glass** o **Material Expressive** (chiaro o scuro)` (coerente con il resto del README).
+  - Non toccati immagini, sezione privacy, fonti dati, note legali e licenza.
+- **Test aggiunti:** nessuno (solo documentazione); eseguito `./gradlew :app:testDebugUnitTest :app:assembleDebug` (`BUILD SUCCESSFUL`).
+- **Verificato / non verificato:** verificato `git diff README.md` e la coerenza dei contenuti con `docs/NOTE_RILASCIO_1.2.0.md` e `SettingsSections.kt` (nessun riferimento a disegno del percorso delle deviazioni, classi, protocolli, URL o promesse); nessuna verifica su dispositivo necessaria.
+- **Dubbi / note:** tutti i 7 compiti (1, 7, 4, 5, 3, 2, 6) risultano completati sul branch `chore/v1.1.1-rifiniture`, pronto per la revisione dell'altro agente.
