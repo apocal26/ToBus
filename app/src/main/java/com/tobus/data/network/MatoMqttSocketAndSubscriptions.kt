@@ -497,7 +497,7 @@ internal fun MatoMqttLiveClient.scheduleSilentTopicFallbackImpl(
 ) {
     synchronized(socketStateLock) {
         silentFallbackJob?.cancel()
-        if (!MatoMqttLiveClient.shouldAllowBroadFallbackForLine(lineCode) || connectionGen.get() != myGen) {
+        if (!isActiveDesired.get() || !MatoMqttLiveClient.shouldAllowBroadFallbackForLine(lineCode) || connectionGen.get() != myGen) {
             silentFallbackJob = null
             return
         }
@@ -531,14 +531,20 @@ internal fun MatoMqttLiveClient.scheduleSilentTopicFallbackImpl(
     }
 }
 
-private fun MatoMqttLiveClient.startKeepAliveLoop(webSocket: WebSocket, myGen: Long) {
-    keepAliveJob?.cancel()
-    keepAliveJob = scope.launch {
-        while (isActive && isActiveDesired.get() && connectionGen.get() == myGen) {
-            delay(30_000L)
-            if (connectionGen.get() != myGen) break
-            val ok = runCatching { webSocket.send(MatoMqttLiveClient.encodePingReqPacket().toByteString()) }.getOrDefault(false)
-            if (!ok) break
+internal fun MatoMqttLiveClient.startKeepAliveLoop(webSocket: WebSocket, myGen: Long) {
+    synchronized(socketStateLock) {
+        keepAliveJob?.cancel()
+        if (!isActiveDesired.get() || connectionGen.get() != myGen) {
+            keepAliveJob = null
+            return
+        }
+        keepAliveJob = scope.launch {
+            while (isActive && isActiveDesired.get() && connectionGen.get() == myGen) {
+                delay(30_000L)
+                if (!isActiveDesired.get() || connectionGen.get() != myGen) break
+                val ok = runCatching { webSocket.send(MatoMqttLiveClient.encodePingReqPacket().toByteString()) }.getOrDefault(false)
+                if (!ok) break
+            }
         }
     }
 }
