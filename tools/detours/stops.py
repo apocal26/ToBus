@@ -1,0 +1,44 @@
+"""Which stops a detour leaves out, and which ones may be served along the way."""
+import collections
+
+import engine
+
+Extra = collections.namedtuple("Extra", "stop metres declared")
+"""[declared]: GTT's notice says it is served. Otherwise it is only a stop the bus could use: the app must say "not confirmed".
+
+The positions cannot settle it. Measured on 2,376 stops served and 125 only passed by (25/12/2026): a vehicle is seen standing at the
+former half of the times, and at a third of the latter just as often, because of traffic lights.
+"""
+
+
+def side(route, m, p):
+    """Negative when [p] is on the right of the route, where the doors are."""
+    a, b = route.at(m - 12), route.at(m + 12)
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def skipped(detour, own_stops, named_off=()):
+    """Stops of the normal route that the detour leaves out: [own_stops] are (stop, point) in order.
+
+    A stop within reach of the new road is left out of the list: at the two ends the detour may well leave just after it.
+    """
+    out = []
+    for stop, p in own_stops:
+        d, m = detour.route.nearest(p)
+        if d < 40 and detour.start - 5 < m < detour.end + 5:
+            passed = any(engine.math.dist(p, q) < 30 for s in detour.supporters for q in s.points)
+            if stop in named_off or (detour.line.distance(p) > 35 and not passed):
+                out.append(stop)
+    return out
+
+
+def extra(detour, candidates, own, added=(), off=(), every=False):
+    """Stops along the new road. [candidates]: (stop, point) of other lines driven by the same kind of vehicle. [own]: the line's stops."""
+    out = []
+    for stop, p in candidates:
+        if stop in own or stop in off:
+            continue
+        d, m = detour.line.nearest(p)
+        if d < 18 and 15 < m < detour.line.length - 15 and detour.route.distance(p) > 35 and side(detour.line, m, p) < 0:
+            out.append(Extra(stop, m, every or stop in added))
+    return sorted(out, key=lambda e: e.metres)

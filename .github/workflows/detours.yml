@@ -1,0 +1,77 @@
+name: Detours
+
+# Watches GTT's vehicles for a while, a few times a day, and publishes the detours they are really driving to the branch `detours-data`,
+# in one small file that the app reads. How it works, how to look after it and how to turn it off: docs/DEVIAZIONI.md.
+# No key, no account, no paid service. Schedules only run from the default branch.
+
+on:
+  schedule:
+    # UTC. Odd minutes: at the full hour GitHub is crowded and skips runs. A late or missing run does no harm.
+    - cron: '13 5 * * *'
+    - cron: '13 8 * * *'
+    - cron: '13 11 * * *'
+    - cron: '13 15 * * *'
+    - cron: '13 17 * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'Minutes to watch the vehicles'
+        default: '50'
+      empty:
+        description: 'Emergency: publish no detours at all, at once'
+        type: boolean
+        default: false
+  push:
+    branches:
+      - 'chore/**'
+    paths:
+      - 'tools/detours/**'
+      - '.github/workflows/detours.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: detours
+  cancel-in-progress: false
+
+jobs:
+  detours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Test the engine on real data
+        run: python3 -m unittest discover tools/detours
+
+      - name: What the last runs saw
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .detours
+          key: detours-${{ github.run_id }}
+          restore-keys: detours-
+
+      - name: Watch the vehicles
+        env:
+          # On a push only a short trial, to see that everything answers
+          MINUTES: ${{ github.event_name == 'push' && '3' || inputs.minutes || '50' }}
+          EMPTY: ${{ inputs.empty && '--empty' || '' }}
+        run: python3 tools/detours/run.py --state .detours --out "$RUNNER_TEMP/detours.json" --minutes "$MINUTES" $EMPTY
+
+      - name: Publish
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch --depth=1 origin detours-data; then
+            git checkout -B detours-data FETCH_HEAD
+          else
+            git checkout --orphan detours-data
+            git rm -rfq .
+          fi
+          cp "$RUNNER_TEMP/detours.json" detours.json
+          git add detours.json
+          git commit -qm "Detours of $(TZ=Europe/Rome date '+%d/%m/%Y %H:%M')"
+          git push origin detours-data

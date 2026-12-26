@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""The job behind the drawn detours: watches GTT's vehicles for a while and writes detours.json for the app.
+
+    run.py --state DIR --out detours.json [--minutes 50]         the real thing (GitHub Actions, see docs/DEVIAZIONI.md)
+    run.py --state DIR --out detours.json --replay TRACE --alerts FILE --at EPOCH    the same on a recording
+
+It needs no key and no account: GTT's open data and OpenStreetMap. What it remembers between two runs is in DIR (positions of the last days
+for the lines with a notice, the streets already asked for); losing it only means confirming the detours again.
+"""
+import argparse
+import collections
+import csv
+import datetime
+import gzip
+import hashlib
+import io
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+import zoneinfo
+
+import engine
+import notices
+import stops
+
+RT = "https://percorsieorari.gtt.to.it/das_gtfsrt/"
+GTFS = "https://www.gtt.to.it/open_data/gtt_gtfs.zip"
+OVERPASS = "https://overpass-api.de/api/interpreter"
+AGENT = {"User-Agent": "ToBus"}
+ROME = zoneinfo.ZoneInfo("Europe/Rome")
+
+KEEP_DAYS = 8  # a detour not seen for longer is not shown: a line may not run at the weekend
+LATEST = 6  # of the latest passages, how many ...
+IN_FORCE = 5  # ... must drive the detour for it to be in force
+NAMED = 0.5  # share of the new road on streets that the notice names
+
+
+def log(*x):
+    print(datetime.datetime.now(ROME).strftime("%H:%M:%S"), *x, flush=True)
+
+
+def get(url, headers=None, data=None, timeout=60):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={**AGENT, **(headers or {})}, data=data), timeout=timeout)
+
+
+# ---------------------------------------------------------------------------------------------------------------- timetable
+
+def download_gtfs(folder):
+    """GTT's timetable, asked again only when it has changed."""
+    path, tag = os.path.join(folder, "gtfs.zip"), os.path.join(folder, "gtfs.modified")
+    known = open(tag).read() if os.path.exists(tag) and os.path.exists(path) else ""
+    try:
+        with get(GTFS, {"If-Modified-Since": known} if known else None, timeout=300) as r:
+            data, modified = r.read(), r.headers.get("Last-Modified", "")
+        zipfile.ZipFile(io.BytesIO(data)).getinfo("shapes.txt")
+        with open(path, "wb") as f:
+            f.write(data)
+        with open(tag, "w") as f:
+            f.write(modified)
+    except (urllib.error.URLError, OSError, KeyError, zipfile.BadZipFile) as x:
+        if not (isinstance(x, urllib.error.HTTPError) and x.code == 304):
+            if not os.path.exists(path):
+                raise
+            log("timetable not downloaded, using the last one:", type(x).__name__)
+    return path
+
+
+class Timetable:
+    """What runs on one day: routes, their stops, and which kind of vehicle uses each stop."""
+
+    def __init__(self, path, day):
+        self.zip = zipfile.ZipFile(path)
+        date = day.strftime("%Y%m%d")
+        on = {c["service_id"] for c in self.rows("calendar_dates.txt") if c["date"] == date and c["exception_type"] == "1"}
+        if "calendar.txt" in self.zip.namelist():
+            week = day.strftime("%A").lower()
+            on |= {c["service_id"] for c in self.rows("calendar.txt") if c.get(week) == "1" and c["start_date"] <= date <= c["end_date"]}
+            on -= {c["service_id"] for c in self.rows("calendar_dates.txt") if c["date"] == date and c["exception_type"] == "2"}
+        self.name, self.kind = {}, {}
+        for r in self.rows("routes.txt"):
+            self.name[r["route_id"]] = r["route_short_name"]
+            self.kind[r["route_id"]] = {"0": "tram", "3": "bus"}.get(r["route_type"], "other")  # the metro has its own stations
+        self.trips = collections.Counter()  # (route, direction, shape) -> trips today
+        first = {}
+        for t in self.rows("trips.txt"):
+            if t["service_id"] in on and t["route_id"].endswith("U"):
+                key = (t["route_id"], t["direction_id"], t["shape_id"])
+                self.trips[key] += 1
+                first.setdefault(key, t["trip_id"])
+        wanted = {trip: key for key, trip in first.items()}
+        raw = collections.defaultdict(list)
+        shapes = {k[2] for k in self.trips}
+        for p in self.rows("shapes.txt"):
+            if p["shape_id"] in shapes:
+                raw[p["shape_id"]].append((int(p["shape_pt_sequence"]), engine.xy((float(p["shape_pt_lat"]), float(p["shape_pt_lon"])))))
+        self.shape = {k: engine.Path([p for _, p in sorted(v)]) for k, v in raw.items() if len(v) > 1}
+        self.stop = {s["stop_id"]: (engine.xy((float(s["stop_lat"]), float(s["stop_lon"]))), s["stop_code"], s["stop_name"])
+                     for s in self.rows("stops.txt")}
+        calls = collections.defaultdict(list)
+        self.used_by = collections.defaultdict(set)
+        for s in self.rows("stop_times.txt"):
+            key = wanted.get(s["trip_id"])
+            if key:
+                calls[key].append((int(s["stop_sequence"]), s["stop_id"]))
+                self.used_by[s["stop_id"]].add(key[0])
+        self.calls = {k: [s for _, s in sorted(v)] for k, v in calls.items()}
+
+    def rows(self, name):
+        return csv.DictReader(io.TextIOWrapper(self.zip.open(name), "utf-8-sig"))
+
+    def routes_of(self, line):
+        """The line's routes of the day, the busiest first; a route driven only once or twice is a trip to the depot."""
+        return sorted((k for k, n in self.trips.items() if k[0] == line and n >= 3 and k[2] in self.shape), key=lambda k: -self.trips[k])
+
+
+# ------------------------------------------------------------------------------------------------------------------ streets
+
+def box_of(points, margin=400.0):
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin
+
+
+def ways_in(box, folder, source=None):
+    """OpenStreetMap streets in the area. Asked once per area and kept: streets change less often than detours."""
+    south, west = engine.latlon((box[0], box[1]))
+    north, east = engine.latlon((box[2], box[3]))
+    if source is not None:
+        return [w for w in source if any(south < p["lat"] < north and west < p["lon"] < east for p in w["geometry"])]
+    # Rounded, so that one more passage does not make it a new area
+    area = "%.2f,%.2f,%.2f,%.2f" % (south - .005, west - .005, north + .005, east + .005)
+    path = os.path.join(folder, "streets_" + hashlib.sha1(area.encode()).hexdigest()[:12] + ".json")
+    if os.path.exists(path) and time.time() - os.path.getmtime(path) < 60 * 86400:
+        return json.load(open(path))
+    kinds = "motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service|busway|pedestrian"
+    query = f'[out:json][timeout:50];(way["highway"~"^({kinds})$"]({area});way["railway"="tram"]({area}););out tags geom;'
+    for wait in (0, 20, 60):
+        time.sleep(wait)
+        try:
+            with get(OVERPASS, data=urllib.parse.urlencode({"data": query}).encode(), timeout=90) as r:
+                answer = json.load(r)
+            if answer.get("remark") or not answer["elements"]:
+                raise ValueError(answer.get("remark", "empty"))
+            keep = [{"tags": w["tags"], "geometry": w["geometry"]} for w in answer["elements"] if "geometry" in w]
+            json.dump(keep, open(path, "w"))
+            return keep
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as x:
+            log("streets not received:", type(x).__name__, str(x)[:80])
+    return None
+
+
+def street_network(box, ways, table, line):
+    inside = lambda p: box[0] < p[0] < box[2] and box[1] < p[1] < box[3]
+    parts = []
+    for (route, _, shape), n in table.trips.items():
+        if route == line or n < 3 or shape not in table.shape:
+            continue
+        run = []
+        for p in table.shape[shape].points + [(0.0, 0.0)]:
+            if inside(p):
+                run.append(p)
+            else:
+                if len(run) > 2:
+                    parts.append(engine.Path(run))
+                run = []
+    return engine.Streets(ways, parts)
+
+
+def streets_driven(detour, ways):
+    """{street: metres} of the new road: a street counts where it runs along it, not where it only crosses."""
+    named = []
+    for w in ways:
+        if w["tags"].get("name") and w["tags"].get("highway"):
+            named.append((w["tags"]["name"], engine.Path([engine.xy((p["lat"], p["lon"])) for p in w["geometry"]])))
+    out = collections.Counter()
+    new = [p for p in detour.line.dense(10.0) if detour.route.distance(p) > engine.OFF]
+    for a, b in zip(new, new[2:]):
+        length = engine.math.dist(a, b)
+        if not 5 < length < 60:
+            continue
+        best = None
+        for name, way in named:
+            d, m = way.nearest(a)
+            if d < 25:
+                u, v = way.at(m - 8), way.at(m + 8)
+                run = engine.math.dist(u, v)
+                along = abs((b[0] - a[0]) * (v[0] - u[0]) + (b[1] - a[1]) * (v[1] - u[1])) / (length * run) if run else 0
+                if along > 0.9 and (best is None or d < best[0]):
+                    best = (d, name)
+        out[best[1] if best else ""] += 10
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------- positions
+
+def watch(minutes, lines, tracks):
+    """Adds the vehicles of [lines] to [tracks] every 30 s: one light request, the same the app makes."""
+    end, last, failures = time.time() + minutes * 60, {}, 0
+    while time.time() < end:
+        t = time.time()
+        try:
+            with get(RT + "vehicle_position.aspx", timeout=20) as r:
+                for when, vehicle, route, lat, lon in notices.read_vehicles(r.read()):
+                    if route in lines and last.get(vehicle) != when and abs(when - t) < 900:
+                        last[vehicle] = when
+                        tracks[route][vehicle].append((when, round(lat, 5), round(lon, 5)))
+            failures = 0
+        except (urllib.error.URLError, OSError, ValueError, IndexError) as x:
+            failures += 1
+            log("positions not received:", type(x).__name__)
+            if failures >= 8:
+                break  # the server does not want us now: do not insist
+        time.sleep(max(5, 30 * (1 + min(failures, 4)) - (time.time() - t)))
+
+
+def replay(path, lines, tracks, until):
+    for row in csv.reader(gzip.open(path, "rt")):
+        if len(row) >= 5 and row[2] in lines and float(row[3]) > 40 and int(row[0]) <= until:
+            tracks[row[2]][row[1]].append((int(row[0]), round(float(row[3]), 5), round(float(row[4]), 5)))
+
+
+# ------------------------------------------------------------------------------------------------------------------ detours
+
+def simplify(points, tolerance=4.0):
+    """Douglas-Peucker: the same line with fewer points."""
+    if len(points) < 3:
+        return points
+    a, b = points[0], points[-1]
+    chord = engine.Path([a, b]) if a != b else None
+    far, at = max((min(chord.distance(p), engine.math.dist(p, a)) if chord else engine.math.dist(p, a), i) for i, p in enumerate(points[1:-1], 1))
+    if far <= tolerance:
+        return [a, b]
+    return simplify(points[:at + 1], tolerance)[:-1] + simplify(points[at:], tolerance)
+
+
+def in_force(detour, tracks):
+    """Whether the latest passages drive the detour: when the works end, GTT does not say so, but the vehicles do."""
+    normal = [t for tr in tracks.values() for t in engine.stayed(tr, detour.route, detour.start, detour.end, detour.line)]
+    latest = sorted([(p.time, True) for p in detour.supporters] + [(t, False) for t in normal])[-LATEST:]
+    return sum(d for _, d in latest) >= min(IN_FORCE, len(latest)), len(normal)
+
+
+def detours_of(line, notes, table, tracks, folder, source=None):
+    """The published form of the detours of one line, with the reasons for those left out."""
+    out = []
+    by_direction = collections.defaultdict(list)
+    for key in table.routes_of(line):
+        by_direction[key[1]].append(key)
+    for direction, keys in sorted(by_direction.items()):
+        routes = [table.shape[k[2]] for k in keys]
+        found = []
+        main = keys[0]
+        for vehicle, tr in tracks.items():
+            found += engine.passages(vehicle, tr, routes[0], routes[1:])
+        if len({p.vehicle for p in found}) < engine.MIN_VEHICLES:
+            if found:
+                log(f"{line} dir {direction}: {len(found)} passages off the route, vehicles {len({p.vehicle for p in found})}: too few")
+            continue
+        box = box_of([q for p in found for q in p.points])
+        ways = ways_in(box, folder, source)
+        if ways is None:
+            continue
+        network = street_network(box, ways, table, line)
+        for d in engine.detours(found, routes[0], network):
+            driven = streets_driven(d, ways)
+            total = sum(driven.values()) or 1
+            best = max(notes, key=lambda n: sum(m for s, m in driven.items() if notices.names_street(n.text, s)))
+            named = sum(m for s, m in driven.items() if notices.names_street(best.text, s)) / total
+            holds, normal = in_force(d, tracks)
+            vehicles = len({p.vehicle for p in d.supporters})
+            log(f"{line} dir {direction}: {vehicles} vehicles, {len(d.supporters)} passages, {normal} on the normal route, hole {d.hole:.0f} m, "
+                f"named {named:.0%}, in force {holds} | " + ", ".join(f"{s or '?'} {m} m" for s, m in driven.most_common(6)))
+            if named < NAMED or not holds:
+                continue
+            added, off, every = notices.stop_numbers(best)
+            number = {c: i for i, (_, c, _) in table.stop.items()}
+            added, off = {number.get(c) for c in added}, {number.get(c) for c in off}
+            own = [(s, table.stop[s][0]) for s in table.calls.get(main, []) if s in table.stop]
+            mine = {s for k in keys for s in table.calls.get(k, [])}
+            # A terminus ("CAP") is where another line waits, not a stop for whoever drives past
+            others = [(s, v[0]) for s, v in table.stop.items()
+                      if not v[2].upper().endswith(" CAP") and any(table.kind[r] == table.kind[line] and r != line for r in table.used_by.get(s, ()))]
+            show = lambda s: {"id": s, "code": table.stop[s][1], "name": table.stop[s][2],
+                              "at": list(engine.latlon(table.stop[s][0]))}
+            out.append({
+                "id": hashlib.sha1(f"{line}{direction}{best.id}{d.start // 100}".encode()).hexdigest()[:12],
+                "line": table.name[line], "route": line, "direction": int(direction), "notice": best.id,
+                "seen": max(p.time for p in d.supporters), "vehicles": vehicles, "passages": len(d.supporters),
+                "path": [list(engine.latlon(p)) for p in simplify(d.line.points)],
+                "replaced": [list(engine.latlon(p)) for p in simplify(d.route.cut(d.start, d.end))],
+                "skipped": [show(s) for s in stops.skipped(d, own, off)],
+                "extra": [{**show(e.stop), "declared": e.declared} for e in stops.extra(d, others, mine, added, off, every)],
+            })
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--state", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--minutes", type=float, default=50)
+    ap.add_argument("--replay", nargs="*", default=[])
+    ap.add_argument("--alerts")
+    ap.add_argument("--gtfs")
+    ap.add_argument("--streets")
+    ap.add_argument("--at", type=int, default=0)
+    ap.add_argument("--empty", action="store_true", help="publish no detours at all, at once: the emergency switch")
+    a = ap.parse_args()
+    if a.empty:
+        write(a.out, int(time.time()), [])
+        return
+    os.makedirs(a.state, exist_ok=True)
+    now = a.at or int(time.time())
+    notes = notices.read_notices(open(a.alerts, "rb").read() if a.alerts else get(RT + "alerts.aspx").read())
+    if not notes:
+        sys.exit("no notices at all: GTT's feed is not working, the last file stays")
+    by_line = collections.defaultdict(list)
+    for n in notes:
+        if notices.may_detour(n, now):
+            for r in n.routes:
+                if r.endswith("U"):
+                    by_line[r].append(n)
+    log(len(notes), "notices; lines that may have a detour:", " ".join(sorted(by_line)))
+
+    memory = os.path.join(a.state, "positions.json.gz")
+    tracks = collections.defaultdict(lambda: collections.defaultdict(list))
+    if os.path.exists(memory):
+        for line, vehicles in json.load(gzip.open(memory, "rt")).items():
+            if line in by_line:
+                for v, tr in vehicles.items():
+                    tracks[line][v] = [tuple(p) for p in tr if p[0] > now - KEEP_DAYS * 86400]
+    if a.replay:
+        for path in a.replay:
+            replay(path, by_line, tracks, now)
+    else:
+        watch(a.minutes, by_line, tracks)
+        now = int(time.time())
+        json.dump(tracks, gzip.open(memory, "wt"))
+
+    table = Timetable(a.gtfs or download_gtfs(a.state), datetime.datetime.fromtimestamp(now, ROME) - datetime.timedelta(hours=4))
+    source = json.load(open(a.streets))["elements"] if a.streets else None
+    out = []
+    for line in sorted(by_line):
+        ready = {v: [(t, engine.xy((lat, lon))) for t, lat, lon in sorted(set(tr))] for v, tr in tracks[line].items()}
+        out += detours_of(line, by_line[line], table, ready, a.state, source)
+    write(a.out, now, out)
+
+
+def write(path, now, detours):
+    with open(path + ".new", "w") as f:
+        json.dump({"version": 1, "checked": now, "credits": "GTT, OpenStreetMap (ODbL)", "detours": detours}, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".new", path)
+    log(len(detours), "detours written")
+
+
+if __name__ == "__main__":
+    main()
