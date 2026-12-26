@@ -1,7 +1,10 @@
 package com.tobus.notifications
 
+import android.Manifest
 import android.app.AlarmManager
+import android.app.Application
 import android.content.Context
+import android.content.pm.ServiceInfo
 import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.preferences.ToBusPreferences
@@ -13,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -112,5 +116,40 @@ class StopArrivalAlertSchedulerTest {
             "Scheduler must sleep until next window instead of rescheduling an 18s wakeup loop (got +${(nextAlarm - now) / 1000}s)",
             nextAlarm > now + 60_000L,
         )
+    }
+
+    @Test
+    fun `alarm forceRetry does not override dataSync FGS timeout backoff`() {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = ToBusPreferences.getInstance(context)
+        val now = System.currentTimeMillis()
+        prefs.upsertActiveLiveTrackState(
+            ActiveLiveTrackState(
+                ruleId = rule.id,
+                windowInstanceKey = "r1|today|0765",
+                lockedVehicleId = "9001",
+                vehicleLabel = "9001",
+                initialRemainingMeters = 1000.0,
+                maxProgressPermille = 200,
+                hasAlertedOnce = true,
+                lastSeenAtMillis = now,
+                lastRemainingMeters = 800.0,
+                lastEtaSeconds = 180L,
+                lastIntermediateStops = 2,
+                isManualTest = false,
+                windowEndEpochMillis = now + 1_200_000L,
+            ),
+        )
+        try {
+            val service = Robolectric.buildService(StopArrivalLiveTrackingService::class.java).create().get()
+            service.onTimeout(1, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+
+            val restarted = StopArrivalLiveTrackingService.ensureRunning(context, forceRetry = true)
+            assertFalse("FGS dataSync timeout backoff must stay active across ALARM forceRetry ticks", restarted)
+        } finally {
+            prefs.removeActiveLiveTrackState(rule.id)
+            StopArrivalLiveTrackingService.ensureRunning(context, forceRetry = false)
+            shadowOf(context as Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }
