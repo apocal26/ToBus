@@ -56,8 +56,18 @@ class LargeTextLabelsTest {
     fun `bottom bar label does not touch its pill in Expressive`() =
         assertSettingsLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE)
 
-    private fun assertSettingsLabelHasRoom(style: AppVisualStyle) {
-        setLargeTextContent(style) {
+    /** Seen on 26/12/2026: the last letter was cut on a 411 dp phone. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-xxhdpi")
+    fun `bottom bar label fits its pill with very large text`() =
+        assertSettingsLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f)
+
+    @Test
+    fun `bottom bar label fits its pill with very large text on a narrow phone`() =
+        assertSettingsLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f)
+
+    private fun assertSettingsLabelHasRoom(style: AppVisualStyle, fontScale: Float = 1.3f) {
+        setLargeTextContent(style, fontScale) {
             FloatingGlassBottomBarContent(selected = AppDestination.WIDGET, onSelect = {})
         }
         val pill = composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}", useUnmergedTree = true)
@@ -103,11 +113,11 @@ class LargeTextLabelsTest {
         assertFalse("\"$text\" ends with dots", layout.isLineEllipsized(layout.lineCount - 1))
     }
 
-    private fun setLargeTextContent(style: AppVisualStyle, content: @Composable () -> Unit) {
+    private fun setLargeTextContent(style: AppVisualStyle, fontScale: Float = 1.3f, content: @Composable () -> Unit) {
         composeRule.setContent {
             ToBusTheme(visualStyle = style, darkThemeOverride = true) {
                 val density = LocalDensity.current.density
-                CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1.3f), content = content)
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale = fontScale), content = content)
             }
         }
     }

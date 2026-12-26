@@ -30,6 +30,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -54,7 +55,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
@@ -672,9 +672,9 @@ private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
     bottomAlpha = 0.25f,
 )
 
-/** Widens with the system text size, or "Impostazioni" would touch the edge of its pill. Still fits a 360 dp phone. */
-internal fun computeBottomBarWidth(fontScale: Float): Dp =
-    (284f + (fontScale - 1f).coerceAtLeast(0f) * 170f).dp.coerceAtMost(336.dp)
+/** Widens with the system text size, or "Impostazioni" would touch the edge of its pill, as far as the screen allows. */
+internal fun computeBottomBarWidth(fontScale: Float, screenWidth: Dp): Dp =
+    (284f + (fontScale - 1f).coerceAtLeast(0f) * 200f).dp.coerceAtMost((screenWidth - 24.dp).coerceIn(284.dp, 384.dp))
 
 @Composable
 internal fun FloatingGlassBottomBarContent(
@@ -690,11 +690,12 @@ internal fun FloatingGlassBottomBarContent(
     val primaryAccent = ToBusThemeTokens.primaryAccent
 
     val density = LocalDensity.current
-    val targetWidth = computeBottomBarWidth(density.fontScale)
+    val targetWidth = computeBottomBarWidth(density.fontScale, LocalConfiguration.current.screenWidthDp.dp)
+    // Very large text on a narrow phone: the bar cannot widen enough, so the chosen label keeps the size of the other one
+    val isTight = density.fontScale >= 1.4f && targetWidth < 360.dp
 
     BoxWithConstraints(
         modifier = modifier
-            .widthIn(min = 284.dp, max = 336.dp)
             .width(targetWidth)
             .height(60.dp)
             .padding(5.dp),
@@ -858,7 +859,7 @@ internal fun FloatingGlassBottomBarContent(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = label,
-                        style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                        style = if (isSelected && !isTight) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
                         color = labelColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
