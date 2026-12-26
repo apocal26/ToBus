@@ -103,6 +103,25 @@ class Notices(unittest.TestCase):
         self.assertEqual(({"490"}, set(), False), notices.stop_numbers(self.notice("E' effettuata la fermata n. 490 “Panetti”, in via Artom.")))
         self.assertEqual((set(), {"2794"}, False), notices.stop_numbers(self.notice("saranno sospese le fermate numero 2794 denominata X")))
 
+    def test_stops_exclusions_lists_and_restored_notices(self):
+        self.assertEqual(
+            (set(), {"3286"}, True),
+            notices.stop_numbers(self.notice(
+                "Saranno effettuate tutte le fermate sul percorso deviato, ad esclusione della fermata n. 3286.")),
+        )
+        self.assertEqual(
+            (set(), {"1234", "5678", "9012"}, False),
+            notices.stop_numbers(self.notice("Sono sospese le fermate n. 1234, 5678 e 9012 in via Roma.")),
+        )
+        self.assertEqual(
+            ({"490", "491", "492"}, set(), False),
+            notices.stop_numbers(self.notice("Sono effettuate le fermate provvisorie n. 490, 491 e 492.")),
+        )
+        self.assertEqual(
+            (set(), set(), False),
+            notices.stop_numbers(self.notice("Ripristinate tutte le fermate sul percorso normale.")),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
