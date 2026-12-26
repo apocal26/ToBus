@@ -97,7 +97,8 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
 @media (max-width: 820px) {
   :root { --rail: 3.4rem }
   .top, .two, .two.wide { grid-template-columns: minmax(0, 1fr) }
-  .two { gap: 2rem } .two > :last-child { max-width: 300px } .two.wide > :last-child { max-width: 400px }
+  .two { gap: 2rem } /* min(): a picture wider than the screen made the whole page scroll sideways */
+  .two > :last-child { max-width: min(100%, 300px) } .two.wide > :last-child { max-width: min(100%, 400px) }
   .stop { padding-bottom: 5rem }
   .wrap { padding: 0 1.1rem } .top { padding-top: 2.5rem; padding-bottom: 3.5rem }
   .widgets img:last-child { max-width: 210px }
@@ -115,12 +116,12 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
     <h1>ToBus</h1>
     <p class="lead">Bus, tram e metro di Torino,<br><b>dove sono davvero.</b></p>
     <div class="go">
-      <a class="btn main" href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
+      <a class="btn main" data-apk href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
       <a class="btn alt" href="https://github.com/apocal26/ToBus">Codice su GitHub</a>
     </div>
-    <!-- When the app is on the Play Store: turn this line into the link, and change step 3 below -->
+    <!-- When the app is on the Play Store: turn this line into the link, and change step 2 below -->
     <p class="soon">Presto anche sul Play Store</p>
-    <p class="soft small">Gratis, senza pubblicità e senza account. Android 7.0 o successivo.</p>
+    <p class="soft small">Gratis, senza pubblicità e senza account. Android 7.0 o successivo.<span id="size"></span></p>
   </div>
   <img src="images/phones.webp" width="986" height="891" alt="Tre schermate di ToBus: arrivi alla fermata, mappa della linea 9 e un tram seguito dal vivo" fetchpriority="high">
 </header>
@@ -189,11 +190,11 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
   <section class="stop end">
     <h2>Capolinea: installala</h2>
     <ol class="steps">
-      <li>Dal telefono apri la <a href="https://github.com/apocal26/ToBus/releases/latest">pagina di download</a>.</li>
-      <li>Scarica il file <code>arm64-v8a</code>, adatto a quasi tutti i telefoni recenti. Se non è compatibile, scarica <code>universal</code>.</li>
+      <li>Dal telefono premi <b>Scarica per Android</b>: il download parte subito.</li>
       <li>Apri il file e conferma. Per ora ToBus non è sul Play Store (ci arriverà presto), quindi Android mostra il normale avviso per le app installate da fuori.</li>
+      <li>Vuoi un file più leggero? Nella <a href="https://github.com/apocal26/ToBus/releases/latest">pagina delle versioni</a> c'è <code>arm64-v8a</code>, adatto a quasi tutti i telefoni recenti.</li>
     </ol>
-    <div class="go"><a class="btn main" href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
+    <div class="go"><a class="btn main" data-apk href="https://github.com/apocal26/ToBus/releases/latest">Scarica per Android</a>
     <a class="btn alt" href="https://github.com/apocal26/ToBus/issues/new/choose">Segnala un problema</a></div>
   </section>
 </main>
@@ -226,6 +227,14 @@ const move = () => {
 const ask = () => { if (!queued) { queued = true; requestAnimationFrame(move); } };
 if (!still) addEventListener('scroll', ask, { passive: true });
 addEventListener('resize', ask); addEventListener('load', ask); document.fonts?.ready.then(ask); move();
+// The buttons start the download of the latest stable version. The name of the file changes with every version, so GitHub is asked for it;
+// if it does not answer, they go on leading to the page of the release. "universal" is the one that works on every phone.
+fetch('https://api.github.com/repos/apocal26/ToBus/releases/latest').then(r => r.ok ? r.json() : null).then(release => {
+  const apk = release?.assets.find(a => a.name.endsWith('-universal.apk'));
+  if (!apk) return;
+  document.querySelectorAll('[data-apk]').forEach(a => a.href = apk.browser_download_url);
+  document.getElementById('size').textContent = ` Il file pesa ${Math.round(apk.size / 1e6)} MB.`;
+}).catch(() => {});
 const skins = [...document.querySelectorAll('#skins img')], tabs = [...document.querySelectorAll('.tabs button')];
 tabs.forEach((tab, i) => tab.addEventListener('click', () => {
   tabs.forEach((t, k) => t.setAttribute('aria-pressed', k === i));
