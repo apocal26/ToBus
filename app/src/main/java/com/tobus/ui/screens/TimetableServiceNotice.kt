@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -211,7 +212,8 @@ internal fun TimetableServiceNotice(
                     text = worst.headerText.trim(),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
-                    maxLines = if (isOpen) Int.MAX_VALUE else if (isShortWindow) 2 else 3,
+                    // One line more only with large text: at the usual size it would push the arrivals down for nothing
+                    maxLines = if (isOpen) Int.MAX_VALUE else (if (isShortWindow) 1 else 2) + (if (LocalDensity.current.fontScale >= 1.25f) 1 else 0),
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (showsFirstWords && !isOpen && worst.descriptionText.isNotBlank()) {
