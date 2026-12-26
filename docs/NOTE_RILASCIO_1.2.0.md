@@ -1,4 +1,4 @@
-# ToBus 1.2.0 — Note di rilascio (bozza)
+# ToBus 1.2.0 — Note di rilascio
 
 Nella 1.2.0 ToBus è più fedele a ciò che succede davvero in strada: i passaggi alle fermate non spariscono né raddoppiano, le fermate sospese o spostate sono segnalate ovunque (scheda fermata, avvisi, notifiche e widget) e i dati si aggiornano da soli appena torna la connessione. L'interfaccia introduce il nuovo effetto vetro con controlli trascinabili, nuove miniature e widget più leggibili, mantenendo intatti tutti i dati della 1.1.0.
 
@@ -28,6 +28,7 @@ Nella 1.2.0 ToBus è più fedele a ciò che succede davvero in strada: i passagg
 - **Miniature curate e biglietto nascosto:** la palina, il mezzo in servizio, la pensilina sulle schermate vuote e la scheda di caricamento hanno nuovi dettagli luminosi, e la metro ha il suo modellino; scorrendo oltre il fondo delle Impostazioni, il biglietto nascosto stampa curiosità da strappare (e il biglietto del tram storico si timbra al tocco). <!-- 919fc27, 75602af, d4ad22e, 49e1035, ddd5c17, a77ee22, d0cdcb8, e59f9db, 3eac5bf -->
 - **Impostazioni e ricerca più ordinate:** le Impostazioni partono da linea, fermate preferite e avvisi, separano *Aspetto* e *Mappa* con piccole anteprime reali degli stili e correggono il contrasto con la tavolozza grigia di sistema; la ricerca fermate evidenzia solo la fermata aperta. <!-- e109d9e, b19dbc6, 6ae53fe, d1d9a48, 903ff51, b3924fd, 0a71a33 -->
 - **Rotazione, testo grande, tablet e accessibilità:** ruotando il telefono non si perdono più ricerche, finestre di conferma, avvisi in modifica o schede aperte; etichette e orari si adattano meglio a testi grandi e tablet, e il lettore di schermo annuncia le opzioni selezionate senza leggere le schermate coperte. <!-- f5313de, fa65734, 8593b72, 5cdc28b, 6720a12, b2120f3, 24386ed, 7a467c8, eb1043c, e6e867d, 5e740d7, fcfd1a3, 1a435ba, 8c3aa60, 87188a8 -->
+- **Finestre senza tagli:** tirando verso l'alto l'elenco di linee o fermate oltre il limite, le schede proseguono sotto lo schermo invece di interrompersi con una riga netta. <!-- 7aa43c1 -->
 
 ## Widget
 

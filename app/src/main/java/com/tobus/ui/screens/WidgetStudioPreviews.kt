@@ -726,7 +726,7 @@ private fun WidgetPreviewScrollCue(
                     .background(thumbColor, CircleShape),
             )
         }
-        // Bottom fade gradient + minimal chevron pill mirroring widget_bottom_scroll_fade / widget_exp_bottom_fade
+        // Bottom fade gradient + minimal chevron pill
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
