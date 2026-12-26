@@ -2,10 +2,13 @@ package com.tobus.notifications
 
 import android.app.AlarmManager
 import android.content.Context
+import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.preferences.ToBusPreferences
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,7 +42,9 @@ class StopArrivalAlertSchedulerTest {
 
     @After
     fun tearDown() {
-        ToBusPreferences.getInstance(context).deleteStopArrivalAlertRule(rule.id)
+        val prefs = ToBusPreferences.getInstance(context)
+        prefs.removeActiveLiveTrackState(rule.id)
+        prefs.deleteStopArrivalAlertRule(rule.id)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }
 
@@ -69,5 +74,43 @@ class StopArrivalAlertSchedulerTest {
             wakeUps++
         }
         assertTrue("only a few extra wake-ups: $wakeUps", wakeUps <= 5)
+    }
+
+    @Test
+    fun `revoking notification permission clears active tracks instead of looping 18s wakeups forever`() = runBlocking {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        assertFalse("Robolectric SDK 34 starts without POST_NOTIFICATIONS", StopArrivalLiveNotifier.hasNotificationPermission(context))
+        val prefs = ToBusPreferences.getInstance(context)
+        val now = System.currentTimeMillis()
+        // Move rule to a window outside now so no window is open
+        val tomorrowIsoDay = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Rome")).plusDays(1).dayOfWeek.value
+        val dormantRule = rule.copy(daysOfWeek = setOf(tomorrowIsoDay))
+        prefs.upsertStopArrivalAlertRule(dormantRule)
+        prefs.upsertActiveLiveTrackState(
+            ActiveLiveTrackState(
+                ruleId = dormantRule.id,
+                windowInstanceKey = "r1|past|0765",
+                lockedVehicleId = "9001",
+                vehicleLabel = "9001",
+                initialRemainingMeters = 1000.0,
+                maxProgressPermille = 200,
+                hasAlertedOnce = true,
+                lastSeenAtMillis = now - 3_600_000L,
+                lastRemainingMeters = 800.0,
+                lastEtaSeconds = 180L,
+                lastIntermediateStops = 2,
+                isManualTest = false,
+                windowEndEpochMillis = now - 3_000_000L,
+            ),
+        )
+
+        StopArrivalAlertEngine.evaluateTick(context, triggerTag = "ALARM")
+
+        assertTrue("Active tracks must be cleared when notification permission is revoked", prefs.getActiveLiveTrackStates().isEmpty())
+        val nextAlarm = alarms.scheduledAlarms.single().triggerAtTime
+        assertTrue(
+            "Scheduler must sleep until next window instead of rescheduling an 18s wakeup loop (got +${(nextAlarm - now) / 1000}s)",
+            nextAlarm > now + 60_000L,
+        )
     }
 }
