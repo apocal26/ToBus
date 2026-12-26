@@ -73,6 +73,20 @@ internal object GtfsStaticStopTimetableExtractor {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis / 1000L - 43_200L
+        val targetMidnightSec = Calendar.getInstance(timeZone).apply {
+            timeInMillis = targetCal.timeInMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis / 1000L
+        val targetEarlyEndSec = Calendar.getInstance(timeZone).apply {
+            timeInMillis = targetCal.timeInMillis
+            set(Calendar.HOUR_OF_DAY, 4)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis / 1000L
 
         // Between 00:00 and 03:59 on "Oggi", include active overnight trips (24:xx..27:xx)
         // belonging to yesterday's service day so riders still see tonight's remaining runs.
@@ -263,6 +277,7 @@ internal object GtfsStaticStopTimetableExtractor {
                 val stopSequence: Int?,
             )
             val candidates = ArrayList<CandidateDeparture>(96)
+            val depCal = Calendar.getInstance(timeZone)
             val maxSeqByTrip = HashMap<String, Int>(activeTripsTarget.size + activeTripsYesterday.size)
             val stopCountByTrip = HashMap<String, Int>(activeTripsTarget.size + activeTripsYesterday.size)
             zip.getInputStream(stopTimesEntry).use { stream ->
@@ -313,15 +328,14 @@ internal object GtfsStaticStopTimetableExtractor {
                                     val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(timeStr)
                                     if (sec != null && sec >= 0) {
                                         if (targetHeadsign != null) {
-                                            val totalMin = sec / 60
-                                            val hour = (totalMin / 60) % 24
-                                            val minute = totalMin % 60
+                                            val epoch = targetBaseSec + sec.toLong()
+                                            depCal.timeInMillis = epoch * 1000L
                                             candidates.add(
                                                 CandidateDeparture(
                                                     departure = ScheduledStopDeparture(
-                                                        epochSeconds = targetBaseSec + sec.toLong(),
-                                                        hourOfDay = hour,
-                                                        minuteOfHour = minute,
+                                                        epochSeconds = epoch,
+                                                        hourOfDay = depCal.get(Calendar.HOUR_OF_DAY),
+                                                        minuteOfHour = depCal.get(Calendar.MINUTE),
                                                         isPostMidnight = sec >= 86_400,
                                                         headsign = targetHeadsign.takeIf { it.isNotBlank() },
                                                         tripId = tid,
@@ -331,16 +345,16 @@ internal object GtfsStaticStopTimetableExtractor {
                                             )
                                         }
                                         if (yestHeadsign != null && sec >= 86_400) {
-                                            // Yesterday's post-midnight trip (24:xx..27:xx) arriving in early hours of today
-                                            val adjustedSec = sec - 86_400
-                                            if (adjustedSec in 0 until 4 * 3600) {
-                                                val totalMin = adjustedSec / 60
+                                            // Yesterday's post-midnight trip (24:xx..28:xx) arriving in 00:00..03:59 local time
+                                            val epoch = yesterdayBaseSec + sec.toLong()
+                                            if (epoch in targetMidnightSec until targetEarlyEndSec) {
+                                                depCal.timeInMillis = epoch * 1000L
                                                 candidates.add(
                                                     CandidateDeparture(
                                                         departure = ScheduledStopDeparture(
-                                                            epochSeconds = yesterdayBaseSec + sec.toLong(),
-                                                            hourOfDay = (totalMin / 60) % 24,
-                                                            minuteOfHour = totalMin % 60,
+                                                            epochSeconds = epoch,
+                                                            hourOfDay = depCal.get(Calendar.HOUR_OF_DAY),
+                                                            minuteOfHour = depCal.get(Calendar.MINUTE),
                                                             isPostMidnight = false,
                                                             headsign = yestHeadsign.takeIf { it.isNotBlank() },
                                                             tripId = tid,

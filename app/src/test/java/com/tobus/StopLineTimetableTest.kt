@@ -433,4 +433,51 @@ class StopLineTimetableTest {
             timetable.departures.map { it.tripId to it.clockTime },
         )
     }
+
+    @Test
+    fun overnightDeparturesMatchTurinWallClockOnDstTransitionNights() {
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "stops.txt" to "stop_id,stop_code,stop_name,stop_lat,stop_lon\n100,100,CENTRO,45.07,7.68\n",
+                "routes.txt" to "route_id,route_short_name\nN4U,N4\n",
+                "calendar.txt" to "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nSAT,0,0,0,0,0,1,0,20260101,20261231\n",
+                "trips.txt" to "route_id,service_id,trip_id,trip_headsign\nN4U,SAT,T_SPRING,FALCHERA\nN4U,SAT,T_FALL_1,FALCHERA\nN4U,SAT,T_FALL_2,FALCHERA\n",
+                "stop_times.txt" to """
+                    trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type
+                    T_SPRING,26:30:00,26:30:00,100,1,0
+                    T_SPRING,26:50:00,26:50:00,999,2,0
+                    T_FALL_1,27:30:00,27:30:00,100,1,0
+                    T_FALL_1,27:50:00,27:50:00,999,2,0
+                    T_FALL_2,28:00:00,28:00:00,100,1,0
+                    T_FALL_2,28:20:00,28:20:00,999,2,0
+                """.trimIndent(),
+            ),
+        )
+        val stop = TransitStop("100", "100", "CENTRO", 45.07, 7.68, directionId = 0)
+
+        // Spring forward: 2026-03-29 02:00 CET -> 03:00 CEST. Saturday 26:30:00 is Sunday 03:30 CEST.
+        val spring = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = stop,
+            lineCode = "N4",
+            dayOffset = 0,
+            nowMillis = romeEpochMillis(2026, 3, 29, 1, 0),
+        )
+        val springDep = spring.departures.firstOrNull { it.tripId == "T_SPRING" }
+        assertNotNull("Expected Saturday 26:30 run on Sunday spring-forward morning", springDep)
+        assertEquals("03:30", springDep!!.clockTime)
+
+        // Fall back: 2026-10-25 03:00 CEST -> 02:00 CET. Saturday 27:30:00 = 02:30 CET, 28:00:00 = 03:00 CET.
+        val fall = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = stop,
+            lineCode = "N4",
+            dayOffset = 0,
+            nowMillis = romeEpochMillis(2026, 10, 25, 1, 0),
+        )
+        assertEquals(
+            listOf("T_FALL_1" to "02:30", "T_FALL_2" to "03:00"),
+            fall.departures.filter { it.tripId.startsWith("T_FALL") }.map { it.tripId to it.clockTime },
+        )
+    }
 }
