@@ -246,7 +246,6 @@ internal object ArrivalPreDepartureEvaluator {
                 !GttFleetAnalyzer.assess(v, routePatterns, nowMillis).isInDepot
         }
         val lineActiveInService = lineVehicles.isNotEmpty()
-        val fleetOnline = liveVehicles.isNotEmpty()
         val excludedUpper = if (excludedVehicleIds.isEmpty()) {
             emptySet()
         } else {
@@ -274,11 +273,13 @@ internal object ArrivalPreDepartureEvaluator {
 
             // Anti-ghost check:
             // - GTT Palina (`isRealtime = true` or official Palina AVM slot) is authoritative.
-            // - Other scheduled slots (`Orario GTT` offline / `Orario MATO` / `Orario`) require
-            //   line activity on GPS when the city feed is online so suppressed trips cannot fire.
+            // - Other scheduled slots (`Orario GTT` / `Orario MATO` / `Orario`) require a vehicle of the line on
+            //   GPS, so suppressed trips cannot fire. Also when no vehicle of the city is visible: until 1.1.0 the
+            //   timetable alone was enough then, but arrival alerts are live only (the user's choice, 26/12/2026).
+            //   An alert already running keeps its last time if the positions stop.
             val trustedSource = arr.isRealtime ||
                 arr.sourceLabel.equals("GTT Palina", ignoreCase = true) ||
-                (lineActiveInService || (!fleetOnline && originMetrics != null))
+                lineActiveInService
             if (!trustedSource) return@filter false
 
             val linkedVid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
