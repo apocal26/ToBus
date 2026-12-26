@@ -308,6 +308,14 @@ internal class GttStopArrivalsCoordinator(
         val preReconciled = GttStopArrivalsParser.deduplicateArrivals(combined)
         val dedupedPre = if (palinaArrivals.isEmpty() && matoArrivals.isEmpty()) {
             val scheduled = staticRouteStore.getScheduledArrivalsForStop(stop, normPref, nowMillis)
+            // When both live stop-board sources are intentionally switched off via SourceSwitch and
+            // the local GTFS timetable answered (even with 0 nighttime departures), treat the stop as answered.
+            if (SourceSwitch.isOff(RemoteSource.PALINA) &&
+                SourceSwitch.isOff(RemoteSource.MATO) &&
+                staticRouteStore.hasCachedGtfsZip()
+            ) {
+                unansweredStops.remove(stopNumber)
+            }
             preReconciled.addAll(scheduled)
             GttStopArrivalsParser.deduplicateArrivals(preReconciled)
         } else {
