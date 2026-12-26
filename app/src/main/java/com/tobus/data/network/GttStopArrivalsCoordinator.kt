@@ -241,11 +241,12 @@ internal class GttStopArrivalsCoordinator(
         val vehicleByCanonId = allLivePool.associateBy {
             GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
         }
+        // GTFS-RT TripUpdates carry GTFS stop_id, never stop_code (e.g. Porta Nuova has stop_id=1687 /
+        // stop_code=253 while Pastrengo has stop_id=253). Only fall back to stopCode when stopId is blank.
+        val rawTripUpdateKey = stop.stopId.trim().ifEmpty { stop.stopCode.trim() }
         val stopKeys = setOf(
-            stop.stopId.trim(),
-            stop.stopId.trim().substringAfterLast(":"),
-            stop.stopCode.trim(),
-            stop.stopCode.trim().substringAfterLast(":"),
+            rawTripUpdateKey,
+            rawTripUpdateKey.substringAfterLast(":"),
         ).filter { it.isNotEmpty() }.toSet()
 
         val enrichedMato = matoArrivals.map { arr ->
