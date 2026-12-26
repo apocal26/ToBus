@@ -142,6 +142,7 @@ fun HiddenDebugMenuDialog(
                 simulatedOutageEnabled = repo.isSimulatedOutageEnabled(),
                 simulatedCrowdingEnabled = repo.isSimulatedVehicleCrowdingEnabled(),
                 includeBetaUpdates = prefs.isIncludeBetaUpdatesEnabled(),
+                detourTrial = prefs.isDetourTrialEnabled(),
             )
         }
         logEntries = ToBusDiagnosticsLog.snapshot(categories = selectedLogFilter.categories)
@@ -527,6 +528,13 @@ fun HiddenDebugMenuDialog(
                         },
                         currentGithubRepo = uiState.githubRepoSlug,
                         onEditGithubRepo = { showGithubRepoDialog = true },
+                        detourTrial = snapshot.detourTrial,
+                        onToggleDetourTrial = { enabled ->
+                            ToBusPreferences.getInstance(context).setDetourTrialEnabled(enabled)
+                            onDebugStateChanged(true)
+                            recordConsoleOutput("Deviazioni disegnate ${if (enabled) "ATTIVE" else "disattivate"}: torna in Mappa.")
+                            refreshTick++
+                        },
                         includeBetaUpdates = snapshot.includeBetaUpdates,
                         onToggleIncludeBetaUpdates = { enabled ->
                             val prefs = ToBusPreferences.getInstance(context)

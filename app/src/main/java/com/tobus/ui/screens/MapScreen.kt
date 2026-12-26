@@ -426,6 +426,7 @@ fun MapScreen(
             userLocation = uiState.userLocation,
             cameraFlyRequest = uiState.cameraFlyRequest,
             routePatterns = uiState.routePatterns,
+            selectedLine = uiState.settings.selectedLine,
             depotZones = uiState.depotZones,
             selectedVehicleId = uiState.selectedVehicleId,
             selectedStop = uiState.selectedStop,

@@ -719,6 +719,13 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_INCLUDE_BETA_UPDATES, enabled).apply()
     }
 
+    /** Trial of the drawn detours before they are on for everybody: see [com.tobus.data.network.DetourFeed.IS_ON]. */
+    fun isDetourTrialEnabled(): Boolean = prefs.getBoolean(KEY_DETOUR_TRIAL, false)
+
+    fun setDetourTrialEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DETOUR_TRIAL, enabled).apply()
+    }
+
     fun isAlertBaselineSeeded(): Boolean = prefs.getBoolean(KEY_ALERT_BASELINE_SEEDED, false)
 
     fun setAlertBaselineSeeded(seeded: Boolean) {
@@ -1362,6 +1369,7 @@ class ToBusPreferences private constructor(context: Context) {
         private val commuterStatsLock = Any()
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
+        private const val KEY_DETOUR_TRIAL = "debug_drawn_detours_v1"
         private const val KEY_INCLUDE_BETA_UPDATES = "debug_include_beta_updates_v1"
         internal const val KEY_STOP_ARRIVAL_RULES = "stop_arrival_alert_rules_v1"
         internal const val KEY_ACTIVE_LIVE_TRACKS = "active_live_arrival_tracks_v1"

@@ -94,6 +94,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.R
+import com.tobus.ui.components.LocalDrawnDetours
+import com.tobus.data.model.DrawnDetours
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
@@ -366,8 +368,12 @@ internal fun SelectedStopArrivalsCard(
                 modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 8.dp),
                 showsFirstWords = true,
             )
-            // The notice takes its room from the list, so the card never outgrows the screen
-            val bodyMaxHeight = if (noticesHere.isEmpty()) maxScrollHeight else (maxScrollHeight - 96.dp).coerceAtLeast(96.dp)
+            val drawnDetours = LocalDrawnDetours.current
+            val detoursHere = remember(drawnDetours, stop.displayCode) { DrawnDetours.at(stop.displayCode, drawnDetours) }
+            DetourStopNote(detoursHere, Modifier.padding(start = 15.dp, end = 15.dp, bottom = 8.dp))
+            // The notices take their room from the list, so the card never outgrows the screen
+            val noticeRoom = (if (noticesHere.isEmpty()) 0.dp else 96.dp) + (if (detoursHere.isEmpty()) 0.dp else 64.dp)
+            val bodyMaxHeight = if (noticeRoom == 0.dp) maxScrollHeight else (maxScrollHeight - noticeRoom).coerceAtLeast(96.dp)
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {
                 isLoading && groupedLines.isEmpty() -> "loading"

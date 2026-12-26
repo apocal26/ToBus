@@ -32,6 +32,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
+import com.tobus.data.model.DrawnDetours
 import com.tobus.data.model.GttDepot
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.MapStyle
@@ -74,6 +75,7 @@ fun InteractiveTurinMap(
     userLocation: UserLocationState? = null,
     cameraFlyRequest: CameraFlyRequest? = null,
     routePatterns: List<RoutePattern>,
+    selectedLine: String = "",
     depotZones: List<GttDepot> = emptyList(),
     favoriteStopIds: Set<String>,
     selectedVehicleId: String?,
@@ -135,6 +137,10 @@ fun InteractiveTurinMap(
                 .filter { focusedDirectionFilter == null || it.directionId == focusedDirectionFilter }
                 .distinctBy { "${it.stopId}_${it.directionId}" }
         }
+    }
+    val drawnDetours = LocalDrawnDetours.current
+    val mapDetours = remember(drawnDetours, routePatterns, selectedLine, showRouteLine) {
+        if (showRouteLine) DrawnDetours.fitting(drawnDetours, selectedLine, routePatterns) else emptyList()
     }
     val visibleStops = remember(baseVisibleStops, selectedStop) {
         if (selectedStop != null && baseVisibleStops.none { it.stopId == selectedStop.stopId }) {
@@ -325,6 +331,9 @@ fun InteractiveTurinMap(
     val latestOnBusFollowStateChange by rememberUpdatedState(onBusFollowStateChange)
     val latestOnVehicleTap by rememberUpdatedState(onVehicleTap)
     val latestOnStopTap by rememberUpdatedState(onStopTap)
+    val latestDetourStops by rememberUpdatedState(
+        remember(mapDetours, showStopsOnMap) { if (showStopsOnMap) mapDetours.flatMap { d -> d.extraStops.map { it.stop } } else emptyList() },
+    )
 
     fun currentPoseForBus(bus: BusVehicle, t: Float = busMotionProgress.value): Triple<Double, Double, Float?> {
         val from = fromPoseById[bus.vehicleId]
@@ -641,7 +650,7 @@ fun InteractiveTurinMap(
 
                     // 2. Adaptive stop hit-test: favorites, selected stop, and termini are always tappable;
                     //    intermediate stops become tappable from mlZoom >= 10.4 with a tighter radius when zoomed out.
-                    if (latestVisibleStops.isNotEmpty()) {
+                    if (latestVisibleStops.isNotEmpty() || latestDetourStops.isNotEmpty()) {
                         val currentZoom = map.cameraPosition.zoom
                         val intermediateEligible = currentZoom >= 10.4
                         val normalStopHitPx = (if (currentZoom < 12.0) 24f else 36f) * density
@@ -651,7 +660,7 @@ fun InteractiveTurinMap(
                         var closestStop: TransitStop? = null
                         var bestEffectiveScore = Float.MAX_VALUE
                         var bestRawDist = Float.MAX_VALUE
-                        for (stop in latestVisibleStops) {
+                        for (stop in latestVisibleStops + latestDetourStops) {
                             val isFav = latestFavoriteStopIds.contains(stop.stopId)
                             val isSelected = stop.stopId == latestSelectedStopId
                             val isTerminus = latestTerminusStopIds.contains(stop.stopId)
@@ -985,6 +994,17 @@ fun InteractiveTurinMap(
         cameraFollowRefs = cameraFollowRefs,
         isMapAlive = isMapAlive,
         onFollowAnimationChanged = { isFollowAnimationInProgress = it },
+    )
+
+    DetourLayerEffect(
+        activeStyle = activeStyle,
+        styleReadyTick = styleReadyTick,
+        detours = mapDetours,
+        bothDirections = routePatterns.distinctBy { it.directionId }.size > 1,
+        highlightedDirectionId = highlightedMainDirectionId,
+        dimAll = hasExternalRouteFocus,
+        showStops = showStopsOnMap,
+        isMapAlive = isMapAlive,
     )
 
     MapLayerAndBusMotionEffects(

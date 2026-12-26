@@ -749,6 +749,8 @@ internal object BusMapWidgetUpdater {
             timestampMillis = nowMillis,
         )
 
+        // Without them the widget shows the normal route: a slow GitHub must not cost the map
+        val detours = withTimeoutOrNull(4_000L) { runSuspendCatching { repo.drawnDetours(nowMillis) }.getOrNull() }.orEmpty()
         val mapBitmap = withTimeoutOrNull(BusMapWidgetProvider.WIDGET_RENDER_TIMEOUT_MS) {
             runSuspendCatching {
                 TransitMapBitmapRenderer.renderWidgetMap(
@@ -764,6 +766,7 @@ internal object BusMapWidgetUpdater {
                     cornerRadiusDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0f else 24f,
                     widgetConfig = effectiveWidgetConfig,
                     userLocation = widgetUserLocation,
+                    detours = detours,
                 )
             }.getOrNull()
         }

@@ -61,7 +61,9 @@ jobs:
           EMPTY: ${{ inputs.empty && '--empty' || '' }}
         run: python3 tools/detours/run.py --state .detours --out "$RUNNER_TEMP/detours.json" --minutes "$MINUTES" $EMPTY
 
+      # Not on a push: three minutes of vehicles must never replace what days of them have found
       - name: Publish
+        if: github.event_name != 'push'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

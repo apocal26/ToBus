@@ -27,6 +27,14 @@ internal object MapLibreTransitIds {
     const val ROUTE_CORE_LAYER = "tobus-route-core"
     const val ROUTE_ARROWS_LAYER = "tobus-route-arrows"
 
+    const val DETOUR_SOURCE = "tobus-detour-source"
+    const val DETOUR_REPLACED_LAYER = "tobus-detour-replaced"
+    const val DETOUR_CASING_LAYER = "tobus-detour-casing"
+    const val DETOUR_LINE_LAYER = "tobus-detour-line"
+    const val DETOUR_STRIPES_LAYER = "tobus-detour-stripes"
+    const val DETOUR_LABEL_LAYER = "tobus-detour-label"
+    const val DETOUR_STOPS_LAYER = "tobus-detour-stops"
+
     const val EXTERNAL_ROUTE_SOURCE = "tobus-external-route-source"
     const val EXTERNAL_ROUTE_CASING_LAYER = "tobus-external-route-casing"
     const val EXTERNAL_ROUTE_GLOW_LAYER = "tobus-external-route-glow"
@@ -301,6 +309,9 @@ internal fun installTransitLayers(
     if (style.getSource(MapLibreTransitIds.ROUTE_SOURCE) == null) {
         style.addSource(GeoJsonSource(MapLibreTransitIds.ROUTE_SOURCE))
     }
+    if (style.getSource(MapLibreTransitIds.DETOUR_SOURCE) == null) {
+        style.addSource(GeoJsonSource(MapLibreTransitIds.DETOUR_SOURCE))
+    }
     if (style.getSource(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE) == null) {
         style.addSource(GeoJsonSource(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE))
     }
@@ -417,6 +428,8 @@ internal fun installTransitLayers(
             ),
         )
     }
+
+    installDetourLines(style, isDarkBasemap, routeOffsetExpr)
 
     if (style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER) == null) {
         style.addLayer(
@@ -714,6 +727,8 @@ internal fun installTransitLayers(
                 ),
         )
     }
+
+    installDetourStops(style, isDarkBasemap)
 
     if (style.getLayer(MapLibreTransitIds.USER_PULSE_LAYER) == null) {
         style.addLayer(
