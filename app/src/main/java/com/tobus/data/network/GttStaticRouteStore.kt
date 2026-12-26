@@ -877,8 +877,9 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         val meta = if (hasExistingValidZip) readGtfsMetadata() else GtfsMetadata()
         if (hasExistingValidZip) {
             val lastFreshMs = maxOf(gtfsZipFile.lastModified(), meta.checkedAtMillis)
-            val ageMs = System.currentTimeMillis() - lastFreshMs
-            if (ageMs < GTFS_TTL_MS || System.currentTimeMillis() - refreshFailedAtMillis in 0L until REFRESH_RETRY_MS) {
+            val nowMs = System.currentTimeMillis()
+            val ageMs = nowMs - lastFreshMs
+            if (ageMs in 0L until GTFS_TTL_MS || nowMs - refreshFailedAtMillis in 0L until REFRESH_RETRY_MS) {
                 return@withLock gtfsZipFile
             }
         }
