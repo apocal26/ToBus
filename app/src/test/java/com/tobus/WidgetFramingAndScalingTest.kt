@@ -640,6 +640,27 @@ class WidgetFramingAndScalingTest {
         )
     }
 
+    /** Seen on 26/12/2026: the terminus was free, but the tram waiting there was half under the clock. */
+    @Test
+    fun compactSquareWidget_aTramWaitingAtTheTerminusIsWhole() {
+        val cam = TransitMapBitmapRenderer.computeWidgetAutoFitCamera(
+            vehicles = emptyList(),
+            patterns = realSimplifiedLine4Patterns(),
+            widthPx = 451,
+            heightPx = 588,
+            densityScale = 2.625f,
+            isCompactSquare = false,
+        )
+        for (pt in listOf(GeoPoint(45.1252, 7.7176), GeoPoint(45.0086, 7.6245))) {
+            val (x, y) = com.tobus.map.WebMercator.latLonToScreenOffset(pt.lat, pt.lon, cam, 451f, 588f)
+            for (rect in cornerHudRectsFor(172.2, 224.0, isCompactSquare = false)) {
+                val dx = maxOf(rect.left - x / 2.625, x / 2.625 - rect.right, 0.0)
+                val dy = maxOf(rect.top - y / 2.625, y / 2.625 - rect.bottom, 0.0)
+                assertTrue("${rect.name} is ${maxOf(dx, dy)} dp from the terminus", maxOf(dx, dy) >= 8.5)
+            }
+        }
+    }
+
     @Test
     fun compactSquareWidget_allRouteShapesStayClearAcrossAllSquareSizes() {
         data class SizeCase(val label: String, val screenW: Double, val screenH: Double, val bmpW: Int, val bmpH: Int, val density: Float, val isSquare: Boolean)
