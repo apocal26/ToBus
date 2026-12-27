@@ -72,6 +72,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -177,6 +179,24 @@ internal val PendingImportBackupSaver = Saver<ToBusConfigBackup?, String>(
         }.getOrNull()
     },
 )
+
+/** Ordered item keys shared by compact (1-col, offset +1 for header) and wide (2-col) Settings lists. */
+internal val SETTINGS_SECTION_KEYS: List<String> = listOf(
+    "settings_section_line_favorites",
+    "settings_section_notifications",
+    "settings_section_appearance",
+    "settings_section_map",
+    "settings_section_widgets",
+    "settings_section_advanced",
+    "settings_section_backup_support",
+    "settings_credits_footer",
+)
+
+internal fun settingsTargetIndexForSection(sectionKey: String?, isWideScreen: Boolean): Int? {
+    val sectionIdx = sectionKey?.let { SETTINGS_SECTION_KEYS.indexOf(it) }?.takeIf { it >= 0 } ?: return null
+    if (sectionIdx == 0) return 0
+    return if (isWideScreen) sectionIdx else sectionIdx + 1
+}
 
 @Composable
 fun WidgetStudioScreen(
@@ -676,8 +696,29 @@ fun WidgetStudioScreen(
             }
         }
 
+        val wideLeftState = rememberLazyListState()
+        val compactListState = rememberLazyListState()
+        var lastVisibleSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var previousIsWideScreen by rememberSaveable { mutableStateOf(isWideScreen) }
+        val activeListState = if (isWideScreen) wideLeftState else compactListState
+        LaunchedEffect(isWideScreen) {
+            if (previousIsWideScreen != isWideScreen) {
+                val targetKey = lastVisibleSectionKey
+                previousIsWideScreen = isWideScreen
+                settingsTargetIndexForSection(targetKey, isWideScreen)?.let { targetIdx ->
+                    activeListState.scrollToItem(targetIdx)
+                }
+            }
+            snapshotFlow {
+                activeListState.layoutInfo.visibleItemsInfo
+                    .mapNotNull { it.key as? String }
+                    .firstOrNull { it in SETTINGS_SECTION_KEYS }
+            }.distinctUntilChanged().collect { key ->
+                lastVisibleSectionKey = key
+            }
+        }
+
         if (isWideScreen) {
-            val wideLeftState = rememberLazyListState()
             val wideRightState = rememberLazyListState()
             val widePullConnection = remember(wideLeftState, rawBreakThresholdPx, maxVisualPullPx, isReducedMotion) {
                 makeBottomPullConnection { wideLeftState.canScrollForward }
@@ -784,7 +825,6 @@ fun WidgetStudioScreen(
             }
         } else {
             // Smartphone Compact Glass Settings: Lazy section inflation keeps open & scroll snappy
-            val compactListState = rememberLazyListState()
             val phoneShowcaseContent: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

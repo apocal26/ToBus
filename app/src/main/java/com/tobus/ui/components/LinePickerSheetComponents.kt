@@ -1143,12 +1143,11 @@ private fun GlassLineTile(
         contentAlignment = Alignment.Center,
     ) {
         val isLongLineCode = titleText.length >= 4
+        val titleHorizontalPad = if (isLongLineCode) 12.dp else 8.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = if (isLongLineCode) 12.dp else 8.dp,
-                    end = if (isLongLineCode) 12.dp else 8.dp,
                     top = if (isLongLineCode) 16.dp else 12.dp,
                     bottom = if (isLongLineCode) 10.dp else 12.dp,
                 ),
@@ -1166,6 +1165,7 @@ private fun GlassLineTile(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = titleHorizontalPad),
             )
             Text(
                 text = countLabel,
@@ -1174,7 +1174,9 @@ private fun GlassLineTile(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                // Tighter horizontal padding on the status line lets "Orari stimati"/"Scheduled" fit under long codes at 344 dp.
                 modifier = Modifier
+                    .padding(horizontal = 4.dp)
                     .drawBehind {
                         drawCircle(
                             color = dotColor,
@@ -1182,7 +1184,7 @@ private fun GlassLineTile(
                             center = Offset(dotCenterXPx, size.height * 0.5f),
                         )
                     }
-                    .padding(start = 10.dp),
+                    .padding(start = 8.dp),
             )
         }
 
