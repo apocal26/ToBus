@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -560,42 +561,58 @@ Column(
                                 key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
                             )
                         }
-                        Text(
-                            text = when {
-                                !uiState.settings.hasSelectedLine ->
-                                    tr("Tocca per scegliere", "Tap to choose line")
-                                isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
-                                    tr("Stazioni e orari", "Stations & schedule")
-                                uiState.settings.dataSourceMode.isFixed ->
-                                    tr("Solo ${uiState.settings.dataSourceMode.labelIt}", "${uiState.settings.dataSourceMode.labelIt} only")
-                                depotCount > 0 && staleOrStuckCount > 0 ->
-                                    tr(
-                                        if (staleOrStuckCount == 1) "$depotCount dep. · 1 fermo" else "$depotCount dep. · $staleOrStuckCount fermi",
-                                        "$depotCount depot · $staleOrStuckCount stalled",
-                                    )
-                                depotCount > 0 && activeReliableCount > 0 ->
-                                    tr("+$depotCount in deposito", "+$depotCount in depot")
-                                offRouteCount > 0 && activeReliableCount > 0 ->
-                                    tr("+$offRouteCount fuori percorso", "+$offRouteCount off-route")
-                                staleOrStuckCount == 1 ->
-                                    tr("1 non aggiornato", "1 outdated")
-                                staleOrStuckCount > 1 ->
-                                    tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
-                                positionsAgeMinutes >= 1L ->
-                                    tr("Posizioni di $positionsAgeMinutes min fa", "Positions $positionsAgeMinutes min old")
-                                uiState.onlineSourcesCount > 0 && !showSourceCount ->
-                                    tr("In diretta", "Live")
-                                uiState.onlineSourcesCount == 1 ->
-                                    tr("1 fonte live", "1 live feed")
-                                uiState.onlineSourcesCount > 1 ->
-                                    tr("${uiState.onlineSourcesCount} fonti live", "${uiState.onlineSourcesCount} live feeds")
-                                else -> tr("Linee e fermate", "Lines & stops")
+                        val subtitle = when {
+                            !uiState.settings.hasSelectedLine ->
+                                tr("Tocca per scegliere", "Tap to choose line")
+                            isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
+                                tr("Stazioni e orari", "Stations & schedule")
+                            uiState.settings.dataSourceMode.isFixed ->
+                                tr("Solo ${uiState.settings.dataSourceMode.labelIt}", "${uiState.settings.dataSourceMode.labelIt} only")
+                            depotCount > 0 && staleOrStuckCount > 0 ->
+                                tr(
+                                    if (staleOrStuckCount == 1) "$depotCount dep. · 1 fermo" else "$depotCount dep. · $staleOrStuckCount fermi",
+                                    "$depotCount depot · $staleOrStuckCount stalled",
+                                )
+                            depotCount > 0 && activeReliableCount > 0 ->
+                                tr("+$depotCount in deposito", "+$depotCount in depot")
+                            offRouteCount > 0 && activeReliableCount > 0 ->
+                                tr("+$offRouteCount fuori percorso", "+$offRouteCount off-route")
+                            staleOrStuckCount == 1 ->
+                                tr("1 non aggiornato", "1 outdated")
+                            staleOrStuckCount > 1 ->
+                                tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
+                            positionsAgeMinutes >= 1L ->
+                                tr("Posizioni di $positionsAgeMinutes min fa", "Positions $positionsAgeMinutes min old")
+                            uiState.onlineSourcesCount > 0 && !showSourceCount ->
+                                tr("In diretta", "Live")
+                            uiState.onlineSourcesCount == 1 ->
+                                tr("1 fonte live", "1 live feed")
+                            uiState.onlineSourcesCount > 1 ->
+                                tr("${uiState.onlineSourcesCount} fonti live", "${uiState.onlineSourcesCount} live feeds")
+                            else -> tr("Linee e fermate", "Lines & stops")
+                        }
+                        AnimatedContent(
+                            targetState = subtitle,
+                            transitionSpec = {
+                                if (isReducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 })
+                                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(150)) { -it / 3 })
+                                        .using(SizeTransform(clip = false))
+                                }
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.settings.dataSourceMode.isFixed) primaryAccent else TextSubtitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            contentAlignment = Alignment.CenterStart,
+                            label = "top_pill_subtitle",
+                        ) { shownSubtitle ->
+                            Text(
+                                text = shownSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (uiState.settings.dataSourceMode.isFixed) primaryAccent else TextSubtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     if (isExpressive) {
@@ -1087,14 +1104,31 @@ Column(
     val isBannerReducedMotion = LocalToBusReducedMotion.current
     AnimatedVisibility(
         visible = showMapHint,
-        enter = if (isBannerReducedMotion) EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
-        exit = if (isBannerReducedMotion) ExitTransition.None else fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 },
+        // The first thing a new user meets on the map: it comes down on a spring, like the cards
+        enter = if (isBannerReducedMotion) {
+            EnterTransition.None
+        } else {
+            fadeIn(tween(160)) +
+                slideInVertically(spring(dampingRatio = 0.62f, stiffness = 320f)) { -it / 2 } +
+                scaleIn(spring(dampingRatio = 0.62f, stiffness = 320f), initialScale = 0.90f, transformOrigin = TransformOrigin(0.5f, 0f))
+        },
+        exit = if (isBannerReducedMotion) {
+            ExitTransition.None
+        } else {
+            fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 } +
+                scaleOut(tween(180), targetScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 0f))
+        },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            MapHintBanner(isLightBasemap = isLightBasemap, onDismiss = onDismissMapHint, modifier = Modifier.widthIn(max = 460.dp))
+            MapHintBanner(
+                isTram = isTurinTramLine(uiState.settings.selectedLine),
+                isLightBasemap = isLightBasemap,
+                onDismiss = onDismissMapHint,
+                modifier = Modifier.widthIn(max = 460.dp),
+            )
         }
     }
     AnimatedVisibility(
@@ -1198,7 +1232,7 @@ private fun StopSearchChip(isLightBasemap: Boolean, rim: Brush, fill: Brush, onC
 
 /** Stays until the first vehicle or stop is opened, or until it is closed: then it never comes back. */
 @Composable
-private fun MapHintBanner(isLightBasemap: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+private fun MapHintBanner(isTram: Boolean, isLightBasemap: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
     val chrome = if (isExpressive) {
@@ -1215,21 +1249,49 @@ private fun MapHintBanner(isLightBasemap: Boolean, onDismiss: () -> Unit, modifi
     Surface(
         modifier = modifier.testTag("map_hint_banner"),
         shape = RoundedCornerShape(24.dp),
-        color = chrome?.containerColor ?: if (isLightBasemap) OverlayPillLightMapFill else Color(0xEB111622),
+        color = when {
+            chrome != null -> chrome.containerColor
+            isRealGlass() -> Color.Transparent
+            isLightBasemap -> OverlayPillLightMapFill
+            else -> Color(0xEB111622)
+        },
         shadowElevation = chrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
         border = if (chrome != null) {
             BorderStroke(chrome.borderWidth, chrome.borderColor)
         } else {
-            BorderStroke(1.dp, ToBusThemeTokens.primaryAccent.copy(alpha = 0.42f))
+            BorderStroke(1.dp, liquidGlassTintedRimBrush(ToBusThemeTokens.primaryAccent))
         },
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .then(if (isRealGlass()) Modifier.realGlass({ 24.dp }) else Modifier)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                    },
+                )
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The same vehicle the card will show once one is tapped: the hint already shows what it speaks of
+            InteractiveVehicleBadge(
+                isTram = isTram,
+                badgeAccent = ToBusThemeTokens.primaryAccent,
+                isMoving = true,
+                speedKmh = null,
+                isAtTerminus = false,
+                isInDepot = false,
+                hasWarning = false,
+                isCrowded = false,
+                vehicleKey = "map_hint",
+            )
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = tr(
-                    "Tocca un mezzo per seguirlo. Avvicina la mappa e tocca una fermata per vedere gli arrivi.",
+                    "Tocca un mezzo per seguirlo. Da vicino, tocca una fermata per gli arrivi.",
                     "Tap a vehicle to follow it. Zoom in and tap a stop to see its arrivals.",
                 ),
                 style = MaterialTheme.typography.bodyMedium,

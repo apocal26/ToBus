@@ -867,8 +867,10 @@ private fun LineTimetableButton(
         Row(
             modifier = Modifier
                 .height(30.dp)
+                .clip(shape)
                 .background(if (isExpressive) colorScheme.surfaceContainerLowest else Color(0x9C151B28), shape)
                 .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, shape))
+                .liquidGlassSpecularPress(interactionSource)
                 .border(
                     width = 0.85.dp,
                     color = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.52f) else Color(0x32FFFFFF),
