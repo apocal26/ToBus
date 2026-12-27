@@ -182,6 +182,19 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         }
 
         /** "22:03", or "23/12 22:03" when the last read is not of today: the time alone would look fresh. */
+        /**
+         * The shelter only where the words still fit under it, measured on the real layout: below 200 dp it cut "Servizio regolare"
+         * itself. A narrow widget with several lines says which ones only in the body ("3 linee" in the header), so there the
+         * list comes before the picture.
+         */
+        internal fun showAlertsShelter(heightDp: Int, isNarrow: Boolean, lineCount: Int): Boolean =
+            heightDp >= if (isNarrow && lineCount > 1) 240 else 200
+
+        /** On one line only: in a two-cell widget the long form wrapped, and "Servizio" was all that could be read. */
+        internal fun allClearTitle(widthDp: Int): String =
+            if (widthDp < 180) tr("Regolare", "All clear") else tr("Servizio regolare", "Regular service")
+
+        /** Between 200 and 239 dp the body would show only the top of its letters, and the header already names the lines. */
         internal fun showAlertsEmptyBody(hasShelter: Boolean, heightDp: Int): Boolean =
             !hasShelter || heightDp >= 240
 
@@ -643,7 +656,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
-                        tr("Servizio regolare", "Regular service"),
+                        allClearTitle(widthDp),
                     )
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
@@ -690,10 +703,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.alerts_widget_barrier, if (hasBarrier) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.alerts_widget_icon, if (hasBarrier) View.GONE else View.VISIBLE)
             // All regular: the quiet shelter of the empty lists, where there is room for it
-            val hasShelter = headerState == WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR && profile.heightDp >= 180
+            val hasShelter = headerState == WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR &&
+                showAlertsShelter(profile.heightDp, profile.isNarrowWidth, favorites.size)
             if (hasShelter) WidgetMiniatures.showShelter(context, views, R.id.alerts_widget_shelter, settings)
             views.setViewVisibility(R.id.alerts_widget_shelter, if (hasShelter) View.VISIBLE else View.GONE)
-            // On 4x2 heights (180-239dp) the shelter + title fill the card; hide the redundant body line instead of clipping it.
             views.setViewVisibility(
                 R.id.alerts_widget_empty_body,
                 if (showAlertsEmptyBody(hasShelter, profile.heightDp)) View.VISIBLE else View.GONE,
