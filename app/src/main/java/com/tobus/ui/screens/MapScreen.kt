@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
@@ -93,6 +94,7 @@ fun MapScreen(
     onCameraFlyConsumed: (Long) -> Unit = {},
     onMapReadyChanged: (Boolean) -> Unit = {},
     onOpenLinePicker: () -> Unit,
+    onOpenStopSearch: () -> Unit = {},
     onRefresh: () -> Unit,
     onUserLocationClick: () -> Unit,
     onLocationPermissionResult: (Boolean) -> Unit,
@@ -545,6 +547,18 @@ fun MapScreen(
         )
 
 
+        // Read again whenever the map comes back to the front: after the introduction, and after the debug menu
+        val preferences = remember(context) { ToBusPreferences.getInstance(context) }
+        var isMapHintPending by remember(isForegroundActive) { mutableStateOf(preferences.isMapHintPending()) }
+        val showSourceCount = remember(isForegroundActive) { preferences.isVehicleSourcesShown() }
+        val hasOpenCard = uiState.selectedVehicle != null || uiState.selectedStop != null
+        LaunchedEffect(hasOpenCard) {
+            if (hasOpenCard && isMapHintPending) {
+                preferences.setMapHintPending(false)
+                isMapHintPending = false
+            }
+        }
+
         MapScreenTopBar(
             uiState = uiState,
             pollProgressFlow = pollProgressFlow,
@@ -564,6 +578,14 @@ fun MapScreen(
                 }
             },
             onOpenLinePicker = onOpenLinePicker,
+            onOpenStopSearch = onOpenStopSearch,
+            showMapHint = isMapHintPending && isForegroundActive && !showStartupOverlay &&
+                uiState.settings.hasSelectedLine && !hasOpenCard,
+            onDismissMapHint = {
+                preferences.setMapHintPending(false)
+                isMapHintPending = false
+            },
+            showSourceCount = showSourceCount,
             onSelectLine = onSelectLine,
             onOpenAlertsDialog = { showAlertsDialog = true },
             onUserLocationTap = handleUserLocationTap,

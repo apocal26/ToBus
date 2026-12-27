@@ -173,6 +173,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     // Vehicles per line come only from the citywide feeds: MaTO alone knows the selected line
                     val hasCitywideCounts = snapshot.sourceStatuses.any { it.isOnline && it.id in CITYWIDE_FEED_IDS }
                     if (hasCitywideCounts) lineCountsAtMillis = evalNowMillis
+                    val isDeviceOnline = repository.isDeviceOnline()
                     _uiState.update { state ->
                         if (state.lineSelectionEpoch != epochAtStart) return@update state
                         val updatedExternal = state.focusedExternalVehicle?.let { ext ->
@@ -229,7 +230,11 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             feedTimestampSeconds = snapshot.feedTimestampSeconds,
                             nowMillis = evalNowMillis,
                             totalCityVehicles = snapshot.allVehicles.size,
-                            errorMessage = null,
+                            errorMessage = if (isOfflineWithOldPositions(isDeviceOnline, filtered, evalNowMillis)) {
+                                liveDataErrorMessage(isDeviceOnline = false)
+                            } else {
+                                null
+                            },
                             gttDataOutage = nextOutage,
                             isGttOutageDismissed = nextOutageDismissed,
                         )
@@ -836,6 +841,21 @@ private fun ToBusViewModel.maybeAutoRefreshRouteGeometryIfNeeded(
         }
     }
 }
+
+/** From this age on a position is no longer called live. */
+internal const val POSITIONS_OLD_AFTER_SECONDS = 60L
+
+/** Age of the newest position of the line; null without vehicles or without a time. */
+internal fun newestPositionAgeSeconds(vehicles: List<BusVehicle>, nowMillis: Long): Long? =
+    vehicles.mapNotNull { it.gpsAgeSeconds(nowMillis) }.minOrNull()
+
+/**
+ * With the network gone the fetch still succeeds, on the vehicles it remembers: a minute later the map said "9 active trams",
+ * green, and nothing about the connection (27/12/2026). The age must agree too: where Android does not validate a network
+ * that works, the positions are fresh and nobody is offline.
+ */
+internal fun isOfflineWithOldPositions(isDeviceOnline: Boolean, vehicles: List<BusVehicle>, nowMillis: Long): Boolean =
+    !isDeviceOnline && (newestPositionAgeSeconds(vehicles, nowMillis) ?: Long.MAX_VALUE) >= POSITIONS_OLD_AFTER_SECONDS
 
 /** "Check your connection" only when it can be the connection: with the servers down and the network fine it sent people to the wrong place. */
 internal fun liveDataErrorMessage(isDeviceOnline: Boolean): String = if (isDeviceOnline) {

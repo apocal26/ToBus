@@ -739,6 +739,20 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_DETOUR_TRIAL, enabled).apply()
     }
 
+    /** Which services know the open vehicle: useful when checking the data, only noise for who is waiting for a bus. */
+    fun isVehicleSourcesShown(): Boolean = prefs.getBoolean(KEY_VEHICLE_SOURCES, false)
+
+    fun setVehicleSourcesShown(shown: Boolean) {
+        prefs.edit().putBoolean(KEY_VEHICLE_SOURCES, shown).apply()
+    }
+
+    /** Set when the introduction ends, cleared by the first vehicle or stop opened: who updates the app never sees the hint. */
+    fun isMapHintPending(): Boolean = prefs.getBoolean(KEY_MAP_HINT_PENDING, false)
+
+    fun setMapHintPending(pending: Boolean) {
+        prefs.edit().putBoolean(KEY_MAP_HINT_PENDING, pending).apply()
+    }
+
     fun isAlertBaselineSeeded(): Boolean = prefs.getBoolean(KEY_ALERT_BASELINE_SEEDED, false)
 
     fun setAlertBaselineSeeded(seeded: Boolean) {
@@ -1383,6 +1397,8 @@ class ToBusPreferences private constructor(context: Context) {
         private val commuterStatsLock = Any()
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
+        private const val KEY_VEHICLE_SOURCES = "debug_vehicle_sources_v1"
+        private const val KEY_MAP_HINT_PENDING = "map_hint_pending_v1"
         private const val KEY_DETOUR_TRIAL = "debug_drawn_detours_v1"
         private const val KEY_INCLUDE_BETA_UPDATES = "debug_include_beta_updates_v1"
         internal const val KEY_STOP_ARRIVAL_RULES = "stop_arrival_alert_rules_v1"

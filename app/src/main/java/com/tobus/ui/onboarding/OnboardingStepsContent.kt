@@ -171,7 +171,7 @@ internal fun OnboardingWelcomeStepContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = tr("Sali a bordo di ToBus", "Welcome aboard ToBus"),
+            text = tr("Ti diamo il benvenuto", "Welcome to ToBus"),
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.4).sp,
@@ -180,8 +180,8 @@ internal fun OnboardingWelcomeStepContent(
         )
         Text(
             text = tr(
-                "Tutto il trasporto pubblico di Torino in tempo reale. Personalizza il tuo pass o entra subito.",
-                "All of Turin public transit in real time. Personalize your pass or jump right in.",
+                "Bus, tram e metro di Torino in tempo reale. Sulla mappa bastano tre gesti.",
+                "Turin buses, trams and metro in real time. Three gestures are all you need on the map.",
             ),
             style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
             color = TextSubtitle,
@@ -193,8 +193,8 @@ internal fun OnboardingWelcomeStepContent(
                 index = 0,
                 icon = ToBusIcons.DirectionsBus,
                 accent = primaryAccent,
-                title = tr("Mezzi live su mappa", "Live vehicles on map"),
-                subtitle = tr("Vedi dove sono bus e tram in questo momento", "See where buses and trams are right now"),
+                title = tr("Tocca un bus o un tram", "Tap a bus or a tram"),
+                subtitle = tr("Vedi dov'è adesso e dove sta andando", "See where it is now and where it is heading"),
                 isReducedMotion = isReducedMotion,
                 onClick = {
                     haptics.playFeatureCardPop(0)
@@ -205,8 +205,8 @@ internal fun OnboardingWelcomeStepContent(
                 index = 1,
                 icon = ToBusIcons.Schedule,
                 accent = secondaryAccent,
-                title = tr("Arrivi e avvisi in fermata", "Stop arrivals & alerts"),
-                subtitle = tr("Quanto manca al mezzo, e un avviso quando arriva", "Minutes to go, and an alert when it is coming"),
+                title = tr("Tocca una fermata", "Tap a stop"),
+                subtitle = tr("Leggi quanto manca e fatti avvisare", "Check the minutes left and get an alert"),
                 isReducedMotion = isReducedMotion,
                 onClick = {
                     haptics.playFeatureCardPop(1)
@@ -215,10 +215,10 @@ internal fun OnboardingWelcomeStepContent(
             )
             WelcomeFeatureHighlightRow(
                 index = 2,
-                icon = ToBusIcons.Widgets,
+                icon = Icons.Rounded.Search,
                 accent = liveEmerald,
-                title = tr("Widget sulla Home", "Home screen widgets"),
-                subtitle = tr("Mappa, fermate preferite e deviazioni GTT", "Map, favorite stops & GTT diversions"),
+                title = tr("Cerca una linea o una fermata", "Search a line or a stop"),
+                subtitle = tr("Per numero o per nome, in alto sulla mappa", "By number or name, at the top of the map"),
                 isReducedMotion = isReducedMotion,
                 onClick = {
                     haptics.playFeatureCardPop(2)
@@ -366,8 +366,8 @@ internal fun OnboardingStyleStepContent(
         )
         Text(
             text = tr(
-                "Tocca uno stile per trasformare l'interfaccia e il tuo pass. Potrai cambiarlo quando vuoi.",
-                "Tap a style to transform the interface and your pass live. Change it anytime.",
+                "Tocca uno stile per trasformare l'interfaccia. Potrai cambiarlo quando vuoi.",
+                "Tap a style to transform the interface live. Change it anytime.",
             ),
             style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
             color = TextSubtitle,
@@ -876,8 +876,8 @@ internal fun OnboardingLinesStepContent(
         }
         Text(
             text = tr(
-                "Tocca le linee che prendi più spesso: le stampiamo sul pass e partiamo dalla tua preferita.",
-                "Tap the lines you ride most: we'll print them on your pass and start from your favorite.",
+                "Tocca le linee che prendi più spesso: le trovi subito e la mappa parte dalla tua preferita.",
+                "Tap the lines you ride most: they stay at hand and the map opens on your favorite.",
             ),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
@@ -1873,9 +1873,9 @@ internal fun OnboardingValidatorHousingBlock(
                         )
                         Text(
                             text = if (isBroken) {
-                                tr("OBLIT3R@TRICE", "V@L1DAT0R")
+                                tr("L3TT0R3", "R3@D3R")
                             } else {
-                                tr("OBLITERATRICE", "VALIDATOR")
+                                tr("LETTORE", "READER")
                             },
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
@@ -1913,7 +1913,7 @@ internal fun OnboardingValidatorHousingBlock(
                             Text(
                                 text = when (stage) {
                                     5 -> tr("BUON VIAGGIO?", "GOOD RIDE?")
-                                    4 -> tr("GUASTA! X_X", "BROKEN! X_X")
+                                    4 -> tr("GUASTO! X_X", "BROKEN! X_X")
                                     3 -> tr("BUON VIAGGIO", "HAVE A GOOD RIDE")
                                     2 -> tr("RILASCIA ORA!", "RELEASE NOW!")
                                     1 -> tr("CARICA $chargeBucketPct%", "CHARGING $chargeBucketPct%")
@@ -2093,14 +2093,14 @@ internal fun OnboardingValidatorDragHint(
             Text(
                 text = when {
                     controller.isBroken -> tr(
-                        "Ops, l'hai rotta! Trascina piano, timbra lo stesso",
-                        "Oops, you broke it! Slide gently, it still stamps",
+                        "Ops, l'hai rotto! Trascina piano, funziona lo stesso",
+                        "Oops, you broke it! Slide gently, it still works",
                     )
                     controller.isStressed -> tr(
-                        "Attento, così la rompi… trascinalo su!",
+                        "Attento, così lo rompi… trascina la scheda su!",
                         "Careful, you'll break it… slide it up!",
                     )
-                    else -> tr("Trascina il biglietto nella fessura", "Slide ticket up into the slot")
+                    else -> tr("Trascina la scheda nel lettore", "Slide the card up into the reader")
                 },
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = hintColor,

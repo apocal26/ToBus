@@ -143,6 +143,7 @@ fun HiddenDebugMenuDialog(
                 simulatedCrowdingEnabled = repo.isSimulatedVehicleCrowdingEnabled(),
                 includeBetaUpdates = prefs.isIncludeBetaUpdatesEnabled(),
                 detourTrial = prefs.isDetourTrialEnabled(),
+                vehicleSources = prefs.isVehicleSourcesShown(),
             )
         }
         logEntries = ToBusDiagnosticsLog.snapshot(categories = selectedLogFilter.categories)
@@ -533,6 +534,12 @@ fun HiddenDebugMenuDialog(
                             ToBusPreferences.getInstance(context).setDetourTrialEnabled(enabled)
                             onDebugStateChanged(true)
                             recordConsoleOutput("Deviazioni disegnate ${if (enabled) "ATTIVE" else "disattivate"}: torna in Mappa.")
+                            refreshTick++
+                        },
+                        vehicleSources = snapshot.vehicleSources,
+                        onToggleVehicleSources = { shown ->
+                            ToBusPreferences.getInstance(context).setVehicleSourcesShown(shown)
+                            recordConsoleOutput("Fonti dei dati ${if (shown) "visibili" else "nascoste"}: torna in Mappa.")
                             refreshTick++
                         },
                         includeBetaUpdates = snapshot.includeBetaUpdates,

@@ -667,9 +667,9 @@ internal fun NotificationsAlertsSettingsSection(
             }
             val arrivalAlertsSubtitle = when {
                 hasLiveTracking -> if (enabledArrivalRules == 1) {
-                    tr("1 attivo · Live Update in corso", "1 active · Live Update active")
+                    tr("1 attivo · notifica live in corso", "1 active · Live Update active")
                 } else {
-                    tr("$enabledArrivalRules attivi · Live Update in corso", "$enabledArrivalRules active · Live Update active")
+                    tr("$enabledArrivalRules attivi · notifica live in corso", "$enabledArrivalRules active · Live Update active")
                 }
                 enabledArrivalRules == 0 -> tr(
                     "Avvisi programmati Live GPS per le tue fermate",

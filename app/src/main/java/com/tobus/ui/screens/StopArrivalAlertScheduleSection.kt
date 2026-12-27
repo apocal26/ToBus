@@ -429,12 +429,12 @@ internal fun AlertScheduleAndLeadSections(
         Text(
             text = if (isSelectedTram) {
                 tr(
-                    "Avvia la Live Update quando il tram GPS è entro:",
+                    "Avvia la notifica live quando il tram GPS è entro:",
                     "Start the Live Update when the live GPS tram is within:",
                 )
             } else {
                 tr(
-                    "Avvia la Live Update quando il bus GPS è entro:",
+                    "Avvia la notifica live quando il bus GPS è entro:",
                     "Start the Live Update when the live GPS bus is within:",
                 )
             },

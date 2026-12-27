@@ -86,6 +86,7 @@ internal data class DebugDiagnosticSnapshot(
     val simulatedCrowdingEnabled: Boolean = false,
     val includeBetaUpdates: Boolean = false,
     val detourTrial: Boolean = false,
+    val vehicleSources: Boolean = false,
 )
 
 internal enum class DebugLogFilter(
@@ -374,6 +375,8 @@ internal fun DebugTestsTab(
     onToggleIncludeBetaUpdates: (Boolean) -> Unit = {},
     detourTrial: Boolean = false,
     onToggleDetourTrial: (Boolean) -> Unit = {},
+    vehicleSources: Boolean = false,
+    onToggleVehicleSources: (Boolean) -> Unit = {},
     onGenerateTestCrash: () -> Unit = {},
 ) {
     val cyanInk = ToBusThemeTokens.cyanInk
@@ -544,6 +547,33 @@ internal fun DebugTestsTab(
                 onCheckedChange = onToggleDetourTrial,
                 accentColor = amberInk,
                 modifier = Modifier.testTag("debug_toggle_detours"),
+            )
+        }
+
+        DebugGroupHeader("FONTI DEI DATI")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .background(if (vehicleSources) amberInk.copy(alpha = 0.14f) else GlassRowFill, RoundedCornerShape(14.dp))
+                .border(1.dp, if (vehicleSources) amberInk.copy(alpha = 0.45f) else GlassRowBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Fonti sulla mappa e sui mezzi", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                Text(
+                    text = "Quali fonti conoscono il mezzo aperto, e quante rispondono",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
+            }
+            LiquidGlassSwitch(
+                checked = vehicleSources,
+                onCheckedChange = onToggleVehicleSources,
+                accentColor = amberInk,
+                modifier = Modifier.testTag("debug_toggle_vehicle_sources"),
             )
         }
 

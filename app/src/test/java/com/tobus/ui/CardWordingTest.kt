@@ -18,6 +18,8 @@ import com.tobus.ui.screens.SelectedStopArrivalsCard
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Rule
+import androidx.test.core.app.ApplicationProvider
+import com.tobus.data.preferences.ToBusPreferences
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -65,6 +67,21 @@ class CardWordingTest {
     @Test
     fun `the official source is named in English too`() {
         AppLocale.setTestLocaleOverride(false)
+        val preferences = ToBusPreferences.getInstance(ApplicationProvider.getApplicationContext())
+        preferences.setVehicleSourcesShown(true)
+        showBusCard()
+        composeRule.onNodeWithTag("bus_sources_footer").assertTextEquals("GTT Official · BusOne Proxy")
+        preferences.setVehicleSourcesShown(false)
+    }
+
+    /** "GTT Ufficiale" on the card made ToBus look like GTT's own app: the names are for the debug menu only. */
+    @Test
+    fun `a passenger does not read the names of the services`() {
+        showBusCard()
+        composeRule.onNodeWithTag("bus_sources_footer").assertDoesNotExist()
+    }
+
+    private fun showBusCard() {
         composeRule.setContent {
             ToBusTheme {
                 SelectedBusInspectorCard(
@@ -84,6 +101,5 @@ class CardWordingTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("bus_sources_footer").assertTextEquals("GTT Official · BusOne Proxy")
     }
 }

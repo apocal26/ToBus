@@ -74,7 +74,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -735,7 +734,8 @@ internal fun TurinBoardingPassCard(
 
     val perforationFraction = if (isCompact) 0.67f else 0.70f
     val cornerRadius = if (isExpressive) 26.dp else 22.dp
-    val notchRadius = if (isCompact) 9.dp else 11.dp
+    // No tear-off notches and no dashed line: with them the card looked like a ticket on sale (27/12/2026)
+    val notchRadius = 0.dp
     val ticketShape = remember(cornerRadius, notchRadius, perforationFraction) {
         TurinTicketShape(
             cornerRadius = cornerRadius,
@@ -744,7 +744,6 @@ internal fun TurinBoardingPassCard(
         )
     }
     val reusableWavePath = remember { Path() }
-    val reusableDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 10f), 0f) }
 
     val formattedTime = remember(nowMillis / 30_000L) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
@@ -1085,7 +1084,6 @@ internal fun TurinBoardingPassCard(
                         perfInsetPx = perfInsetPx,
                         perfStrokeWidthPx = perfStrokeWidthPx,
                         reusableWavePath = reusableWavePath,
-                        perforationDashEffect = reusableDashEffect,
                     )
                 }
             }
@@ -1345,8 +1343,8 @@ private fun BoxScope.TurinTicketFrontFace(
                             ) {
                                 Text(
                                     text = when {
-                                        isValidated && isStampRuined -> tr("VALIDO?", "VALID?")
-                                        isValidated -> tr("VALIDO", "VALID")
+                                        isValidated && isStampRuined -> tr("PRONTA?", "READY?")
+                                        isValidated -> tr("PRONTA", "READY")
                                         else -> "TORINO"
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(
@@ -1361,7 +1359,7 @@ private fun BoxScope.TurinTicketFrontFace(
                             }
                         }
                         Text(
-                            text = tr("Trasporto pubblico · Torino", "Public transit · Turin"),
+                            text = tr("Bus, tram e metro in tempo reale", "Live buses, trams & metro"),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 letterSpacing = 0.6.sp,
@@ -1406,7 +1404,7 @@ private fun BoxScope.TurinTicketFrontFace(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = tr("LINEE A BORDO", "LINES ON BOARD"),
+                        text = tr("LE TUE LINEE", "YOUR LINES"),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1489,8 +1487,8 @@ private fun BoxScope.TurinTicketFrontFace(
                             )
                             Text(
                                 text = tr(
-                                    "Rete GTT completa · tutte le linee live",
-                                    "Full GTT network · all lines live",
+                                    "Tutte le linee di Torino",
+                                    "Every line in Turin",
                                 ),
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontWeight = FontWeight.Medium,
@@ -1560,8 +1558,9 @@ private fun BoxScope.TurinTicketFrontFace(
                 modifier = Modifier.weight(1f).padding(end = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                TicketBarcodeStrip(
-                    color = ticketTextPrimary.copy(alpha = if (isExpressive && !isDarkSurface) 0.58f else 0.45f),
+                CardRouteStrip(
+                    outbound = primaryAccent.copy(alpha = 0.9f),
+                    inbound = secondaryAccent.copy(alpha = 0.9f),
                     modifier = Modifier
                         .width(if (isCompact) 116.dp else 136.dp)
                         .height(if (isCompact) 15.dp else 18.dp),
@@ -1612,8 +1611,8 @@ private fun BoxScope.TurinTicketFrontFace(
             ) {
                 Text(
                     text = when {
-                        isValidated && isStampRuined -> tr("TIMBRATO?", "STAMPED?")
-                        isValidated -> tr("TIMBRATO", "STAMPED")
+                        isValidated && isStampRuined -> tr("SALVATA?", "SAVED?")
+                        isValidated -> tr("SALVATA", "SAVED")
                         showInsertCue -> tr("▲ INSERISCI", "▲ INSERT")
                         else -> "ToBus v${BuildConfig.VERSION_NAME}"
                     },
@@ -1685,7 +1684,7 @@ private fun BoxScope.TurinTicketFrontFace(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = tr("★ CONVALIDATO ★", "★ VALIDATED ★"),
+                        text = tr("★ TUTTO PRONTO ★", "★ ALL SET ★"),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Black,
                             letterSpacing = 1.1.sp,
@@ -1784,8 +1783,8 @@ private fun TurinTicketBackFace(
                     }
                     Text(
                         text = when {
-                            isValidated && isStampRuined -> tr("VALIDO?", "VALID?")
-                            isValidated -> tr("VALIDO", "VALID")
+                            isValidated && isStampRuined -> tr("PRONTA?", "READY?")
+                            isValidated -> tr("PRONTA", "READY")
                             else -> "v${BuildConfig.VERSION_NAME}"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -1797,8 +1796,8 @@ private fun TurinTicketBackFace(
                 }
                 Text(
                     text = tr(
-                        "Rete urbana e suburbana di Torino · Pass digitale dimostrativo",
-                        "Turin urban & suburban transit · Digital demo pass",
+                        "App indipendente, non affiliata a GTT. Non è un titolo di viaggio.",
+                        "Independent app, not affiliated with GTT. Not a travel ticket.",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = ticketTextSecondary,
@@ -1817,8 +1816,9 @@ private fun TurinTicketBackFace(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TicketBarcodeStrip(
-                color = ticketTextPrimary.copy(alpha = if (isExpressive && !isDarkSurface) 0.58f else 0.45f),
+            CardRouteStrip(
+                outbound = primaryAccent.copy(alpha = 0.9f),
+                inbound = secondaryAccent.copy(alpha = 0.9f),
                 modifier = Modifier
                     .width(if (isCompact) 116.dp else 136.dp)
                     .height(if (isCompact) 15.dp else 18.dp),
@@ -1883,27 +1883,27 @@ private fun TicketPrintedLineBadge(
     }
 }
 
+/**
+ * The two directions of a line with their stops, as the map draws them. There was a barcode here: together with a stamp
+ * that said "VALID" it made a first user ask whether the app sells tickets (27/12/2026).
+ */
 @Composable
-private fun TicketBarcodeStrip(
-    color: Color,
+private fun CardRouteStrip(
+    outbound: Color,
+    inbound: Color,
     modifier: Modifier = Modifier,
 ) {
-    val pattern = remember {
-        floatArrayOf(2.2f, 1f, 3.1f, 1.2f, 1.2f, 2.6f, 1f, 1.8f, 3.2f, 1.1f, 2.0f, 1.1f, 2.9f, 1.3f, 1.5f, 2.4f, 1.1f, 2.8f, 1.2f, 1.9f)
-    }
     Canvas(modifier = modifier) {
-        val totalUnits = pattern.sum() + (pattern.size - 1) * 1.15f
-        val unitWidth = size.width / totalUnits
-        var x = 0f
-        for (i in pattern.indices) {
-            val barW = pattern[i] * unitWidth
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x, 0f),
-                size = Size(barW.coerceAtLeast(1.2f), size.height),
-                cornerRadius = CornerRadius(1.2f, 1.2f),
-            )
-            x += barW + 1.15f * unitWidth
+        val stroke = 2.4.dp.toPx()
+        val dot = 2.9.dp.toPx()
+        listOf(outbound to size.height * 0.26f, inbound to size.height * 0.76f).forEachIndexed { row, (color, y) ->
+            drawLine(color, Offset(dot, y), Offset(size.width - dot, y), strokeWidth = stroke, cap = StrokeCap.Round)
+            val stops = if (row == 0) floatArrayOf(0f, 0.22f, 0.52f, 0.78f, 1f) else floatArrayOf(0f, 0.34f, 0.60f, 0.86f, 1f)
+            stops.forEach { at ->
+                val center = Offset(dot + at * (size.width - 2f * dot), y)
+                drawCircle(color, radius = dot, center = center)
+                drawCircle(Color(0xFF0E1420), radius = dot * 0.42f, center = center)
+            }
         }
     }
 }
@@ -1933,7 +1933,6 @@ private fun DrawScope.drawTicketSurfaceDetails(
     perfInsetPx: Float,
     perfStrokeWidthPx: Float,
     reusableWavePath: Path,
-    perforationDashEffect: PathEffect,
 ) {
     val w = size.width
     val h = size.height
@@ -2076,7 +2075,7 @@ private fun DrawScope.drawTicketSurfaceDetails(
         )
     }
 
-    // 8. Perforation tear line perfectly aligned with the semicircular side notches
+    // 8. Thin line between the body and the foot of the card
     val perfY = h * perforationFraction
     val perfColor = when {
         !isExpressive -> Color.White.copy(alpha = 0.22f)
@@ -2089,6 +2088,5 @@ private fun DrawScope.drawTicketSurfaceDetails(
         end = Offset(w - perfInsetPx, perfY),
         strokeWidth = perfStrokeWidthPx,
         cap = StrokeCap.Round,
-        pathEffect = perforationDashEffect,
     )
 }

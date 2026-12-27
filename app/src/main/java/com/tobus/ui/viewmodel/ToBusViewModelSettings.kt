@@ -398,6 +398,7 @@ internal fun ToBusViewModel.markOnboardingCompletedImpl() {
 }
 
 internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String? = null) {
+    preferences.setMapHintPending(true)
     val currentSettings = _uiState.value.settings
     val updated = if (!currentSettings.hasCompletedOnboarding) {
         preferences.updateSettings { it.copy(hasCompletedOnboarding = true) }

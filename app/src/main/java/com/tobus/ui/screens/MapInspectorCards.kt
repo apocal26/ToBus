@@ -46,6 +46,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.tobus.data.preferences.ToBusPreferences
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1437,8 +1439,10 @@ internal fun SelectedBusInspectorCard(
                 }
             }
 
-            // Compact subtle feed sources footer when available
-            if (bus.contributingSources.isNotEmpty()) {
+            // Only for who checks the data: names like "MaTO Live" say nothing to a passenger, and "GTT" made ToBus look official
+            val context = LocalContext.current
+            val showSources = remember(bus.vehicleId) { ToBusPreferences.getInstance(context).isVehicleSourcesShown() }
+            if (showSources && bus.contributingSources.isNotEmpty()) {
                 Text(
                     // The Italian name is also the key the merge of the sources works with: translated only here
                     text = bus.contributingSources.joinToString(" · ") {

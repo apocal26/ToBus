@@ -495,7 +495,7 @@ internal fun RuinedValidationStampSeal(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = tr("★ C0NVAL1DAT0? ★", "★ VAL1D@T3D? ★"),
+                    text = tr("★ TUTT0 PR0NT0? ★", "★ @LL S3T? ★"),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.0.sp,
@@ -552,7 +552,7 @@ internal fun RuinedValidationStampSeal(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = tr("★ C0NVAL1DAT0? ★", "★ VAL1D@T3D? ★"),
+                    text = tr("★ TUTT0 PR0NT0? ★", "★ @LL S3T? ★"),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.0.sp,

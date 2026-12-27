@@ -165,6 +165,7 @@ internal fun ToBusAppOverlays(
     uiState: ToBusUiState,
     viewModel: ToBusViewModel,
     showLinePicker: Boolean,
+    opensPickerOnStops: Boolean = false,
     pendingPinMapPreviewSize: WidgetPreviewSize?,
     onDismissPinMapWidget: () -> Unit,
     showPinStopWidgetConfigurator: Boolean = false,
@@ -208,6 +209,7 @@ internal fun ToBusAppOverlays(
         LinePickerHost(
             viewModel = viewModel,
             isInitialSetup = !uiState.settings.hasSelectedLine,
+            startsOnStops = opensPickerOnStops,
             onSelectStop = onSelectSearchedStop,
             onDismiss = onCloseLinePicker,
         )
@@ -499,6 +501,7 @@ internal fun ToBusAppOverlays(
 private fun LinePickerHost(
     viewModel: ToBusViewModel,
     isInitialSetup: Boolean,
+    startsOnStops: Boolean,
     onSelectStop: (com.tobus.data.model.StopSearchEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -559,6 +562,7 @@ private fun LinePickerHost(
         onRetryLoadLines = onRetryLoadLinesStable,
         onDismiss = onDismiss,
         isInitialSetup = isInitialSetup,
+        startsOnStops = startsOnStops,
     )
 }
 

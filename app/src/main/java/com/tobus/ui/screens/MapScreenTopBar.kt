@@ -51,6 +51,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -117,6 +119,8 @@ import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentEmerald
+import com.tobus.ui.viewmodel.POSITIONS_OLD_AFTER_SECONDS
+import com.tobus.ui.viewmodel.newestPositionAgeSeconds
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
 import com.tobus.ui.theme.OverlayPillFill
@@ -246,6 +250,12 @@ internal fun MapScreenTopBar(
     focusedDirectionFilter: Int?,
     onCycleDirectionFilter: () -> Unit,
     onOpenLinePicker: () -> Unit,
+    onOpenStopSearch: () -> Unit = {},
+    /** Vehicles and stops can be tapped: said once, to who has just finished the introduction. */
+    showMapHint: Boolean = false,
+    onDismissMapHint: () -> Unit = {},
+    /** From the debug menu: how many services answer, instead of the plain words. */
+    showSourceCount: Boolean = false,
     onSelectLine: (String) -> Unit = {},
     onOpenAlertsDialog: () -> Unit,
     onUserLocationTap: () -> Unit,
@@ -389,12 +399,14 @@ Column(
                         uiState.settings.selectedLine,
                     )
                     val isReducedMotion = LocalToBusReducedMotion.current
+                    // Whole minutes since the newest vehicle of the line sent its position: green and "live" only while it is fresh
+                    val positionsAgeMinutes = (newestPositionAgeSeconds(uiState.lineVehicles, uiState.nowMillis) ?: 0L) / POSITIONS_OLD_AFTER_SECONDS
                     val animatedStatusDotColor by animateColorAsState(
                         targetValue = when {
                             uiState.errorMessage != null -> ToBusThemeTokens.redInk
                             !uiState.settings.hasSelectedLine -> primaryAccent
                             isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() -> ToBusThemeTokens.secondaryAccent
-                            activeReliableCount == 0 -> ToBusThemeTokens.amberInk
+                            activeReliableCount == 0 || positionsAgeMinutes >= 1L -> ToBusThemeTokens.amberInk
                             else -> liveEmerald
                         },
                         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220),
@@ -521,7 +533,7 @@ Column(
                                     )
                                 activeReliableCount == 0 && offRouteCount > 0 ->
                                     LineStatusText(
-                                        tr("$offRouteCount fuori linea", "$offRouteCount off-route"),
+                                        tr("$offRouteCount fuori percorso", "$offRouteCount off-route"),
                                         tr("$offRouteCount fuori", "$offRouteCount off"),
                                     )
                                 activeReliableCount == 1 ->
@@ -564,11 +576,15 @@ Column(
                                 depotCount > 0 && activeReliableCount > 0 ->
                                     tr("+$depotCount in deposito", "+$depotCount in depot")
                                 offRouteCount > 0 && activeReliableCount > 0 ->
-                                    tr("+$offRouteCount fuori linea", "+$offRouteCount off-route")
+                                    tr("+$offRouteCount fuori percorso", "+$offRouteCount off-route")
                                 staleOrStuckCount == 1 ->
                                     tr("1 non aggiornato", "1 outdated")
                                 staleOrStuckCount > 1 ->
                                     tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
+                                positionsAgeMinutes >= 1L ->
+                                    tr("Posizioni di $positionsAgeMinutes min fa", "Positions $positionsAgeMinutes min old")
+                                uiState.onlineSourcesCount > 0 && !showSourceCount ->
+                                    tr("In diretta", "Live")
                                 uiState.onlineSourcesCount == 1 ->
                                     tr("1 fonte live", "1 live feed")
                                 uiState.onlineSourcesCount > 1 ->
@@ -695,7 +711,7 @@ Column(
 
     // Unobtrusive Direction Filter + Favorite Stops micro-pills bar
     val hasTwoDirections = directionTermini.size >= 2 && uiState.settings.showRouteLine
-    if (hasTwoDirections || uiState.favoriteStops.isNotEmpty()) {
+    run {
         val chipBarListState = rememberLazyListState()
         // When route patterns finish loading after startup, direction_filter_chip is prepended at
         // index 0 ahead of favorite stops; keep scroll anchored at index 0 unless the user scrolled right.
@@ -731,6 +747,9 @@ Column(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            item(key = "stop_search_chip") {
+                StopSearchChip(isLightBasemap = isLightBasemap, rim = neutralPillRim, fill = neutralPillFillBrush, onClick = onOpenStopSearch)
+            }
             if (hasTwoDirections) {
                 item(key = "direction_filter_chip") {
                     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
@@ -1061,10 +1080,23 @@ Column(
 
     val pendingUpdate = uiState.availableUpdate
     val showUpdateBanner = pendingUpdate != null &&
+        !showMapHint &&
         !uiState.isUpdateDialogOpen &&
         uiState.selectedVehicle == null &&
         uiState.selectedStop == null
     val isBannerReducedMotion = LocalToBusReducedMotion.current
+    AnimatedVisibility(
+        visible = showMapHint,
+        enter = if (isBannerReducedMotion) EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
+        exit = if (isBannerReducedMotion) ExitTransition.None else fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            MapHintBanner(isLightBasemap = isLightBasemap, onDismiss = onDismissMapHint, modifier = Modifier.widthIn(max = 460.dp))
+        }
+    }
     AnimatedVisibility(
         visible = showUpdateBanner,
         enter = if (isBannerReducedMotion) EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
@@ -1100,6 +1132,126 @@ Column(
         }
     }
 }
+}
+
+/** The search of stops had no sign of its own on the map: it was one more tab behind the name of the line. */
+@Composable
+private fun StopSearchChip(isLightBasemap: Boolean, rim: Brush, fill: Brush, onClick: () -> Unit) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val interaction = remember { MutableInteractionSource() }
+    val chrome = if (isExpressive) {
+        expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.NEUTRAL,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 7.dp,
+        )
+    } else {
+        null
+    }
+    val ink = if (isExpressive) MaterialTheme.colorScheme.onSurface else TextPrimary
+    Surface(
+        modifier = Modifier
+            .height(if (isExpressive) 36.dp else 32.dp)
+            .glassInteractive(interactionSource = interaction, hapticKind = null, onClick = onClick)
+            .testTag("stop_search_chip"),
+        shape = RoundedCornerShape(if (isExpressive) 20.dp else 999.dp),
+        color = when {
+            isRealGlass() -> Color.Transparent
+            chrome != null -> chrome.containerColor
+            isLightBasemap -> OverlayPillLightMapFill
+            else -> OverlayPillFill
+        },
+        shadowElevation = chrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
+        border = when {
+            chrome != null -> BorderStroke(chrome.borderWidth, chrome.borderColor)
+            isRealGlass() -> null
+            else -> BorderStroke(1.dp, rim)
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .then(if (isRealGlass()) Modifier.realGlass({ 99.dp }) else Modifier)
+                            .background(fill)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                            .liquidGlassSpecularPress(interactionSource = interaction, tint = Color.White)
+                    },
+                )
+                .padding(horizontal = if (isExpressive) 12.dp else 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = ink, modifier = Modifier.size(15.dp))
+            Text(
+                text = tr("Cerca fermata", "Find a stop"),
+                style = MaterialTheme.typography.labelSmall,
+                color = ink,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Stays until the first vehicle or stop is opened, or until it is closed: then it never comes back. */
+@Composable
+private fun MapHintBanner(isLightBasemap: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val chrome = if (isExpressive) {
+        expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 8.dp,
+        )
+    } else {
+        null
+    }
+    val ink = if (isExpressive) colorScheme.onPrimaryContainer else TextPrimary
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        modifier = modifier.testTag("map_hint_banner"),
+        shape = RoundedCornerShape(24.dp),
+        color = chrome?.containerColor ?: if (isLightBasemap) OverlayPillLightMapFill else Color(0xEB111622),
+        shadowElevation = chrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
+        border = if (chrome != null) {
+            BorderStroke(chrome.borderWidth, chrome.borderColor)
+        } else {
+            BorderStroke(1.dp, ToBusThemeTokens.primaryAccent.copy(alpha = 0.42f))
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = tr(
+                    "Tocca un mezzo per seguirlo. Avvicina la mappa e tocca una fermata per vedere gli arrivi.",
+                    "Tap a vehicle to follow it. Zoom in and tap a stop to see its arrivals.",
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ink,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .glassInteractive(interactionSource = interaction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onDismiss)
+                    .testTag("map_hint_dismiss"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = tr("Chiudi suggerimento", "Dismiss hint"),
+                    tint = ink,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
 }
 
 private const val FULL_STATUS_MIN_SCALE = 0.88f

@@ -687,15 +687,15 @@ private fun OnboardingStepAnimatedBody(
                         Text(
                             text = when {
                                 isValidated && isValidatorBroken -> tr(
-                                    "Convalidato… più o meno!",
-                                    "Validated… sort of!",
+                                    "Tutto pronto… più o meno!",
+                                    "All set… sort of!",
                                 )
-                                isValidated -> tr("Biglietto convalidato!", "Pass validated!")
+                                isValidated -> tr("Tutto pronto", "All set")
                                 isValidatorBroken -> tr(
-                                    "Ops, l'obliteratrice fuma!",
-                                    "Oops, the validator is smoking!",
+                                    "Ops, il lettore fuma!",
+                                    "Oops, the reader is smoking!",
                                 )
-                                else -> tr("Tutto pronto per partire", "Ready to depart")
+                                else -> tr("Ultimo passo", "Last step")
                             },
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.Black,
@@ -706,20 +706,20 @@ private fun OnboardingStepAnimatedBody(
                         Text(
                             text = when {
                                 isValidated && isValidatorBroken -> tr(
-                                    "Un po' storto ma vale lo stesso! Ti portiamo subito sulla mappa live di Torino…",
+                                    "Un po' storta ma va bene lo stesso! Ti portiamo subito sulla mappa live di Torino…",
                                     "A bit crooked, still counts! Taking you straight to the live Turin map…",
                                 )
                                 isValidated -> tr(
-                                    "Benvenuto a bordo. Ti portiamo subito sulla mappa live di Torino…",
+                                    "Ti portiamo subito sulla mappa live di Torino…",
                                     "Welcome aboard. Taking you straight to the live Turin map…",
                                 )
                                 isValidatorBroken -> tr(
-                                    "Tranquillo, funziona comunque (solo un po' storta). Trascina il pass o tocca il pulsante.",
-                                    "No worries, it still works (just a bit crooked). Slide the pass or tap the button.",
+                                    "Tranquillo, funziona comunque. Trascina la scheda o tocca il pulsante.",
+                                    "No worries, it still works (just a bit crooked). Slide the card or tap the button.",
                                 )
                                 else -> tr(
-                                    "Trascina il pass nella fessura oppure tocca il pulsante per aprire subito la mappa.",
-                                    "Slide your pass into the slot or tap the button to open the map right away.",
+                                    "Tocca il pulsante per aprire la mappa, oppure trascina la scheda nel lettore.",
+                                    "Tap the button to open the map, or slide the card into the reader.",
                                 )
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
@@ -967,16 +967,16 @@ private fun OnboardingPrimaryCtaBar(
     val pressed by interaction.collectIsPressedAsState()
 
     val label = when {
-        isValidated && isValidatorBroken -> tr("Convalidato? · Si parte!", "Validated? · Let's ride!")
-        isValidated -> tr("Convalidato · Buon viaggio!", "Validated · Enjoy your ride!")
-        currentStep == 0 -> tr("Prendi il biglietto", "Take your pass")
+        isValidated && isValidatorBroken -> tr("Si parte!", "Let's go!")
+        isValidated -> tr("Buon viaggio!", "Enjoy your ride!")
+        currentStep == 0 -> tr("Inizia", "Get started")
         currentStep in 1..3 -> tr("Continua", "Continue")
         currentStep == 4 -> if (hasFavorites) {
-            tr("Stampa e vai alla convalida", "Print & continue to validate")
+            tr("Continua", "Continue")
         } else {
             tr("Continua senza preferite", "Continue without favorites")
         }
-        else -> tr("Convalida e sali a bordo", "Validate & hop aboard")
+        else -> tr("Apri la mappa", "Open the map")
     }
 
     val buttonTag = if (currentStep == TOTAL_ONBOARDING_STEPS - 1) {
