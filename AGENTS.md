@@ -18,7 +18,9 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 - La modifica più piccola che toglie la causa, più un test di regressione. I test non usano la rete.
 - Un test non si indebolisce e non si salta. Se è sbagliato, si dimostra con i dati e si dice.
 - Commit piccoli, in inglese: `fix(data): ...`. Commenti in inglese, sul perché e sul caso reale.
-- Se accanto a questa cartella c'è `../ToBus-Tools`, segui anche il suo `AGENTS.md`. Chi cambia logica, lettura dei dati o una regola aggiorna nello stesso lavoro anche gli strumenti che la controllano: altrimenti dicono "tutto bene" su una versione dell'app che non esiste più.
+- I difetti dei dati si trovano guardando i dati veri su larga scala: registrare le fonti, aspettare che i mezzi passino, confrontare ciò che l'app avrebbe scritto con ciò che è successo.
+- Se accanto a questa cartella c'è `../ToBus-Tools` (solo sul PC di chi mantiene il progetto), ci sono già gli strumenti per farlo: registrazioni reali, confronto con i passaggi, prove prima e dopo. Puoi usarli liberamente e di tua iniziativa, senza chiedere, ogni volta che aiutano a capire o a scovare un problema. Non sono un obbligo: se c'è un modo migliore, usa quello. Come funzionano è nel suo `AGENTS.md`.
+- Quando quegli strumenti ci sono, chi cambia logica, lettura dei dati o una regola aggiorna nello stesso lavoro anche gli strumenti che la controllano: altrimenti dicono "tutto bene" su una versione dell'app che non esiste più.
 
 ## Dati: il cuore dell'app
 
