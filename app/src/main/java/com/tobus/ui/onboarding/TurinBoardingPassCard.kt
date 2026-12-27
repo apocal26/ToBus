@@ -1893,16 +1893,34 @@ private fun CardRouteStrip(
     inbound: Color,
     modifier: Modifier = Modifier,
 ) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    // Each direction is drawn the way it runs, and a stop lights up when the line reaches it. Read only while drawing.
+    val drawn = remember { Animatable(if (isReducedMotion) 1f else 0f) }
+    LaunchedEffect(isReducedMotion) {
+        if (isReducedMotion) {
+            drawn.snapTo(1f)
+        } else {
+            drawn.animateTo(1f, tween(durationMillis = 1_300, delayMillis = 420, easing = FastOutSlowInEasing))
+        }
+    }
     Canvas(modifier = modifier) {
         val stroke = 2.4.dp.toPx()
         val dot = 2.9.dp.toPx()
+        val run = size.width - 2f * dot
         listOf(outbound to size.height * 0.26f, inbound to size.height * 0.76f).forEachIndexed { row, (color, y) ->
-            drawLine(color, Offset(dot, y), Offset(size.width - dot, y), strokeWidth = stroke, cap = StrokeCap.Round)
-            val stops = if (row == 0) floatArrayOf(0f, 0.22f, 0.52f, 0.78f, 1f) else floatArrayOf(0f, 0.34f, 0.60f, 0.86f, 1f)
+            // The way back leaves a little later
+            val reach = ((drawn.value - row * 0.18f) / 0.82f).coerceIn(0f, 1f)
+            if (reach <= 0f) return@forEachIndexed
+            fun x(at: Float) = dot + run * if (row == 0) at else 1f - at
+            drawLine(color, Offset(x(0f), y), Offset(x(reach), y), strokeWidth = stroke, cap = StrokeCap.Round)
+            val stops = if (row == 0) floatArrayOf(0f, 0.22f, 0.52f, 0.78f, 1f) else floatArrayOf(0f, 0.14f, 0.40f, 0.66f, 1f)
             stops.forEach { at ->
-                val center = Offset(dot + at * (size.width - 2f * dot), y)
-                drawCircle(color, radius = dot, center = center)
-                drawCircle(Color(0xFF0E1420), radius = dot * 0.42f, center = center)
+                // Up to full size over a short stretch, a little larger on the way; the last stop ends exactly at 1
+                val grown = ((reach - at * 0.88f) / 0.12f).coerceIn(0f, 1f)
+                val radius = dot * (grown + 0.45f * grown * (1f - grown) * 4f * 0.5f)
+                val center = Offset(x(at), y)
+                drawCircle(color, radius = radius, center = center)
+                drawCircle(Color(0xFF0E1420), radius = radius * 0.42f, center = center)
             }
         }
     }

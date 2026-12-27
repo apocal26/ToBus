@@ -385,6 +385,7 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
     if (snapshot.allVehicles.isNotEmpty()) {
         consecutivePollFailures = 0
     }
+    val isDeviceOnline = repository.isDeviceOnline()
     _uiState.update { state ->
         if (state.lineSelectionEpoch != epochAtStart || state.settings.dataSourceMode != modeAtStart) {
             return@update state
@@ -433,7 +434,11 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
             feedTimestampSeconds = snapshot.feedTimestampSeconds,
             nowMillis = evalNowMillis,
             totalCityVehicles = snapshot.allVehicles.size,
-            errorMessage = if (snapshot.allVehicles.isNotEmpty()) null else state.errorMessage,
+            errorMessage = errorAfterStreamPush(
+                shown = state.errorMessage,
+                hasVehicles = snapshot.allVehicles.isNotEmpty(),
+                isOffline = isOfflineWithOldPositions(isDeviceOnline, filtered, evalNowMillis),
+            ),
         )
     }
     if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() &&
@@ -856,6 +861,13 @@ internal fun newestPositionAgeSeconds(vehicles: List<BusVehicle>, nowMillis: Lon
  */
 internal fun isOfflineWithOldPositions(isDeviceOnline: Boolean, vehicles: List<BusVehicle>, nowMillis: Long): Boolean =
     !isDeviceOnline && (newestPositionAgeSeconds(vehicles, nowMillis) ?: Long.MAX_VALUE) >= POSITIONS_OLD_AFTER_SECONDS
+
+/**
+ * A push of the MaTO stream with vehicles means that data is back. Not with the network gone: the stream then repeats the vehicles
+ * it remembers, and the notice about the connection went away by itself after a few seconds (27/12/2026).
+ */
+internal fun errorAfterStreamPush(shown: String?, hasVehicles: Boolean, isOffline: Boolean): String? =
+    if (hasVehicles && !isOffline) null else shown
 
 /** "Check your connection" only when it can be the connection: with the servers down and the network fine it sent people to the wrong place. */
 internal fun liveDataErrorMessage(isDeviceOnline: Boolean): String = if (isDeviceOnline) {

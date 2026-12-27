@@ -550,6 +550,19 @@ fun MapScreen(
         // Read again whenever the map comes back to the front: after the introduction, and after the debug menu
         val preferences = remember(context) { ToBusPreferences.getInstance(context) }
         var isMapHintPending by remember(isForegroundActive) { mutableStateOf(preferences.isMapHintPending()) }
+        // Only over a map that is ready and has data: for a moment at the start the loading screen is not there yet, and the hint
+        // came, went away with it and came back
+        val canShowMapHint = isForegroundActive && !showStartupOverlay && isMapReady &&
+            uiState.lastUpdatedMillis != null && uiState.settings.hasSelectedLine && uiState.selectedVehicle == null &&
+            uiState.selectedStop == null
+        var isMapHintDue by remember { mutableStateOf(false) }
+        LaunchedEffect(canShowMapHint) {
+            isMapHintDue = false
+            if (canShowMapHint) {
+                kotlinx.coroutines.delay(MAP_HINT_DELAY_MS)
+                isMapHintDue = true
+            }
+        }
         val showSourceCount = remember(isForegroundActive) { preferences.isVehicleSourcesShown() }
         val hasOpenCard = uiState.selectedVehicle != null || uiState.selectedStop != null
         LaunchedEffect(hasOpenCard) {
@@ -579,8 +592,7 @@ fun MapScreen(
             },
             onOpenLinePicker = onOpenLinePicker,
             onOpenStopSearch = onOpenStopSearch,
-            showMapHint = isMapHintPending && isForegroundActive && !showStartupOverlay &&
-                uiState.settings.hasSelectedLine && !hasOpenCard,
+            showMapHint = isMapHintPending && canShowMapHint && isMapHintDue,
             onDismissMapHint = {
                 preferences.setMapHintPending(false)
                 isMapHintPending = false
@@ -960,3 +972,6 @@ fun MapScreen(
         )
     }
 }
+
+/** Lets the map arrive before anything is said about it. */
+private const val MAP_HINT_DELAY_MS = 600L
