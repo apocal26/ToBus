@@ -182,6 +182,9 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         }
 
         /** "22:03", or "23/12 22:03" when the last read is not of today: the time alone would look fresh. */
+        internal fun showAlertsEmptyBody(hasShelter: Boolean, heightDp: Int): Boolean =
+            !hasShelter || heightDp >= 240
+
         internal fun formatReadTime(readAtMillis: Long, nowMillis: Long): String {
             fun format(pattern: String, millis: Long) = SimpleDateFormat(pattern, Locale.ITALY).apply {
                 timeZone = TimeZone.getTimeZone("Europe/Rome")
@@ -690,6 +693,11 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val hasShelter = headerState == WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR && profile.heightDp >= 180
             if (hasShelter) WidgetMiniatures.showShelter(context, views, R.id.alerts_widget_shelter, settings)
             views.setViewVisibility(R.id.alerts_widget_shelter, if (hasShelter) View.VISIBLE else View.GONE)
+            // On 4x2 heights (180-239dp) the shelter + title fill the card; hide the redundant body line instead of clipping it.
+            views.setViewVisibility(
+                R.id.alerts_widget_empty_body,
+                if (showAlertsEmptyBody(hasShelter, profile.heightDp)) View.VISIBLE else View.GONE,
+            )
             views.setViewPadding(R.id.alerts_widget_root, padPx, padPx, padPx, padPx)
 
             // Header & empty container open ToBus directly on the Alerts dialog
