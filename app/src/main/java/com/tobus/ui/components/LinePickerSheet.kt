@@ -243,10 +243,11 @@ fun LinePickerSheet(
     onRetryLoadLines: () -> Unit = {},
     onDismiss: () -> Unit,
     isInitialSetup: Boolean = false,
+    startsOnStops: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Saveable: turning the phone in the middle of a search must not lose it
-    var activeTab by rememberSaveable { mutableStateOf(PickerTab.LINES) }
+    var activeTab by rememberSaveable { mutableStateOf(if (startsOnStops) PickerTab.STOPS else PickerTab.LINES) }
     var lineQuery by rememberSaveable { mutableStateOf("") }
     var stopQuery by rememberSaveable { mutableStateOf("") }
     var stopFilter by rememberSaveable { mutableStateOf(StopSearchFilterMode.ALL) }

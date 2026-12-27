@@ -9,9 +9,12 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Cold start**: aprire l'app da zero; verificare che la mappa si centri su Torino senza scatti e che i tracciati/fermate si carichino correttamente.
 - [ ] **Cambio linea**: aprire il selettore linee, cercare una linea (es. `4`, `15`, `55`, `VE1`) e verificare che tracciato, fermate e mezzi live si aggiornino.
 - [ ] **Ricerca fermate**: cercare una fermata sia per nome (es. `Porta Nuova`) sia per numero palina (es. `#317`), aprire la scheda passaggi e controllare distinzione tra passaggi **Live** e **Stimati**.
-- [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare matricola, capolinea, stato e fonti; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
+- [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare matricola, capolinea e stato; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
 - [ ] **Due direzioni**: aprire una linea in cui andata e ritorno passano sulla stessa via; verificare che le due linee siano affiancate e non sovrapposte.
 - [ ] **Ritorno della rete**: attivare la modalità aereo per 30 secondi con una linea aperta; tolta la modalità aereo, verificare che mezzi e fermata si aggiornino da soli in pochi secondi senza toccare nulla.
+- [ ] **Rete persa con la mappa aperta**: modalità aereo per 90 secondi; dopo circa un minuto la pillola in alto deve dire di quanti minuti fa sono le posizioni e comparire l'avviso sulla connessione; tolta la modalità aereo, torna "In diretta".
+- [ ] **Primo avvio**: con l'app appena installata, finita l'introduzione e scelta la linea compare il suggerimento sulla mappa; aprendo un mezzo o una fermata sparisce e non torna più.
+- [ ] **Fonti dei dati**: nel menu di debug (scheda Test) accendere "Fonti sulla mappa e sui mezzi"; la scheda del mezzo elenca le fonti. Spento, non si vedono.
 - [ ] **Messaggi di errore**: con i server GTT irraggiungibili, verificare che l'app dica che i dati mancano e non mostri mai "nessun arrivo".
 
 ## 2. Temi, stili mappa e accessibilità

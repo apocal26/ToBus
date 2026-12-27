@@ -251,7 +251,7 @@ fun StopArrivalAlertsScreen(
                     )
                     Text(
                         text = when {
-                            activeLiveRuleIds.isNotEmpty() -> tr("Live Update attiva ora", "Live Update active now")
+                            activeLiveRuleIds.isNotEmpty() -> tr("Notifica live attiva ora", "Live Update active now")
                             enabledCount == 0 -> tr("Solo mezzi con GPS Live", "Live GPS vehicles only")
                             nextTriggerText != null -> if (enabledCount == 1) {
                                 tr("1 attivo · prossimo $nextTriggerText", "1 active · next $nextTriggerText")
@@ -600,7 +600,7 @@ private fun LiveUpdatesPromotionBanner(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = tr("Attiva le Live Updates di Android", "Enable Android Live Updates"),
+                    text = tr("Attiva le notifiche live di Android", "Enable Android Live Updates"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
                 )
@@ -641,7 +641,7 @@ private fun LiveUpdatesPromotionBanner(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = tr("Apri impostazioni Live Updates", "Open Live Updates settings"),
+                    text = tr("Apri le impostazioni delle notifiche live", "Open Live Updates settings"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = if (isExpressive) colorScheme.onPrimaryContainer else TextPrimary,
                 )
@@ -742,7 +742,7 @@ private fun ArrivalAlertsEmptyState(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = tr(
-                    "Scegli una fermata, i giorni e la fascia oraria: riceverai una Live Update con l'avanzamento GPS reale del mezzo solo quando ti serve.",
+                    "Scegli una fermata, i giorni e la fascia oraria: riceverai una notifica live con l'avanzamento GPS reale del mezzo solo quando ti serve.",
                     "Pick a stop, weekdays, and time window: get a Live Update showing real GPS progress only when you need it.",
                 ),
                 style = MaterialTheme.typography.bodySmall,

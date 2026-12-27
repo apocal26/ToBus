@@ -163,7 +163,7 @@ fun CreditsAndLicensesDialog(
                     .padding(horizontal = if (isExpressive) 14.dp else 12.dp, vertical = 6.dp),
             ) {
                 CreditLinkItem(
-                    title = "Data source: GTT S.p.A. – Gruppo Torinese Trasporti",
+                    title = tr("Fonte dei dati: GTT S.p.A. – Gruppo Torinese Trasporti", "Data source: GTT S.p.A. – Gruppo Torinese Trasporti"),
                     subtitle = tr(
                         "Dati orari e feed GTFS-RT pubblici (uso non commerciale).",
                         "Public timetables and GTFS-RT feeds (non-commercial use).",

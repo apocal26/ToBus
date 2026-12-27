@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -377,6 +379,10 @@ internal fun StopArrivalLineCard(
                 LineNoticeMark(notice, lineCode, playHaptics) {
                     onOpenTimetableClick(lineCode, headsign.takeUnless { isDestinationUnsure }, lineArrivals)
                 }
+            }
+
+            LineTimetableButton(lineCode, playHaptics) {
+                onOpenTimetableClick(lineCode, headsign.takeUnless { isDestinationUnsure }, lineArrivals)
             }
 
             if (supportsLiveQuickAlert) {
@@ -824,13 +830,64 @@ internal fun StopArrivalLineCard(
                     onClick = { onArrivalTap(arrival, indexInLine) },
                 )
             }
-            StopLineTimetableEntryChip(
-                lineCode = lineCode,
-                accent = badgeAccent,
-                isTrackedLine = isTrackedLine,
-                playHaptics = playHaptics,
-                onClick = { onOpenTimetableClick(lineCode, headsign.takeUnless { isDestinationUnsure }, lineArrivals) },
+        }
+    }
+}
+
+/**
+ * The day's timetable, always on screen in the heading of the line. It was the last chip of the arrivals: with three or
+ * more of them it sat past the edge, and nothing said it was there (line 4 at Porta Nuova, 27/12/2026).
+ */
+@Composable
+private fun LineTimetableButton(
+    lineCode: String,
+    playHaptics: Boolean,
+    onClick: () -> Unit,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val interactionSource = remember(lineCode) { MutableInteractionSource() }
+    val description = "${stringResource(R.string.cd_open_line_timetable)} ${lineDisplayName(lineCode)}"
+    val ink = if (isExpressive) colorScheme.onSurfaceVariant else TextPrimary.copy(alpha = 0.90f)
+    val shape = RoundedCornerShape(999.dp)
+    // With larger text the destination needs the room more than the word ("Via Bert…" at 1.3 on 360 dp): the clock stays
+    val showLabel = LocalDensity.current.fontScale < 1.2f
+    Box(
+        modifier = Modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .glassInteractive(
+                interactionSource,
+                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                onClick = onClick,
             )
+            .semantics { contentDescription = description }
+            .testTag("line_timetable_chip_$lineCode"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(30.dp)
+                .background(if (isExpressive) colorScheme.surfaceContainerLowest else Color(0x9C151B28), shape)
+                .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, shape))
+                .border(
+                    width = 0.85.dp,
+                    color = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.52f) else Color(0x32FFFFFF),
+                    shape = shape,
+                )
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(ToBusIcons.Schedule, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+            if (showLabel) {
+                Text(
+                    text = tr("Orari", "Times"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ink,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

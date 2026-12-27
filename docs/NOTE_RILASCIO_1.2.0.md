@@ -22,6 +22,8 @@ Nella 1.2.0 ToBus è più fedele a ciò che succede davvero in strada: i passagg
 
 ## Aspetto e animazioni
 
+- **Più chiara dal primo avvio:** l'introduzione spiega i tre gesti che servono (toccare un mezzo, toccare una fermata, cercare) e un suggerimento li ricorda sulla mappa finché non li si usa; la ricerca delle fermate ha il suo pulsante **Cerca fermata** in alto; **Orari** è sempre visibile accanto a ogni linea nella scheda fermata.
+- **Rete persa, detto subito:** se la connessione cade mentre la mappa è aperta, l'app scrive di quanti minuti fa sono le posizioni e avvisa, invece di continuare a indicarle come in diretta.
 - **Nuovo effetto vetro adattivo:** la barra in basso, le schede e le finestre usano un vetro traslucido con sfocatura reale e riflessi coerenti, che si semplifica automaticamente sui dispositivi meno recenti o con il risparmio energetico attivo per restare fluido e leggibile. <!-- 95c3c32, d17d64c, 84fc304, 818acc0, 36096dd, cdc70c3, 8af0174 -->
 - **Goccia trascinabile e interruttori a scorrimento:** nella barra in basso, nei selettori e nelle schede si può trascinare la goccia tra le opzioni con vibrazione dedicata; anche gli interruttori si accendono e spengono scorrendo il dito. <!-- 3614234, b3cbd5d, 71ebf5f, 8c391a0, 65f5a2d -->
 - **Mappa più leggibile di giorno e con due direzioni:** sulle mappe chiare percorso, mezzi e pallini usano tinte più scure e coerenti; dove andata e ritorno percorrono la stessa via le due linee sono affiancate invece che sovrapposte; la vista satellitare usa le foto aeree 2024 della Regione Piemonte, che ai confini sfumano tra le nuvole. <!-- 79b4fd2, 2e5f7a3, b060cb8, 394b6de, 173c932, e0f7757, 6cf94a8, f115c88 -->

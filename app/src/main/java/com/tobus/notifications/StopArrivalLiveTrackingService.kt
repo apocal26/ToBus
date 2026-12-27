@@ -530,7 +530,7 @@ class StopArrivalLiveTrackingService : Service() {
                     detail = if (StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)) {
                         "uso fallback loop + AlarmManager"
                     } else {
-                        "attiva 'Sveglie esatte' negli Avvisi per Live Update a schermo spento"
+                        "attiva 'Sveglie esatte' negli Avvisi per le notifiche live a schermo spento"
                     },
                     severity = DiagSeverity.WARN,
                 )

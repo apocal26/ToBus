@@ -650,7 +650,7 @@ internal class AlertNotificationsCoordinator(
                 markWindowCompleted = false,
             )
             uiState.update {
-                it.copy(statusToast = tr("Live Update interrotto", "Live Update stopped"))
+                it.copy(statusToast = tr("Notifica live interrotta", "Live Update stopped"))
             }
         }
     }

@@ -342,6 +342,8 @@ private fun ToBusApp(
                 pendingArrivalAlertTarget == null,
         )
     }
+    // The search chip of the map opens the same sheet on its second tab
+    var opensPickerOnStops by rememberSaveable { mutableStateOf(false) }
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
     var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
@@ -726,7 +728,12 @@ private fun ToBusApp(
             performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
             viewModel.setLinePickerOpen(true)
             showLinePicker = true
+            opensPickerOnStops = false
         }
+    }
+    val openStopSearch = {
+        openLinePicker()
+        opensPickerOnStops = true
     }
     val closeLinePicker = remember(viewModel, rootView) {
         {
@@ -950,6 +957,7 @@ private fun ToBusApp(
                     onCameraFlyConsumed = viewModel::consumeCameraFlyRequest,
                     onMapReadyChanged = setMapReady,
                     onOpenLinePicker = openLinePicker,
+                    onOpenStopSearch = openStopSearch,
                     onRefresh = refreshLive,
                     onUserLocationClick = viewModel::onUserLocationButtonClicked,
                     onLocationPermissionResult = viewModel::onLocationPermissionResult,
@@ -1245,6 +1253,7 @@ private fun ToBusApp(
                 uiState = uiState,
                 viewModel = viewModel,
                 showLinePicker = showLinePicker,
+                opensPickerOnStops = opensPickerOnStops,
                 pendingPinMapPreviewSize = pendingPinMapPreviewSize,
                 onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
                 showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,
