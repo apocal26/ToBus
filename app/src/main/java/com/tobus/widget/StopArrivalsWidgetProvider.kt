@@ -278,13 +278,20 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * The shelter needs room above the text: measured on the real layout (IT/EN, 150-330 dp wide),
-         * below 290 dp the longest empty messages clip under it in narrow widgets (and below 210-225 dp in wide ones).
+         * The shelter needs room above the text, and how much depends on the width: the longest empty message takes two lines in
+         * a 4x2 widget and eight in a two-cell one. Heights measured on the real layout, IT and EN (StopArrivalsEmptyBodyTest).
          */
         internal fun isTallEnoughForShelter(context: Context, options: Bundle): Boolean {
             val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val key = if (isLandscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
-            return options.getInt(key, 0) >= 290
+            val neededDp = when (resolveWidgetWidthDp(context, options)) {
+                in 320..Int.MAX_VALUE -> 210
+                in 260 until 320 -> 225
+                in 200 until 260 -> 240
+                in 180 until 200 -> 255
+                else -> 290
+            }
+            return options.getInt(key, 0) >= neededDp
         }
 
         internal fun resolveDensity(widthDp: Int): StopWidgetRowCache.DensityMode = when {

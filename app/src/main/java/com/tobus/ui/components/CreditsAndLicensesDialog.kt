@@ -235,6 +235,11 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditStaticItem(
+                    title = "Material Icons",
+                    subtitle = "Apache License 2.0 · © Google",
+                )
+                CreditsDivider()
+                CreditStaticItem(
                     title = "Outfit",
                     subtitle = "SIL Open Font License 1.1 (OFL-1.1)",
                 )
