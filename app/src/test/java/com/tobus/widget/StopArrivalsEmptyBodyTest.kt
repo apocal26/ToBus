@@ -96,7 +96,7 @@ class StopArrivalsEmptyBodyTest {
             AppLocale.setTestLocaleOverride(isItalian)
             val variants = messageVariants()
             for (height in 180..300 step 5) {
-                for (width in listOf(150, 180, 200, 260, 330)) {
+                for (width in listOf(150, 165, 180, 190, 200, 230, 260, 290, 320, 330, 360)) {
                     if (!StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(width, height))) continue
                     for ((label, message) in variants) {
                         if (isEmptyTextCut(width, height, message)) {
@@ -133,7 +133,8 @@ class StopArrivalsEmptyBodyTest {
     fun shelterStaysOnTallWidgetsAndStaysHiddenBelowThreshold() {
         assertFalse(StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(330, 180)))
         assertFalse(StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(150, 285)))
-        assertTrue(StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(330, 290)))
-        assertTrue(StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(330, 300)))
+        // The usual 4x2 of a Pixel launcher: 360 x 224 dp. One threshold for every width would have taken the shelter away from it.
+        assertTrue(StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(360, 224)))
+        assertTrue(StopArrivalsWidgetProvider.isTallEnoughForShelter(context, optionsFor(150, 290)))
     }
 }
