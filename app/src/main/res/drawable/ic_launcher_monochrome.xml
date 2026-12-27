@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="108dp"
-        android:height="108dp"
-        android:drawable="@drawable/tobus_icon_monochrome"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <group android:translateX="128" android:translateY="128">
+        <path android:pathData="M140.2,401.9A87,87 0 0,1 96.7,381.5L-140.0,885.0L-96.5,905.4z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M167.8,230.1A87,87 0 0,1 211.3,250.5L448.0,-253.0L404.5,-273.4z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M80,316a74,74 0 1,0 148,0a74,74 0 1,0 -148,0zM130.0,365.1L135.3,261.5L161.9,296.8L206.0,294.4z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+        <path android:pathData="M352.2,281.9A87,87 0 0,1 308.7,261.5L72.0,765.0L115.5,785.4z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M379.8,110.1A87,87 0 0,1 423.3,130.5L660.0,-373.0L616.5,-393.4z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M292,196a74,74 0 1,0 148,0a74,74 0 1,0 -148,0zM390.0,146.9L384.7,250.5L358.1,215.2L314.0,217.6z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+    </group>
+</vector>
