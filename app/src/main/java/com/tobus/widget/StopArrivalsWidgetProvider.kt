@@ -206,6 +206,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         val hasSquare = manager.getAppWidgetIds(ComponentName(context, BusMapWidgetSquareProvider::class.java)).isNotEmpty()
         val hasStops = manager.getAppWidgetIds(ComponentName(context, StopArrivalsWidgetProvider::class.java)).isNotEmpty()
         val hasAlerts = manager.getAppWidgetIds(ComponentName(context, FavoriteAlertsWidgetProvider::class.java)).isNotEmpty()
+        if (!hasStops) {
+            cancelRedrawAlarm(context)
+        }
         if (!hasWide && !hasSquare && !hasStops && !hasAlerts) {
             BusMapWidgetProvider.cancelPeriodicUpdates(context)
         }
@@ -315,7 +318,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         ) {
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, StopArrivalsWidgetProvider::class.java))
-            if (allIds.isEmpty()) return
+            if (allIds.isEmpty()) {
+                cancelRedrawAlarm(context)
+                return
+            }
             val targetIds = if (onlyWidgetId != null && allIds.contains(onlyWidgetId)) {
                 intArrayOf(onlyWidgetId)
             } else {
@@ -331,6 +337,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     StopWidgetRowCache.clearWidget(context, id)
                     manager.updateAppWidget(id, buildEmptyFavoritesViews(context, id))
                 }
+                cancelRedrawAlarm(context)
                 return
             }
 
@@ -735,6 +742,18 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
             }
             scheduleRedrawWhenNextDepartureIsGone(context, allIds)
+        }
+
+        internal fun cancelRedrawAlarm(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pending = PendingIntent.getBroadcast(
+                context,
+                REDRAW_REQ_CODE,
+                Intent(context, WidgetInternalActionReceiver::class.java).apply { action = ACTION_STOP_WIDGET_REDRAW },
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            ) ?: return
+            alarmManager.cancel(pending)
+            pending.cancel()
         }
 
         /**

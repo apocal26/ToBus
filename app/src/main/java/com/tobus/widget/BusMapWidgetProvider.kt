@@ -341,7 +341,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         fun syncWidgetsWithCachedSnapshot(context: Context) {
             val appContext = context.applicationContext
             val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
-            schedulePeriodicUpdates(appContext, interval)
+            ensurePeriodicAlarmScheduled(appContext, interval)
             widgetScope.launch {
                 BusMapWidgetUpdater.refreshAllInstalledWidgets(appContext, showLoadingFeedback = false, useCachedOnly = true)
             }
@@ -518,6 +518,10 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             cancelLegacyPeriodicAlarmIfPresent(appContext)
             ToBusPreferences.getInstance(appContext).clearNextWidgetPeriodicAlarmAtMillis()
             WidgetRefreshJobScheduler.cancel(appContext)
+            val manager = AppWidgetManager.getInstance(appContext)
+            if (manager.getAppWidgetIds(ComponentName(appContext, StopArrivalsWidgetProvider::class.java)).isEmpty()) {
+                StopArrivalsWidgetProvider.cancelRedrawAlarm(appContext)
+            }
         }
 
         private fun cancelLegacyPeriodicAlarmIfPresent(appContext: Context) {

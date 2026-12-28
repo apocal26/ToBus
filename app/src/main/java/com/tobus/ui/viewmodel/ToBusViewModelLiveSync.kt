@@ -473,7 +473,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     preferences.recordCommuterLineView(cleaned)
     stopFocusCoordinator.clearReturnOriginStop()
     repository.notifyFocusLineSwitched(cleaned)
-    if (GttRealtimeRepository.shouldRunMatoStream(updated.dataSourceMode)) {
+    if (shouldStartMatoLiveStream(updated.dataSourceMode)) {
         repository.startMatoLiveStream(cleaned, owner = mqttStreamOwner) { onMatoLivePush() }
         repository.updateMatoLiveLine(cleaned)
     } else {

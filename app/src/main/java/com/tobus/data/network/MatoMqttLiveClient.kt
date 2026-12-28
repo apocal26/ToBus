@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -426,6 +427,9 @@ class MatoMqttLiveClient(
             scope.launch {
                 runCatching { wsToClose.send(encodeDisconnectPacket().toByteString()) }
                 runCatching { wsToClose.close(1000, "App in background") }
+                // Guarantee socket/ping timer release even when the peer stalls on readTimeout(0).
+                delay(250L)
+                runCatching { wsToClose.cancel() }
             }
         }
     }
@@ -455,7 +459,9 @@ class MatoMqttLiveClient(
             wsToClose = activeWebSocket
             activeWebSocket = null
         }
+        runCatching { wsToClose?.send(encodeDisconnectPacket().toByteString()) }
         runCatching { wsToClose?.close(1000, "Service stopped") }
+        runCatching { wsToClose?.cancel() }
         vehiclesById.clear()
         retainedCandidatesById.clear()
         stationaryLiveFirstSeenById.clear()

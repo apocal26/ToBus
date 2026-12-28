@@ -453,7 +453,7 @@ internal fun ToBusViewModel.setDataSourceModeImpl(mode: DataSourceMode) {
     val previous = _uiState.value.settings.dataSourceMode
     if (previous == mode) return
     val updated = preferences.updateSettings { it.copy(dataSourceMode = mode) }
-    if (updated.hasSelectedLine && GttRealtimeRepository.shouldRunMatoStream(mode)) {
+    if (updated.hasSelectedLine && shouldStartMatoLiveStream(mode)) {
         repository.startMatoLiveStream(updated.selectedLine, owner = mqttStreamOwner) { onMatoLivePush() }
     } else {
         repository.stopMatoLiveStream(owner = mqttStreamOwner)
@@ -673,7 +673,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(
         val lineChanged = !previousLine.equals(updated.selectedLine.trim(), ignoreCase = true)
         val sourceModeChanged = previousDataSourceMode != updated.dataSourceMode
 
-        if (updated.hasSelectedLine && GttRealtimeRepository.shouldRunMatoStream(updated.dataSourceMode)) {
+        if (updated.hasSelectedLine && shouldStartMatoLiveStream(updated.dataSourceMode)) {
             if (lineChanged) {
                 repository.notifyFocusLineSwitched(updated.selectedLine)
             }

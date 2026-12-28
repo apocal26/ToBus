@@ -133,6 +133,15 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     internal var routeLoadSeq: Long = 0L
     @Volatile
     internal var lineSwitchEpoch: Long = 0L
+    @Volatile
+    internal var isForegroundActive: Boolean = false
+    @Volatile
+    internal var hasObservedLifecycleStop: Boolean = false
+    internal val canRunMatoLiveStream: Boolean
+        get() = isForegroundActive || !hasObservedLifecycleStop
+
+    internal fun shouldStartMatoLiveStream(dataSourceMode: DataSourceMode): Boolean =
+        canRunMatoLiveStream && GttRealtimeRepository.shouldRunMatoStream(dataSourceMode)
     internal var refreshLiveJob: Job? = null
     internal var liveRefreshSeq: Long = 0L
     @Volatile
@@ -327,6 +336,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setForegroundActive(active: Boolean, isConfigChange: Boolean = false) {
         if (active) {
+            isForegroundActive = true
+            hasObservedLifecycleStop = false
             if (shouldReopenOutageOnForeground) {
                 shouldReopenOutageOnForeground = false
                 if (dismissedOutageStableKey != null || _uiState.value.isGttOutageDismissed) {
@@ -339,7 +350,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             val currentSettings = _uiState.value.settings
             val interval = currentSettings.refreshInterval
             viewModelScope.launch(Dispatchers.IO) {
-                BusMapWidgetProvider.schedulePeriodicUpdates(appContext, interval)
+                BusMapWidgetProvider.ensurePeriodicAlarmScheduled(appContext, interval)
             }
             if (currentSettings.hasSelectedLine && GttRealtimeRepository.shouldRunMatoStream(currentSettings.dataSourceMode)) {
                 repository.startMatoLiveStream(currentSettings.selectedLine, owner = mqttStreamOwner) { onMatoLivePush() }
@@ -350,11 +361,17 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             networkReturnWatcher.start()
             locationController.resumeIfEnabled()
         } else {
+            isForegroundActive = false
+            hasObservedLifecycleStop = true
             if (!isConfigChange) {
                 shouldReopenOutageOnForeground = true
             }
             repository.stopMatoLiveStream(owner = mqttStreamOwner)
             networkReturnWatcher.stop()
+            refreshLiveJob?.cancel()
+            refreshLiveJob = null
+            terminusDepartureJob?.cancel()
+            terminusDepartureJob = null
             foregroundPollingJob?.cancel()
             foregroundPollingJob = null
             clockTickerJob?.cancel()
@@ -466,7 +483,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     /** Starts the polling again from a refresh made now, which also reconnects the MaTO stream. */
     private suspend fun onNetworkReturned() {
         delay(NETWORK_SETTLE_MS)
-        if (foregroundPollingJob?.isActive != true) return
+        if (!isForegroundActive || foregroundPollingJob?.isActive != true) return
         MatoEndpointHealth.forgetOfflinePause(System.currentTimeMillis())
         foregroundPollingJob?.cancel()
         foregroundPollingJob = null
