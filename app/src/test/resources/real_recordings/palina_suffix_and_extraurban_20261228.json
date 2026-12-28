@@ -1,0 +1,17 @@
+{
+  "suffix_g_1295": {
+    "t": 1798443507,
+    "code": "1295",
+    "body": "[{\"Linea\":\"55\",\"LineaAlias\":\"55\",\"PassaggiRT\":[\"08:47\",\"08:53\",\"08:58\"],\"Passaggi\":\"08:40;08:51;09:02;09:12;09:22G;09:33;\",\"Direzione\":\"VANCHIGLIA, CORSO FARINI\",\"DirezioneBreve\":\"FARINI CAP\",\"Bacino\":\"U\",\"Regol\":\"GE\",\"Avviso\":false,\"PassaggiPR\":[\"08:40\",\"08:51\",\"09:02\",\"09:12\",\"09:22G\"]}]"
+  },
+  "extraurban_10469": {
+    "t": 1798443602,
+    "code": "10469",
+    "body": "[{\"Linea\":\"3316\",\"LineaAlias\":\"3316\",\"PassaggiRT\":[],\"Passaggi\":\"08:40;\",\"Direzione\":\"TORRAZZA PIEMONTE\",\"DirezioneBreve\":\"TORRAZZA PIEMONTE (P.ZA PESO)\",\"Bacino\":\"E\",\"Regol\":\"OR\",\"Avviso\":true,\"PassaggiPR\":[\"08:40\"]},{\"Linea\":\"3006\",\"LineaAlias\":\"3006\",\"PassaggiRT\":[],\"Passaggi\":\"08:47;\",\"Direzione\":\"VALLECERRINA\",\"DirezioneBreve\":\"VALLE CERRINA\",\"Bacino\":\"E\",\"Regol\":\"OR\",\"Avviso\":true,\"PassaggiPR\":[\"08:47\"]},{\"Linea\":\"3107\",\"LineaAlias\":\"3107\",\"PassaggiRT\":[],\"Passaggi\":\"09:17;\",\"Direzione\":\"TORINO, VIA FIOCHETTO\",\"DirezioneBreve\":\"TORINO (VIA FIOCHETTO - AUTOSTAZIONE DORA)\",\"Bacino\":\"E\",\"Regol\":\"OR\",\"Avviso\":true,\"PassaggiPR\":[\"09:17\"]},{\"Linea\":\"3316\",\"LineaAlias\":\"3316\",\"PassaggiRT\":[],\"Passaggi\":\"09:27;\",\"Direzione\":\"CHIVASSO, VIA PO\",\"DirezioneBreve\":\"CHIVASSO (V. PO)\",\"Bacino\":\"E\",\"Regol\":\"OR\",\"Avviso\":true,\"PassaggiPR\":[\"09:27\"]}]"
+  },
+  "empty_14732": {
+    "t": 1798443587,
+    "code": "14732",
+    "body": "[{\"PassaggiRT\":[],\"PassaggiPR\":[]}]"
+  }
+}

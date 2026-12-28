@@ -1,0 +1,22 @@
+{
+  "route_id": "18U",
+  "line": "18",
+  "directions": [
+    "0",
+    "1"
+  ],
+  "stop": {
+    "stop_id": "106",
+    "stop_code": "1083",
+    "stop_name": "Fermata 1083 - CAIO MARIO CAP",
+    "stop_desc": "CAIO MARIO",
+    "stop_lat": "45.02422",
+    "stop_lon": "7.63615",
+    "zone_id": "2",
+    "stop_url": "http://www.gtt.to.it/cms/percorari/arrivi?option=com_gtt&view=palina&palina=1083",
+    "location_type": "",
+    "parent_station": "",
+    "stop_timezone": "Europe/Rome",
+    "wheelchair_boarding": "1"
+  }
+}

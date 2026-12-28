@@ -1,0 +1,5 @@
+{
+  "t": 1798443521,
+  "code": "1216",
+  "body": "[{\"Linea\":\"4\",\"LineaAlias\":\"4\",\"PassaggiRT\":[\"08:41\",\"08:43\",\"08:55\",\"08:59\",\"09:04\"],\"Passaggi\":\"08:36;08:42;08:47;08:52;08:57;09:02;09:07;09:12;09:17;09:23;09:29;09:36;\",\"Direzione\":\"MIRAFIORI SUD, STRADA DEL DROSSO\",\"DirezioneBreve\":\"DROSSO CAP\",\"Bacino\":\"U\",\"Regol\":\"GE\",\"Avviso\":false,\"PassaggiPR\":[\"08:36\",\"08:42\",\"08:47\",\"08:52\",\"08:57\"]},{\"Linea\":\"51\",\"LineaAlias\":\"51\",\"PassaggiRT\":[\"08:43\",\"08:55\"],\"Passaggi\":\"08:36;08:49;09:02;09:15;09:28;\",\"Direzione\":\"PORTA SUSA, P. XVIII DICEMBRE\",\"DirezioneBreve\":\"BOLZANO CAP\",\"Bacino\":\"U\",\"Regol\":\"GE\",\"Avviso\":false,\"PassaggiPR\":[\"08:36\",\"08:49\",\"09:02\",\"09:15\",\"09:28\"]},{\"Linea\":\"11\",\"LineaAlias\":\"11\",\"PassaggiRT\":[\"08:46\",\"08:52\",\"09:06\"],\"Passaggi\":\"08:40;08:55;09:09;09:24;\",\"Direzione\":\"CROCETTA, CORSO STATI UNITI\",\"DirezioneBreve\":\"STATI UNITI CAP\",\"Bacino\":\"U\",\"Regol\":\"GE\",\"Avviso\":true,\"PassaggiPR\":[\"08:40\",\"08:55\",\"09:09\",\"09:24\"]}]"
+}
