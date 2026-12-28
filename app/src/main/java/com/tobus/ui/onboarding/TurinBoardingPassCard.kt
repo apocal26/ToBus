@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -150,6 +151,11 @@ internal class TurinTicketShape(
     ): Outline {
         val cornerPx = with(density) { cornerRadius.toPx() }.coerceAtMost(size.minDimension * 0.25f)
         val notchPx = with(density) { notchRadius.toPx() }.coerceAtMost(size.height * 0.14f)
+        if (notchPx <= 0.5f) {
+            return Outline.Rounded(
+                RoundRect(0f, 0f, size.width, size.height, CornerRadius(cornerPx, cornerPx)),
+            )
+        }
         val path = buildTurinTicketPath(
             size = size,
             cornerRadiusPx = cornerPx,
@@ -170,6 +176,11 @@ internal fun buildTurinTicketPath(
     val h = size.height
     val r = cornerRadiusPx
     val n = notchRadiusPx
+    if (n <= 0.5f) {
+        return Path().apply {
+            addRoundRect(RoundRect(0f, 0f, w, h, CornerRadius(r, r)))
+        }
+    }
     val notchY = (h * perforationFraction).coerceIn(r + n + 8f, h - r - n - 8f)
 
     return Path().apply {

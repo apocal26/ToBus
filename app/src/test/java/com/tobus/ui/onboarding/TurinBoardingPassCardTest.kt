@@ -53,6 +53,25 @@ class TurinBoardingPassCardTest {
     fun `printed texts stay whole on a narrow ticket in Liquid Glass`() =
         assertTextsAreWhole(AppVisualStyle.LIQUID_GLASS)
 
+    @Test
+    fun `zero notch shape returns native Outline Rounded and nonzero keeps Generic`() {
+        val density = Density(2f)
+        val size = androidx.compose.ui.geometry.Size(600f, 340f)
+        val flat = TurinTicketShape(cornerRadius = 22.dp, notchRadius = 0.dp)
+            .createOutline(size, androidx.compose.ui.unit.LayoutDirection.Ltr, density)
+        assertTrue("Expected Outline.Rounded when notchRadius is 0.dp, got $flat", flat is androidx.compose.ui.graphics.Outline.Rounded)
+
+        val notched = TurinTicketShape(cornerRadius = 22.dp, notchRadius = 10.dp)
+            .createOutline(size, androidx.compose.ui.unit.LayoutDirection.Ltr, density)
+        assertTrue("Expected Outline.Generic when notchRadius > 0.dp, got $notched", notched is androidx.compose.ui.graphics.Outline.Generic)
+
+        val flatBounds = buildTurinTicketPath(size, cornerRadiusPx = 44f, notchRadiusPx = 0f, perforationFraction = 0.7f).getBounds()
+        assertEquals(0f, flatBounds.left, 0.5f)
+        assertEquals(0f, flatBounds.top, 0.5f)
+        assertEquals(600f, flatBounds.right, 0.5f)
+        assertEquals(340f, flatBounds.bottom, 0.5f)
+    }
+
     private fun assertTextsAreWhole(style: AppVisualStyle) {
         composeRule.setContent {
             ToBusTheme(visualStyle = style, darkThemeOverride = true) {
