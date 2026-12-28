@@ -599,7 +599,7 @@ internal fun StopArrivalLineCard(
                         .heightIn(min = 48.dp)
                         .glassInteractive(
                             bellInteraction,
-                            hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                            hapticKind = if (playHaptics) LightHapticKind.SELECT_BUS else null,
                         ) {
                             onQuickAlertLineClick(lineCode, headsign, lineArrivals)
                         }
@@ -857,7 +857,7 @@ private fun LineTimetableButton(
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .glassInteractive(
                 interactionSource,
-                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                hapticKind = if (playHaptics) LightHapticKind.SELECT_BUS else null,
                 onClick = onClick,
             )
             .semantics { contentDescription = description }
@@ -947,7 +947,7 @@ internal fun StopLineTimetableEntryChip(
             .heightIn(min = 48.dp)
             .glassInteractive(
                 interactionSource,
-                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                hapticKind = if (playHaptics) LightHapticKind.SELECT_BUS else null,
                 onClick = onClick,
             )
             .then(

@@ -604,7 +604,7 @@ internal fun SelectedStopArrivalsCard(
                                         .heightIn(min = 48.dp)
                                         .glassInteractive(
                                             emptyTimetableInt,
-                                            hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
+                                            hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SELECT_BUS else null,
                                         ) {
                                             onOpenLineTimetableClick(onlyLine, shortTerminus.takeIf { onlyLine == fallbackLine }, emptyList())
                                         }

@@ -1306,12 +1306,17 @@ private object ToBusHapticSynthesizer {
  * [View.performHapticFeedback] fallbacks while automatically respecting system settings.
  */
 fun performLightHaptic(view: View, kind: LightHapticKind) {
+    lastLightHapticKind = kind
     noteHapticRequest()
     ToBusHapticSynthesizer.play(view, kind)
 }
 
 /** Haptics asked so far, even if the phone has them off. Main thread only, like every tap. */
 internal var lightHapticRequests: Int = 0
+    private set
+
+/** Last haptic kind requested through [performLightHaptic], for deterministic unit/Compose assertions. */
+internal var lastLightHapticKind: LightHapticKind? = null
     private set
 
 /**

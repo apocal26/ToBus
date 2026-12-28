@@ -140,7 +140,7 @@ internal fun LineNoticeMark(notice: ServiceAlertInfo, lineCode: String, playHapt
             .size(width = 36.dp, height = 48.dp)
             .glassInteractive(
                 interactionSource = remember(lineCode) { MutableInteractionSource() },
-                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                hapticKind = if (playHaptics) LightHapticKind.SELECT_BUS else null,
                 onClick = onClick,
             )
             .semantics { contentDescription = description }
