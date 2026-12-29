@@ -10,6 +10,7 @@ import com.tobus.data.model.LineSummary
 import com.tobus.data.model.LiveFeedSnapshot
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.DrawnDetour
+import com.tobus.data.model.DetoursDrivenNoMore
 import com.tobus.data.model.DrawnDetours
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
@@ -711,11 +712,14 @@ class GttRealtimeRepository private constructor(context: Context) {
     fun lastKnownAlertsOrNull(): List<ServiceAlertInfo>? =
         if (lastAlertsFetchMillis > 0L) cachedAlerts else null
 
+    private val detoursDrivenNoMore = DetoursDrivenNoMore()
+
     /** The detours the vehicles are driving whose notice GTT still publishes; empty while the function is off. */
     suspend fun drawnDetours(nowMillis: Long = System.currentTimeMillis()): List<DrawnDetour> {
         if (!DetourFeed.isEnabled(appContext)) return emptyList()
         val alerts = lastKnownAlertsOrNull()?.let { it + longRunningAlertsFlow.value }
-        return DrawnDetours.stillAnnounced(DetourFeed.current(appContext, nowMillis), alerts, nowMillis / 1000L)
+        val announced = DrawnDetours.stillAnnounced(DetourFeed.current(appContext, nowMillis), alerts, nowMillis / 1000L)
+        return detoursDrivenNoMore.without(announced, lastSnapshot?.allVehicles.orEmpty())
     }
 
     suspend fun fetchServiceAlertsNow(): List<ServiceAlertInfo>? = withContext(Dispatchers.IO) {

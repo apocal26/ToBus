@@ -4,9 +4,11 @@ A vehicle can leave its route for many reasons (depot, breakdown, a driver's mis
 for that line AND the streets the vehicles drive are the streets the notice names.
 """
 import collections
+import datetime
 import re
 import struct
 import unicodedata
+import zoneinfo
 
 Notice = collections.namedtuple("Notice", "id routes title text periods")
 
@@ -92,7 +94,16 @@ DETOUR = re.compile(r"devia|prosegu|percors[oi] (?:alternativ|modificat)|non tra
 # the wrong hour sends people to the wrong stop. These keep the plain notice. A date ("mercoledi' 16 settembre") is not a repetition.
 PART_TIME = re.compile(
     r"\btutti i (?:giorni|lunedi|martedi|mercoledi|giovedi|venerdi|sabat|festiv|feriali)|\bogni\b|\bnei giorni\b|\bnelle (?:sole )?giornate\b"
-    r"|\bnelle ore\b|\bserali\b|\bnotturn|\bscolastic|\bmercato\b|dalle ore [\d.:]+ (?:circa )?alle (?:ore )?[\d.:]+", re.I)
+    r"|\bnelle ore\b|\bserali\b|\bnotturn|\bscolastic|\bmercato\b", re.I)
+HOURS = re.compile(r"dalle ore (\d{1,2})(?:[.:](\d\d))? (?:circa )?alle (?:ore )?(\d{1,2})(?:[.:](\d\d))?")
+
+# Works of one day only, "Martedi' 29 dicembre 2026 dalle ore 7.00 alle ore 18.00": the hours say when, they do not repeat. That day the STAR 1
+# drove its detour from 8:49 to 17:13 and was back on its route after 18. Shorter works are left to the plain notice: over before they are seen.
+MONTHS = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+DATE = re.compile(r"\b(\d{1,2})\W? (" + "|".join(MONTHS) + r")(?: (\d{4}))?\b")
+SINCE = re.compile(r"\b(?:da|dal|dall|fino al?|sino al?|al?)\b[^.\d]{0,14}$")  # "da sabato 24 ottobre dalle 17.30 alle 6": every day since then
+MIN_HOURS = 4
+ROME = zoneinfo.ZoneInfo("Europe/Rome")
 
 
 def plain(s):
@@ -100,11 +111,39 @@ def plain(s):
     return "".join(c for c in s if not unicodedata.combining(c))
 
 
+def one_day(text):
+    """(start, end) of a notice about a few hours of a single day, or None. [text] is [plain]."""
+    dates, hours = list(DATE.finditer(text)), list(HOURS.finditer(text))
+    if len(dates) != 1 or len(hours) != 1 or not dates[0][3] or SINCE.search(text[:dates[0].start()]):
+        return None
+    if not 0 <= hours[0].start() - dates[0].end() <= 3:
+        return None
+    h1, m1, h2, m2 = (int(x or 0) for x in hours[0].groups())
+    try:
+        day = datetime.datetime(int(dates[0][3]), MONTHS.index(dates[0][2]) + 1, int(dates[0][1]), tzinfo=ROME)
+        start, end = day.replace(hour=h1, minute=m1), day.replace(hour=h2, minute=m2)
+    except ValueError:  # "31 aprile", "ore 24"
+        return None
+    return (start.timestamp(), end.timestamp()) if end.timestamp() - start.timestamp() >= MIN_HOURS * 3600 else None
+
+
 def may_detour(notice, now):
     if notice.periods and not any(a <= now <= b for a, b in notice.periods):
         return False
     text = plain(notice.title + ". " + notice.text)
-    return bool(DETOUR.search(text)) and not PART_TIME.search(text)
+    if not DETOUR.search(text) or PART_TIME.search(text):
+        return False
+    if HOURS.search(text):
+        day = one_day(text)
+        return day is not None and day[0] <= now <= day[1]
+    return True
+
+
+def ends(notice, now):
+    """When the detour is over according to the notice, 0 when it does not say."""
+    until = max((e for b, e in notice.periods if e and (b or 0) <= now), default=0)
+    day = one_day(plain(notice.title + ". " + notice.text))
+    return min(until or int(day[1]), int(day[1])) if day else until
 
 
 # --------------------------------------------------------------------------------------------------------------- street names

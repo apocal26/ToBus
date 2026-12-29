@@ -43,7 +43,7 @@ data class DetourAtStop(val lineCode: String, val kind: Kind) {
 }
 
 object DrawnDetours {
-    /** The check runs five times a day: after two days without it, better GTT's plain notice than an old drawing. */
+    /** The check runs seven times a day: after two days without it, better GTT's plain notice than an old drawing. */
     private const val MAX_FILE_AGE_SECONDS = 48L * 3600L
 
     /** Some lines do not run at the weekend or at Christmas: their detour is not seen for days, and is still there after. */
@@ -133,7 +133,7 @@ object DrawnDetours {
     }
 
     /** Metres along [route] of its point nearest to [p] (after [from]) and how far that is. */
-    private fun alongAndAway(p: GeoPoint, route: List<GeoPoint>, from: Double = 0.0): Pair<Double, Double> {
+    internal fun alongAndAway(p: GeoPoint, route: List<GeoPoint>, from: Double = 0.0): Pair<Double, Double> {
         val metersPerLon = 111_195.0 * cos(Math.toRadians(p.lat))
         fun x(q: GeoPoint) = (q.lon - p.lon) * metersPerLon
         fun y(q: GeoPoint) = (q.lat - p.lat) * 111_195.0

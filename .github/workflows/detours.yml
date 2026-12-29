@@ -7,16 +7,20 @@ name: Detours
 on:
   schedule:
     # UTC. Odd minutes: at the full hour GitHub is crowded and skips runs. A late or missing run does no harm.
+    # Every two hours of the day, 80 minutes each: works of a single day must appear, and go, before it is over. On the recordings of
+    # 27-29/12/2026 line 68+ was drawn by 9:40 of the first working day and STAR 1 on its only day; with 50 minutes, at 17 and never.
     - cron: '13 5 * * *'
-    - cron: '13 8 * * *'
+    - cron: '13 7 * * *'
+    - cron: '13 9 * * *'
     - cron: '13 11 * * *'
+    - cron: '13 13 * * *'
     - cron: '13 15 * * *'
     - cron: '13 17 * * *'
   workflow_dispatch:
     inputs:
       minutes:
         description: 'Minutes to watch the vehicles'
-        default: '50'
+        default: '80'
       empty:
         description: 'Emergency: publish no detours at all, at once'
         type: boolean
@@ -38,7 +42,7 @@ concurrency:
 jobs:
   detours:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -57,7 +61,7 @@ jobs:
       - name: Watch the vehicles
         env:
           # On a push only a short trial, to see that everything answers
-          MINUTES: ${{ github.event_name == 'push' && '3' || inputs.minutes || '50' }}
+          MINUTES: ${{ github.event_name == 'push' && '3' || inputs.minutes || '80' }}
           EMPTY: ${{ inputs.empty && '--empty' || '' }}
         run: python3 tools/detours/run.py --state .detours --out "$RUNNER_TEMP/detours.json" --minutes "$MINUTES" $EMPTY
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The job behind the drawn detours: watches GTT's vehicles for a while and writes detours.json for the app.
 
-    run.py --state DIR --out detours.json [--minutes 50]         the real thing (GitHub Actions, see docs/DEVIAZIONI.md)
+    run.py --state DIR --out detours.json [--minutes 80]         the real thing (GitHub Actions, see docs/DEVIAZIONI.md)
     run.py --state DIR --out detours.json --replay TRACE --alerts FILE --at EPOCH    the same on a recording
 
 It needs no key and no account: GTT's open data and OpenStreetMap. What it remembers between two runs is in DIR (positions of the last days
@@ -320,7 +320,7 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
             out.append({
                 "id": hashlib.sha1(f"{line}{direction}{best.id}{d.start // 100}".encode()).hexdigest()[:12],
                 "line": table.name[line], "route": line, "direction": int(direction), "notice": best.id,
-                "until": max((e for b, e in best.periods if e and (b or 0) <= now), default=0),
+                "until": notices.ends(best, now),
                 "seen": max(p.time for p in d.supporters), "vehicles": vehicles, "passages": len(d.supporters),
                 "path": [list(engine.latlon(p)) for p in simplify(d.line.points)],
                 "replaced": [list(engine.latlon(p)) for p in simplify(d.route.cut(d.start, d.end))],
@@ -334,7 +334,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--minutes", type=float, default=50)
+    ap.add_argument("--minutes", type=float, default=80)
     ap.add_argument("--replay", nargs="*", default=[])
     ap.add_argument("--alerts")
     ap.add_argument("--gtfs")

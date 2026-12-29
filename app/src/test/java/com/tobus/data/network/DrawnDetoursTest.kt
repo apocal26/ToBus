@@ -1,11 +1,14 @@
 package com.tobus.data.network
 
 import androidx.test.core.app.ApplicationProvider
+import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.DetourAtStop
+import com.tobus.data.model.DetoursDrivenNoMore
 import com.tobus.data.model.DrawnDetours
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.components.buildDetourFeatureCollection
 import com.tobus.ui.screens.detourStopText
@@ -125,7 +128,7 @@ class DrawnDetoursTest {
     }
 
     @Test
-    fun theFileIsAskedEveryTwoHoursAndTheLastOneStaysIfGitHubFails() {
+    fun theFileIsAskedEveryHalfHourAndTheLastOneStaysIfGitHubFails() {
         val answers = listOf("200 OK" to file(), "500 Error" to "")
         val asked = java.util.concurrent.atomic.AtomicInteger()
         java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress()).use { server ->
@@ -144,10 +147,10 @@ class DrawnDetoursTest {
             val url = "http://127.0.0.1:${server.localPort}/detours.json"
             fun at(seconds: Long) = runBlocking { DetourFeed.current(context, seconds * 1000L, url).size }
             assertEquals(1, at(now))
-            assertEquals(1, at(now + 3600))
+            assertEquals(1, at(now + 29 * 60))
             assertEquals(1, asked.get())
-            assertEquals(1, at(now + 3 * 3600))
-            assertEquals(1, at(now + 3 * 3600 + 60))
+            assertEquals(1, at(now + 31 * 60))
+            assertEquals(1, at(now + 31 * 60 + 60))
             assertEquals("a failure is not tried again at once", 2, asked.get())
         }
     }
@@ -159,5 +162,36 @@ class DrawnDetoursTest {
         ToBusPreferences.getInstance(context).setDetourTrialEnabled(true)
         assertTrue(DetourFeed.isEnabled(context))
         ToBusPreferences.getInstance(context).setDetourTrialEnabled(false)
+    }
+
+    private fun bus(id: String, lat: Double, lon: Double, at: Long, direction: Int? = 0, line: String = "94") = BusVehicle(
+        entityId = id, vehicleId = id, label = id, lineCode = line, rawRouteId = "${line}U", tripId = null, latitude = lat, longitude = lon,
+        bearing = null, speedKmh = null, directionId = direction, timestampSeconds = at, stopId = null, status = VehicleStopStatus.IN_TRANSIT_TO,
+    )
+
+    /** What lines 42 and STAR 1 did on 28 and 29/12/2026: works over, notice still there, buses on their normal route. */
+    @Test
+    fun aVehicleBackOnTheNormalRouteTakesTheDrawingAway() {
+        val detours = parse(file())
+        val watch = DetoursDrivenNoMore()
+        assertEquals("one position proves nothing", 1, watch.without(detours, listOf(bus("1", 45.0720, 7.65, now))).size)
+        assertEquals("200 m further on", 0, watch.without(detours, listOf(bus("1", 45.0702, 7.65, now + 40))).size)
+        assertEquals("it stays away", 0, watch.without(detours, emptyList()).size)
+        assertEquals("a later file has seen it driven again", 1, watch.without(parse(file(seen = now + 3600)), emptyList()).size)
+    }
+
+    @Test
+    fun whatProvesNothingLeavesTheDrawing() {
+        fun after(vararg seen: BusVehicle): Int {
+            val watch = DetoursDrivenNoMore()
+            return seen.map { watch.without(parse(file()), listOf(it)).size }.last()
+        }
+        assertEquals("the other direction, not said", 1, after(bus("1", 45.0702, 7.65, now, null), bus("1", 45.0720, 7.65, now + 40, null)))
+        assertEquals("the other direction, said", 1, after(bus("1", 45.0720, 7.65, now, 1), bus("1", 45.0702, 7.65, now + 40, 1)))
+        assertEquals("standing still", 1, after(bus("1", 45.0720, 7.65, now), bus("1", 45.07195, 7.65, now + 40)))
+        assertEquals("driving the detour", 1, after(bus("1", 45.0720, 7.655, now), bus("1", 45.0702, 7.655, now + 40)))
+        assertEquals("another line", 1, after(bus("1", 45.0720, 7.65, now, line = "9"), bus("1", 45.0702, 7.65, now + 40, line = "9")))
+        assertEquals("two vehicles, one position each", 1, after(bus("1", 45.0720, 7.65, now), bus("2", 45.0702, 7.65, now + 40)))
+        assertEquals("ten minutes apart", 1, after(bus("1", 45.0720, 7.65, now), bus("1", 45.0702, 7.65, now + 600)))
     }
 }

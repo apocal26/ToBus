@@ -6,10 +6,10 @@ GTT annuncia le deviazioni solo a parole. ToBus ne disegna il percorso guardando
 
 ## Come funziona
 
-1. **Un controllo su GitHub** (`.github/workflows/detours.yml`) parte cinque volte al giorno, segue per 50 minuti le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni.
+1. **Un controllo su GitHub** (`.github/workflows/detours.yml`) parte ogni due ore dalle 6 alle 18, segue per 80 minuti le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni.
 2. **I mezzi disegnano** (`engine.py`): quando lasciano il percorso normale e lo riprendono più avanti, la strada fatta viene ricostruita sulle vie di OpenStreetMap e sui percorsi delle altre linee GTT.
 3. **L'avviso conferma** (`notices.py`): si pubblica solo ciò che supera tutte le regole qui sotto.
-4. Il risultato è un piccolo file, `detours.json`, nel ramo `detours-data`. **L'app** lo legge al massimo ogni due ore.
+4. Il risultato è un piccolo file, `detours.json`, nel ramo `detours-data`. **L'app** lo legge al massimo ogni mezz'ora.
 
 Nessuna chiave, nessuna intelligenza artificiale, nessun credito: solo Python senza librerie aggiuntive.
 
@@ -18,9 +18,10 @@ Nessuna chiave, nessuna intelligenza artificiale, nessun credito: solo Python se
 | Regola | Dove |
 |---|---|
 | Almeno 3 mezzi diversi, nessun tratto non visto oltre 120 m | `engine.py` |
-| Un avviso GTT attivo sulla linea, non a orario o a giorni ("tutti i mercoledì") | `notices.may_detour` |
+| Un avviso GTT attivo sulla linea, non a giorni o a ore che si ripetono ("tutti i mercoledì"). I lavori di un solo giorno, da almeno 4 ore, valgono nelle loro ore | `notices.may_detour` |
 | Almeno metà della strada nuova su vie nominate nell'avviso | `run.NAMED` |
 | Almeno 5 degli ultimi 6 passaggi la percorrono: a lavori finiti sparisce anche se GTT non lo dice | `run.in_force` |
+| Nessun mezzo visto dal telefono sul tratto lasciato fuori: basta uno che ci avanzi di 80 m e il disegno sparisce subito | `DetoursDrivenNoMore` |
 | File di meno di 48 ore, deviazione vista negli ultimi 7 giorni, avviso ancora pubblicato | `DrawnDetours` |
 | Gli estremi toccano il percorso mostrato e questo non la contiene già | `DrawnDetours.fitting` |
 
@@ -36,13 +37,31 @@ La strada deviata tiene il **colore del suo verso**, con un bordo rosso e frecce
 - **Servita per ora** (✓ su verde): lo scrive GTT nell'avviso.
 - **Non confermata** (? su bianco): fermata di altre linee sul lato giusto della strada nuova. Mai chiamarla "servita": una sosta non lo prova, perché i mezzi si fermano spesso anche ai semafori.
 
-## Misure (mezzi veri del 25/12/2026, giorno festivo)
+## Misure
+
+### Deviazioni vere (registrazioni del 27, 28 e 29/12/2026, tutta la rete)
+
+Rifacendo passare tre giorni interi di posizioni negli stessi orari del controllo su GitHub:
+
+| Linea | Che cosa è successo davvero | Che cosa si pubblica |
+|---|---|---|
+| 68+ | Largo Dora Firenze e corso Regio Parco al posto del ponte, nei due feriali | Da lunedì alle 9:40 a martedì sera: 10 mezzi, 22 passaggi, 94% su vie nominate da GTT, nessun mezzo sul percorso normale |
+| VE1 e 42 | Via De Sanctis e via Monginevro, domenica; finita lunedì mattina | VE1 domenica pomeriggio, poi più nulla. La 42 ha avuto troppo pochi mezzi nelle ore seguite |
+| STAR 1 | Corso Vittorio e via XX Settembre, solo martedì dalle 7 alle 18 | Martedì alle 17:40; sparisce alle 18 |
+
+- **Nessuna deviazione falsa** in 20 pubblicazioni simulate. Senza la regola dell'avviso sarebbero uscite la 72 e la 43, che hanno solo varianti di percorso non scritte nell'orario.
+- **Quasi tutte le altre annunciate** (2, 6, 27, 63, 66, 68, 75) sono già nel percorso ufficiale GTT: la mappa normale è giusta e non c'è nulla da disegnare. Vedere poche deviazioni è quindi normale.
+- **Spegnimento dal telefono:** mai scattato per errore in tre giorni sulla 68+; sulla 42 alle 11:10 del lunedì in cui i lavori sono finiti, sulla STAR 1 alle 18:32. Se il tratto lasciato fuori è corto (68+: 116 m) può non accorgersene: allora decide il controllo successivo.
+- **Un solo autobus con il segnale disturbato** aveva fatto girare la 68+ attorno a un isolato: ora chi è visto sul percorso normale non può confermare un disegno che passa altrove (`engine.judge`).
+- **Fermate non confermate, perché 18 m:** nell'orario GTT, tra le fermate sul lato giusto della strada, quelle entro 15 m sono della linea 94 volte su 100, quelle tra 18 e 24 m una su sei. Allargare aggiungerebbe quasi solo fermate dietro l'angolo.
+
+### Prove con risposta nota (mezzi veri del 25/12/2026, giorno festivo)
 
 - Circa 540 casi con risposta nota (al motore si dà un percorso normale falso): 495 disegni giusti; 14 in cui è il tracciato GTT a non coincidere con i mezzi; 25 che finiscono un po' prima; 7 non trovati; 2 sbagliati di circa 50 m.
 - 118 percorsi regolari per tutto il giorno: 2 falsi allarmi, entrambi senza un avviso e quindi non pubblicabili.
 - Fermate provvisorie: su 353 indicate, 332 servite davvero (94%).
 
-**Da verificare nei feriali.** I casi con risposta nota non sono deviazioni reali: di queste, nei giorni festivi, non ne è stata pubblicata nessuna. Dal 28/12 circolano 2, 6, 27, 50, 63, 66, 68 e 75. Le linee 91, 92 e 94 riprendono solo il 4/1/2027 con 6-8 corse al giorno: per raccogliere tre mezzi possono servire diversi giorni.
+**Limiti noti.** Le linee con pochi mezzi (91, 92, 94: 6-8 corse al giorno) possono richiedere giorni per raccoglierne tre. I percorsi limitati, dove il mezzo torna indietro prima del capolinea, non si disegnano: resta l'avviso GTT.
 
 ## Manutenzione
 
@@ -51,7 +70,7 @@ Di norma **niente**. Ogni esecuzione si vede nella scheda *Actions* del reposito
 - **Parte da sola solo dal ramo `main`.** Sui rami `chore/**` fa una prova di 3 minuti quando cambia il codice, senza pubblicare.
 - **Un'esecuzione rossa ogni tanto** non è un problema: resta il file precedente. L'errore è scritto nella pagina dell'esecuzione. Se fallisce per più di due giorni le deviazioni spariscono dall'app, e basta.
 - **GitHub sospende i controlli dopo 60 giorni senza attività nel repository.** I commit del controllo dovrebbero contare come attività, ma non è garantito: se si ferma, *Actions › Detours › Enable workflow*.
-- **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency". L'app si aggiorna entro due ore, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
+- **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency". L'app si aggiorna entro mezz'ora, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
 - **Accendere la funzione per tutti:** `IS_ON = true` in `DetourFeed.kt` e una nuova versione dell'app.
 
 Provare sul PC:

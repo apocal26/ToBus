@@ -1,5 +1,6 @@
 """python3 -m unittest discover tools/detours. The data are real: line 68 on 25/12/2026, whose detour GTT has put in its own timetable, so
 that the right answer is known. Here GTT's old route plays the normal one."""
+import datetime
 import gzip
 import json
 import os
@@ -101,6 +102,19 @@ class Notices(unittest.TestCase):
                      "Da sabato 24 ottobre 2026 dalle ore 17.30 alle ore 6.00.",
                      "sino a nuove comunicazioni le corse serali dopo ore 20.00."):
             self.assertFalse(notices.may_detour(self.notice(text), 0), text)
+
+    def test_works_of_a_single_day_count_only_in_their_hours(self):
+        """STAR 1 of 29/12/2026: announced from the 27th, driven that day from 8:49 to 17:13, back on its route after 18."""
+        n = self.notice("Martedi\u2019 29 dicembre 2026 dalle ore 7.00 alle ore 18.00 circa da via Accademia Albertina angolo via Dei Mille devia per "
+                        "via Accademia Albertina, corso Vittorio Emanuele II, via XX Settembre, corso Matteotti, percorso regolare.",
+                        "Linea Star 1 deviata in direzione via Bixio.", [(1798354800, 1798567200)])
+        at = lambda day, hour: int(datetime.datetime(2026, 12, day, hour, 30, tzinfo=run.ROME).timestamp())
+        self.assertEqual([False, False, True, True, False],
+                         [notices.may_detour(n, at(*x)) for x in ((28, 12), (29, 6), (29, 9), (29, 17), (29, 18))])
+        self.assertEqual(at(29, 18) - 1800, notices.ends(n, at(29, 12)), "not 19:00, the end of the notice")
+        for text in ("Martedi' 29 dicembre 2026 dalle ore 9.00 alle ore 11.00 devia", "Da martedi' 29 dicembre 2026 dalle ore 7.00 alle ore 18.00 devia",
+                     "Da giovedi' 7 a venerdi' 29 gennaio 2027 dalle ore 8:00 alle ore 17:00 devia", "Domenica 31 aprile 2026 dalle ore 7 alle ore 18 devia"):
+            self.assertFalse(any(notices.may_detour(self.notice(text), at(29, h)) for h in range(24)), text)
 
     def test_expired_notices_do_not_count(self):
         self.assertFalse(notices.may_detour(self.notice("deviata", periods=[(10, 20)]), 30))
