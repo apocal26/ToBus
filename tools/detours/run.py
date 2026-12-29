@@ -297,7 +297,8 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
         if ways is None:
             continue
         network = street_network(box, ways, table, line)
-        for d in engine.detours(found, routes[0], network):
+        why = []
+        for d in engine.detours(found, routes[0], network, why=why):
             driven = streets_driven(d, ways)
             total = sum(driven.values()) or 1
             best = max(notes, key=lambda n: sum(m for s, m in driven.items() if notices.names_street(n.text, s)))
@@ -307,6 +308,7 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
             log(f"{line} dir {direction}: {vehicles} vehicles, {len(d.supporters)} passages, {normal} on the normal route, hole {d.hole:.0f} m, "
                 f"named {named:.0%}, in force {holds} | " + ", ".join(f"{s or '?'} {m} m" for s, m in driven.most_common(6)))
             if named < NAMED or not holds:
+                log("   not published: " + ("the vehicles are back on the normal route" if named >= NAMED else f"the notice names less than {NAMED:.0%} of these streets"))
                 continue
             added, off, every = notices.stop_numbers(best)
             added, off = resolve_stop_ids(added, table.stop), resolve_stop_ids(off, table.stop)
@@ -315,6 +317,8 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
             # A terminus ("CAP") is where another line waits, not a stop for whoever drives past
             others = [(s, v[0]) for s, v in table.stop.items()
                       if not v[2].upper().endswith(" CAP") and any(table.kind[r] == table.kind[line] and r != line for r in table.used_by.get(s, ()))]
+            for s, metres in stops.near_misses(d, others, mine, off):
+                log(f"   stop not shown: {table.stop[s][1]} {table.stop[s][2]}, {metres:.0f} m from the new road")
             show = lambda s: {"id": s, "code": table.stop[s][1], "name": table.stop[s][2],
                               "at": list(engine.latlon(table.stop[s][0]))}
             out.append({
@@ -327,6 +331,8 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
                 "skipped": [show(s) for s in stops.skipped(d, own, off)],
                 "extra": [{**show(e.stop), "declared": e.declared} for e in stops.extra(d, others, mine, added, off, every)],
             })
+        for reason in why:
+            log(f"{line} dir {direction}: {reason}")
     return out
 
 

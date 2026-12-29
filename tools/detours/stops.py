@@ -32,6 +32,16 @@ def skipped(detour, own_stops, named_off=()):
     return out
 
 
+def near_misses(detour, candidates, own, off=(), limit=35):
+    """(stop, metres) on the right of the new road, but further than [extra] accepts. Only for the log: whoever checks a detour looks at these."""
+    out = []
+    for stop, p in candidates:
+        d, m = detour.line.nearest(p)
+        if stop not in own and stop not in off and 18 <= d < limit and 15 < m < detour.line.length - 15 and detour.route.distance(p) > 35 and side(detour.line, m, p) < 0:
+            out.append((stop, d))
+    return sorted(out, key=lambda x: x[1])
+
+
 def extra(detour, candidates, own, added=(), off=(), every=False):
     """Stops along the new road. [candidates]: (stop, point) of other lines driven by the same kind of vehicle. [own]: the line's stops.
 

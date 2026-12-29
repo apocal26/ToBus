@@ -40,6 +40,16 @@ class Drawing(unittest.TestCase):
         self.assertTrue(found(two))
         self.assertEqual([], engine.detours(found(two), NORMAL, STREETS))
 
+    def test_the_log_says_why_nothing_is_drawn(self):
+        # Asking for the reasons changes nothing of what is drawn
+        ways = lambda **k: [d.line.points for d in engine.detours(found(TRACKS), NORMAL, STREETS, **k)]
+        self.assertEqual(ways(), ways(why=[]))
+        why, everyone = [], len({p.vehicle for p in found(TRACKS)})
+        self.assertEqual([], engine.detours(found(TRACKS), NORMAL, STREETS, everyone + 1, why))
+        self.assertEqual([], why)  # too few vehicles to even try: run.py says so by itself
+        self.assertEqual([], engine.detours(found(TRACKS), NORMAL, engine.Streets([]), why=why))
+        self.assertIn("agree on nothing", why[0])
+
     def test_the_other_direction_does_not_count(self):
         back = engine.Path(NORMAL.points[::-1])
         for d in engine.detours(found(TRACKS), NORMAL, STREETS):
@@ -70,6 +80,14 @@ class Stops(unittest.TestCase):
         shown = {codes[e.stop] for e in stops.extra(d, others, set())}
         self.assertTrue(shown)
         self.assertLessEqual(shown, set(DATA["served"]))
+        # one moved 25 m to the right of the road is not shown, but the log names it
+        x, y = d.line.at(d.line.length / 2)
+        (ax, ay), (bx, by) = d.line.at(d.line.length / 2 - 5), d.line.at(d.line.length / 2 + 5)
+        n = ((bx - ax) ** 2 + (by - ay) ** 2) ** .5
+        right = lambda m: (x + (by - ay) / n * m, y - (bx - ax) / n * m)
+        near = lambda *a, **k: [s for s, _ in stops.near_misses(d, *a, **k)]
+        self.assertEqual(["far"], near([("on it", right(8)), ("far", right(25)), ("too far", right(60)), ("other side", right(-25))], set()))
+        self.assertEqual([], near([("far", right(25))], {"far"}))
         # positions alone never confirm a stop
         self.assertFalse(any(e.declared for e in stops.extra(d, others, set())))
 

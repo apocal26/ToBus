@@ -432,11 +432,11 @@ def assess(route, drawn, found):
     return Detour(route, start, end, line, names, supporters, hole(line, route, seen)), sum(far) / max(1, len(far))
 
 
-def detours(found, route, streets, vehicles=MIN_VEHICLES):
-    """The detours driven by at least [vehicles] different vehicles, the most driven first."""
+def detours(found, route, streets, vehicles=MIN_VEHICLES, why=None):
+    """The detours driven by at least [vehicles] different vehicles, the most driven first. [why]: a list that gets what was left out."""
     out, left = [], list(found)
     while len({p.vehicle for p in left}) >= vehicles:
-        best, tried = None, set()
+        best, tried, near = None, set(), None
         for seed in left[-12:]:
             group = [p for p in left if similar(seed, p)]
             key = tuple(id(p) for p in group)
@@ -449,9 +449,13 @@ def detours(found, route, streets, vehicles=MIN_VEHICLES):
                 n = len({p.vehicle for p in detour.supporters})
                 # Two parallel streets can both be within reach of the positions: the nearer one is the right one
                 rank = (n, -round(far / 3), -detour.line.length)
+                near = max(near or (0, 0), (n, -detour.hole))
                 if n >= vehicles and detour.hole <= MAX_HOLE and (best is None or rank > best[0]):
                     best = (rank, detour)
         if not best:
+            if why is not None:
+                left_out = f"at most {near[0]} vehicles on one way, hole {-near[1]:.0f} m" if near else "their stretches have nothing in common, or no street follows them"
+                why.append(f"{len(left)} passages of {len({p.vehicle for p in left})} vehicles agree on nothing: {left_out}")
             break
         out.append(best[1])
         used = {id(p) for p in best[1].supporters}
