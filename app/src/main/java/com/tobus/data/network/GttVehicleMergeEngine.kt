@@ -845,6 +845,7 @@ internal object GttVehicleMergeEngine {
             val winnerMoving = if (incomingWins) vMoving else existingMoving
             val loserStuck = if (incomingWins) existingStuck else vStuck
             val loserImplausible = if (incomingWins) existingImplausible else vImplausible
+            val winnerImplausible = if (incomingWins) vImplausible else existingImplausible
             val movingBeatStuckHere = winRule == "moving_beats_stuck" && winnerMoving && loserStuck
             val loserStaleDiverged = (loserFrozen || movingBeatStuckHere || loserImplausible || winRule == "gtt_official_guarded") && coordsDiverge
 
@@ -903,8 +904,11 @@ internal object GttVehicleMergeEngine {
                 loserTrip != null &&
                 !winnerTrip.equals(loserTrip, ignoreCase = true)
 
+            // Two sources that agree with each other and not with the last pose prove that the pose was wrong: they still confirm each other.
+            // Tram 8008, 29/12/2026: BusOne stood still for two minutes and, with GTT left out here, beat MaTO and GTT 1.3 km further on.
+            val bothDisagreeWithLastPose = winnerImplausible && loserImplausible && winner.sourceName != loser.sourceName
             val loserCanCorroborateSameLine = !loserFrozen &&
-                !loserImplausible &&
+                (!loserImplausible || bothDisagreeWithLastPose) &&
                 (!rawBearingsOppose || distMeters < 250.0) &&
                 distMeters <= SAME_LINE_CORROBORATION_MAX_DIST_METERS
 

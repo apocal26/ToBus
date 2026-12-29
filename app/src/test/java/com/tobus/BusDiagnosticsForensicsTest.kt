@@ -1308,5 +1308,62 @@ class BusDiagnosticsForensicsTest {
         assertEquals(45.06324, mergedMatoGttGuard.latitude, 0.0001)
         assertEquals(0, mergedMatoGttGuard.directionId)
     }
-}
 
+    /**
+     * Tram 8008 of line 4, 29/12/2026 from 11:41: BusOne stood still at 45.1159 for two minutes while GTT and MaTO, 241 m apart, had it over
+     * a kilometre further on (the recording of GTT's feed says they were right). Each of the two looked impossible next to the last pose, which
+     * was BusOne's, so they no longer confirmed each other and BusOne won again at every poll.
+     */
+    @Test
+    fun mergeEngine_twoSourcesThatAgreeBeatTheOneThatStandsStill() {
+        val poses = HashMap<String, GttVehicleMergeEngine.VehicleKinematicPose>()
+        fun source(name: String, lat: Double, lon: Double, atMillis: Long, ageSec: Long) =
+            makeBus("8008", line = "4", lat = lat, lon = lon, sourceName = name, sources = setOf(name), speedKmh = null)
+                .copy(timestampSeconds = atMillis / 1000L - ageSec, fetchedAtMillis = atMillis, bearing = null)
+        poses["8008"] = GttVehicleMergeEngine.VehicleKinematicPose(
+            lineCode = "4", lat = 45.11590, lon = 7.70920, timestampSeconds = baseNowSec - 13L, observedAtMillis = baseNowMillis - 10_000L,
+            sourceName = "BusOne Proxy", lastPacketFetchedAtMillis = baseNowMillis - 10_000L,
+        )
+        val quarantined = mutableListOf<String>()
+        val shownAt = mutableListOf<Double?>()
+        // Four polls, the tram going north; BusOne never moves
+        for (tick in 0..3) {
+            val now = baseNowMillis + tick * 25_000L
+            val merged = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+                matoVehicles = listOf(source("MaTO Live", 45.12700 + tick * 0.0004, 7.71300, now, 1L)),
+                gttVehicles = listOf(source("GTT Ufficiale", 45.12490 + tick * 0.0004, 7.71350, now, 22L)),
+                busOneVehicles = listOf(source("BusOne Proxy", 45.11590, 7.70920, now, 10L)),
+                nowMillis = now,
+                focusLine = "4",
+                previousPoses = poses,
+            ).single()
+            assertEquals("poll $tick", "MaTO Live", merged.sourceName)
+            assertTrue("poll $tick: GTT confirms MaTO", "GTT Ufficiale" in merged.contributingSources)
+            shownAt += GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(merged), poses, now) { b, _ -> quarantined.add(b.vehicleId) }
+                .singleOrNull()?.latitude
+        }
+        assertTrue("never hidden: $quarantined", quarantined.isEmpty())
+        assertTrue("where the tram really is within two polls: $shownAt", shownAt.drop(1).all { it != null && it > 45.125 })
+    }
+
+    /** The same two sources far apart from each other prove nothing: one alone must not move the vehicle by a kilometre. */
+    @Test
+    fun mergeEngine_twoSourcesFarApartDoNotConfirmEachOther() {
+        fun source(name: String, lat: Double, ageSec: Long) =
+            makeBus("8008", line = "4", lat = lat, lon = 7.70920, ageSec = ageSec, sourceName = name, sources = setOf(name), speedKmh = null).copy(bearing = null)
+        val merged = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(source("MaTO Live", 45.13100, 1L)),
+            gttVehicles = listOf(source("GTT Ufficiale", 45.10100, 22L)),
+            busOneVehicles = listOf(source("BusOne Proxy", 45.11590, 10L)),
+            nowMillis = baseNowMillis,
+            focusLine = "4",
+            previousPoses = mapOf(
+                "8008" to GttVehicleMergeEngine.VehicleKinematicPose(
+                    lineCode = "4", lat = 45.11590, lon = 7.70920, timestampSeconds = baseNowSec - 13L, observedAtMillis = baseNowMillis - 10_000L,
+                    sourceName = "BusOne Proxy", lastPacketFetchedAtMillis = baseNowMillis - 10_000L,
+                ),
+            ),
+        ).single()
+        assertEquals("BusOne Proxy", merged.sourceName)
+    }
+}
