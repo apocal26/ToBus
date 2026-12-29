@@ -10,6 +10,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.map.readableInkOn
 import org.maplibre.android.maps.Style
 import kotlin.math.roundToInt
+import androidx.core.graphics.PathParser
 
 private const val MAX_LANDMARK_SPRITE_SETS = 2
 private const val MAX_TRANSIT_SPRITE_SETS = 3
@@ -37,8 +38,79 @@ internal fun clearMapLibreSpriteCaches() {
     }
 }
 
+/** A place on the map: a 24x24 pictogram (Material Icons, or drawn here) on its own colour. */
+private class LandmarkBadge(val id: String, val fill: String, val glyph: String, val isInverted: Boolean = false)
+
 /**
- * Generates and caches landmark dot bitmaps off the main thread so MapLibre style setup
+ * Square, because round is what moves (vehicles) and where it stops (stops). And never gold or light blue: those are the two directions of
+ * the line, and a gold museum next to a gold route looked like part of it.
+ */
+private val LANDMARK_BADGES = listOf(
+    LandmarkBadge(
+        MapLibreTransitIds.LM_RAIL,
+        "#55647F",
+        "M12,2c-4,0 -8,0.5 -8,4v9.5C4,17.43 5.57,19 7.5,19L6,20.5v0.5h2.23l2,-2L14,19l2,2h2v-0.5L16.5,19c1.93,0 3.5,-1.57 3.5,-3.5L20,6" +
+            "c0,-3.5 -3.58,-4 -8,-4zM7.5,17c-0.83,0 -1.5,-0.67 -1.5,-1.5S6.67,14 7.5,14s1.5,0.67 1.5,1.5S8.33,17 7.5,17zM11,10L6,10L6,6h5v4z" +
+            "M13,10L13,6h5v4h-5zM16.5,17c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z",
+    ),
+    LandmarkBadge(MapLibreTransitIds.LM_METRO, "#C8323C", "M3,20V4h4.4L12,12.6 16.6,4H21v16h-4.2v-8.4L13.4,18h-2.8L7.2,11.6V20z"),
+    LandmarkBadge(MapLibreTransitIds.LM_HOSPITAL, "#C23B4A", "M9,3h6v6h6v6h-6v6H9v-6H3V9h6z", isInverted = true),
+    LandmarkBadge(
+        MapLibreTransitIds.LM_UNIVERSITY,
+        "#7460AE",
+        "M5,13.18v4L12,21l7,-3.82v-4L12,17l-7,-3.82zM12,3L1,9l11,6 9,-4.91V17h2V9L12,3z",
+    ),
+    LandmarkBadge(
+        MapLibreTransitIds.LM_CULTURE,
+        "#9A5B73",
+        "M4,10v7h3v-7H4zM10,10v7h3v-7h-3zM2,22h19v-3H2v3zM16,10v7h3v-7h-3zM11.5,1L2,6v2h19V6l-9.5,-5z",
+    ),
+    // A cup: a ball at this size was only a dot, and a pitch looked like a banknote
+    LandmarkBadge(
+        MapLibreTransitIds.LM_STADIUM,
+        "#3F7F78",
+        "M19,5h-2V3H7v2H5C3.9,5 3,5.9 3,7v1c0,2.55 1.92,4.63 4.39,4.94 0.63,1.5 1.98,2.63 3.61,2.96V19H7v2h10v-2h-4v-3.1" +
+            "c1.63,-0.33 2.98,-1.46 3.61,-2.96C19.08,12.63 21,10.55 21,8V7C21,5.9 20.1,5 19,5zM5,8V7h2v3.82C5.84,10.4 5,9.3 5,8z" +
+            "M19,8c0,1.3 -0.84,2.4 -2,2.82V7h2V8z",
+    ),
+    LandmarkBadge(MapLibreTransitIds.LM_DEFAULT, "#5F6C80", "M12,6a6,6 0 1,0 0.01,0z"),
+)
+
+private fun drawLandmarkBadge(badge: LandmarkBadge, isDark: Boolean, density: Float, dpi: Int): Bitmap {
+    val sizePx = (19f * density).roundToInt().coerceAtLeast(24)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bmp.density = dpi
+    val canvas = Canvas(bmp)
+    val middle = sizePx / 2f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun square(half: Float, radius: Float, color: Int) {
+        paint.color = color
+        val r = radius * density
+        canvas.drawRoundRect(middle - half * density, middle - half * density, middle + half * density, middle + half * density, r, r, paint)
+    }
+    val fill = AndroidColor.parseColor(badge.fill)
+    val paper = if (isDark) AndroidColor.parseColor("#E9EEF6") else AndroidColor.WHITE
+    square(9f, 5.4f, if (isDark) AndroidColor.parseColor("#0F141E") else AndroidColor.WHITE)
+    square(8f, 4.6f, if (badge.isInverted) paper else fill)
+    if (badge.isInverted && !isDark) {
+        // White on a light map: the edge holds it
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.9f * density
+        square(7.6f, 4.3f, fill)
+        paint.style = Paint.Style.FILL
+    }
+    paint.color = if (badge.isInverted) fill else paper
+    val glyph = PathParser.createPathFromPathData(badge.glyph)
+    glyph.fillType = AndroidPath.FillType.EVEN_ODD
+    val scale = 11f * density / 24f
+    canvas.translate(middle - 12f * scale, middle - 12f * scale)
+    canvas.scale(scale, scale)
+    canvas.drawPath(glyph, paint)
+    return bmp
+}
+
+/**
+ * Generates and caches landmark badge bitmaps off the main thread so MapLibre style setup
  * never stalls UI frames on low-end devices.
  */
 internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map<String, Bitmap> {
@@ -48,73 +120,12 @@ internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map
         landmarkSpriteCache[cacheKey]?.let { return it }
     }
 
-    val rim = if (isDark) AndroidColor.parseColor("#111722") else AndroidColor.WHITE
-    val out = LinkedHashMap<String, Bitmap>(7)
-
-    fun addDot(id: String, hex: String, diamond: Boolean = false) {
-        val fill = AndroidColor.parseColor(hex)
-        val sizePx = (14f * density).roundToInt().coerceAtLeast(20)
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        bmp.density = dpi
-        val canvas = Canvas(bmp)
-        val cx = sizePx / 2f
-        val cy = sizePx / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        if (diamond) {
-            val rOuter = 4.6f * density
-            val rInner = 3.2f * density
-            val outerPath = AndroidPath().apply {
-                moveTo(cx, cy - rOuter)
-                lineTo(cx + rOuter, cy)
-                lineTo(cx, cy + rOuter)
-                lineTo(cx - rOuter, cy)
-                close()
-            }
-            val innerPath = AndroidPath().apply {
-                moveTo(cx, cy - rInner)
-                lineTo(cx + rInner, cy)
-                lineTo(cx, cy + rInner)
-                lineTo(cx - rInner, cy)
-                close()
-            }
-            paint.style = Paint.Style.FILL
-            paint.color = rim
-            paint.alpha = 245
-            canvas.drawPath(outerPath, paint)
-
-            paint.color = fill
-            paint.alpha = 250
-            canvas.drawPath(innerPath, paint)
-        } else {
-            paint.style = Paint.Style.FILL
-            paint.color = fill
-            paint.alpha = if (isDark) 76 else 54
-            canvas.drawCircle(cx, cy, 5.8f * density, paint)
-
-            paint.color = rim
-            paint.alpha = 245
-            canvas.drawCircle(cx, cy, 4.0f * density, paint)
-
-            paint.color = fill
-            paint.alpha = 250
-            canvas.drawCircle(cx, cy, 2.9f * density, paint)
-        }
-
-        out[id] = bmp
-    }
-
-    addDot(MapLibreTransitIds.LM_PARK, if (isDark) "#6CD6A2" else "#2B7A4F")
-    addDot(MapLibreTransitIds.LM_RAIL, if (isDark) "#62BCFA" else "#25639B")
-    addDot(MapLibreTransitIds.LM_CULTURE, if (isDark) "#EAC772" else "#A96E18")
-    addDot(MapLibreTransitIds.LM_PIAZZA, if (isDark) "#F3DC9C" else "#8A5E14", diamond = true)
-    addDot(MapLibreTransitIds.LM_HOSPITAL, if (isDark) "#F0828C" else "#C23242")
-    addDot(MapLibreTransitIds.LM_STADIUM, if (isDark) "#9AAEF8" else "#5056B8")
-    addDot(MapLibreTransitIds.LM_DEFAULT, if (isDark) "#BFD0E4" else "#475569")
+    val out = LinkedHashMap<String, Bitmap>(8)
+    for (badge in LANDMARK_BADGES) out[badge.id] = drawLandmarkBadge(badge, isDark, density, dpi)
 
     // Single iconic Turin signature mark: refined monochrome Mole Antonelliana silhouette
     val haloArgb = if (isDark) AndroidColor.parseColor("#D40A0E16") else AndroidColor.parseColor("#E0F6F8FC")
-    val moleInk = if (isDark) AndroidColor.parseColor("#EED69A") else AndroidColor.parseColor("#7F5B1E")
+    val moleInk = if (isDark) AndroidColor.parseColor("#E3BFCB") else AndroidColor.parseColor("#7D3F56")
 
     run {
         val sizePx = (24f * density).roundToInt().coerceAtLeast(36)

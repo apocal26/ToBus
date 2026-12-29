@@ -18,8 +18,10 @@ import org.maplibre.android.style.sources.GeoJsonSource
 internal object MapLibreTransitIds {
     const val CURATED_LANDMARKS_SOURCE = "tobus-curated-landmarks-source"
     const val CURATED_LANDMARKS_PRIMARY_LAYER = "tobus-curated-landmarks-primary"
+    const val CURATED_LANDMARKS_NEAR_LAYER = "tobus-curated-landmarks-near"
     const val CURATED_LANDMARKS_SECONDARY_LAYER = "tobus-curated-landmarks-secondary"
     const val MAJOR_LANDMARKS_LAYER = "tobus-major-landmarks"
+    const val METRO_STATIONS_LAYER = "tobus-metro-stations"
     const val MINOR_LANDMARKS_LAYER = "tobus-minor-landmarks"
 
     const val ROUTE_SOURCE = "tobus-routes-source"
@@ -108,10 +110,10 @@ internal object MapLibreTransitIds {
     const val DEPOTS_LABEL_LAYER = "tobus-gtt-depots-label"
     const val ICON_DEPOT_PATTERN = "tobus-depot-hatch-pattern"
 
-    const val LM_PARK = "tobus-lm-park"
     const val LM_RAIL = "tobus-lm-rail"
+    const val LM_METRO = "tobus-lm-metro"
     const val LM_CULTURE = "tobus-lm-culture"
-    const val LM_PIAZZA = "tobus-lm-piazza"
+    const val LM_UNIVERSITY = "tobus-lm-university"
     const val LM_HOSPITAL = "tobus-lm-hospital"
     const val LM_STADIUM = "tobus-lm-stadium"
     const val LM_DEFAULT = "tobus-lm-default"

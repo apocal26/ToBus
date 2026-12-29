@@ -54,7 +54,7 @@ class TurinVectorStyleAndOverlayTest {
         assertEquals("mole", moleFeature.getStringProperty("icon"))
         assertTrue("museo nazionale del cinema" in com.tobus.ui.components.CURATED_EXCLUDED_VECTOR_POI_NAMES)
         assertEquals(1.25f, com.tobus.ui.components.landmarkTextRadialOffset("mole"), 1e-4f)
-        assertEquals(0.75f, com.tobus.ui.components.landmarkTextRadialOffset(null), 1e-4f)
+        assertEquals(0.95f, com.tobus.ui.components.landmarkTextRadialOffset(null), 1e-4f)
 
         assertTrue(curated.any { it.getStringProperty("name") == "Piazza Castello" })
         assertTrue(curated.any { it.getStringProperty("name") == "Parco del Valentino" })

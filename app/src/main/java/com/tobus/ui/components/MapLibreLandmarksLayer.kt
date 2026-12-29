@@ -49,6 +49,8 @@ internal fun installMajorLandmarksLayer(
         val excludeSmallStops = Expression.all(
             Expression.neq(Expression.get("subclass"), Expression.literal("bus_stop")),
             Expression.neq(Expression.get("subclass"), Expression.literal("tram_stop")),
+            // The metro has its own layer
+            Expression.neq(Expression.get("subclass"), Expression.literal("subway")),
             Expression.neq(Expression.get("subclass"), Expression.literal("platform")),
             Expression.neq(Expression.get("subclass"), Expression.literal("parking")),
         )
@@ -66,7 +68,6 @@ internal fun installMajorLandmarksLayer(
             Expression.all(
                 Expression.eq(Expression.get("class"), Expression.literal("railway")),
                 Expression.eq(Expression.get("subclass"), Expression.literal("station")),
-                Expression.neq(Expression.get("subclass"), Expression.literal("subway")),
             ),
             Expression.eq(Expression.get("class"), Expression.literal("castle")),
             Expression.eq(Expression.get("class"), Expression.literal("university")),
@@ -106,12 +107,13 @@ internal fun installMajorLandmarksLayer(
         val landmarkIconExpr = Expression.match(
             Expression.get("class"),
             Expression.literal(MapLibreTransitIds.LM_DEFAULT),
-            Expression.stop("park", Expression.literal(MapLibreTransitIds.LM_PARK)),
+            Expression.stop("park", Expression.literal(NO_ICON)),
             Expression.stop("railway", Expression.literal(MapLibreTransitIds.LM_RAIL)),
             Expression.stop("hospital", Expression.literal(MapLibreTransitIds.LM_HOSPITAL)),
             Expression.stop("stadium", Expression.literal(MapLibreTransitIds.LM_STADIUM)),
-            Expression.stop("university", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
-            Expression.stop("college", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
+            Expression.stop("university", Expression.literal(MapLibreTransitIds.LM_UNIVERSITY)),
+            Expression.stop("college", Expression.literal(MapLibreTransitIds.LM_UNIVERSITY)),
+            Expression.stop("library", Expression.literal(MapLibreTransitIds.LM_UNIVERSITY)),
             Expression.stop("museum", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
             Expression.stop("castle", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
             Expression.stop("monument", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
@@ -119,41 +121,53 @@ internal fun installMajorLandmarksLayer(
             Expression.stop("attraction", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
             Expression.stop("town_hall", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
         )
+        val landmarkTextColorExpr = landmarkTextColor("class", railKey = "railway", mapStyle = mapStyle)
 
-        val landmarkTextColorExpr = if (isDark) {
-            Expression.match(
-                Expression.get("class"),
-                Expression.literal("#DAE4F2"),
-                Expression.stop("park", Expression.literal("#8DE2B9")),
-                Expression.stop("railway", Expression.literal("#84CEFF")),
-                Expression.stop("hospital", Expression.literal("#F6A4AB")),
-                Expression.stop("stadium", Expression.literal("#B5C4FF")),
-                Expression.stop("university", Expression.literal("#F2D794")),
-                Expression.stop("college", Expression.literal("#F2D794")),
-                Expression.stop("museum", Expression.literal("#F2D794")),
-                Expression.stop("castle", Expression.literal("#F2D794")),
-                Expression.stop("monument", Expression.literal("#F2D794")),
-                Expression.stop("theatre", Expression.literal("#F2D794")),
-                Expression.stop("attraction", Expression.literal("#F2D794")),
-                Expression.stop("town_hall", Expression.literal("#F2D794")),
-            )
-        } else {
-            Expression.match(
-                Expression.get("class"),
-                Expression.literal("#2D3B4E"),
-                Expression.stop("park", Expression.literal("#1F6B43")),
-                Expression.stop("railway", Expression.literal("#1B5A8C")),
-                Expression.stop("hospital", Expression.literal("#B53344")),
-                Expression.stop("stadium", Expression.literal("#43479B")),
-                Expression.stop("university", Expression.literal("#7A5011")),
-                Expression.stop("college", Expression.literal("#7A5011")),
-                Expression.stop("museum", Expression.literal("#7A5011")),
-                Expression.stop("castle", Expression.literal("#7A5011")),
-                Expression.stop("monument", Expression.literal("#7A5011")),
-                Expression.stop("theatre", Expression.literal("#7A5011")),
-                Expression.stop("attraction", Expression.literal("#7A5011")),
-                Expression.stop("town_hall", Expression.literal("#7A5011")),
-            )
+        if (style.getLayer(MapLibreTransitIds.METRO_STATIONS_LAYER) == null) {
+            val metroLayer = SymbolLayer(MapLibreTransitIds.METRO_STATIONS_LAYER, TurinVectorStyleBuilder.VECTOR_SOURCE_ID)
+                .withSourceLayer("poi")
+                .withFilter(
+                    Expression.all(
+                        Expression.eq(Expression.get("class"), Expression.literal("railway")),
+                        Expression.eq(Expression.get("subclass"), Expression.literal("subway")),
+                    ),
+                )
+                .withProperties(
+                    PropertyFactory.iconImage(MapLibreTransitIds.LM_METRO),
+                    PropertyFactory.iconSize(
+                        Expression.interpolate(
+                            Expression.linear(),
+                            Expression.zoom(),
+                            Expression.stop(12.2, 0.62f),
+                            Expression.stop(15.5, 0.94f),
+                        ),
+                    ),
+                    PropertyFactory.iconPadding(3f),
+                    PropertyFactory.iconAllowOverlap(false),
+                    // First where they are, and closer up what they are called. The plain name: the Italian one reads "stazione di Re Umberto"
+                    PropertyFactory.textField(Expression.step(Expression.zoom(), Expression.literal(""), Expression.stop(14.0, Expression.get("name")))),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(11f),
+                    PropertyFactory.textMaxWidth(8.5f),
+                    PropertyFactory.textVariableAnchor(
+                        arrayOf(
+                            Property.TEXT_ANCHOR_LEFT,
+                            Property.TEXT_ANCHOR_RIGHT,
+                            Property.TEXT_ANCHOR_TOP,
+                            Property.TEXT_ANCHOR_BOTTOM,
+                        ),
+                    ),
+                    PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
+                    PropertyFactory.textRadialOffset(0.95f),
+                    PropertyFactory.textColor(if (isDark) "#E6EEF8" else "#1F2C3D"),
+                    PropertyFactory.textHaloColor(haloColor),
+                    PropertyFactory.textHaloWidth(1.7f),
+                    PropertyFactory.textPadding(6f),
+                    PropertyFactory.textOptional(true),
+                    PropertyFactory.symbolSortKey(rankNumberExpr),
+                )
+            metroLayer.minZoom = 12.2f
+            style.addLayer(metroLayer)
         }
 
         if (style.getLayer(MapLibreTransitIds.MINOR_LANDMARKS_LAYER) == null) {
@@ -194,7 +208,7 @@ internal fun installMajorLandmarksLayer(
                             Property.TEXT_ANCHOR_RIGHT,
                         ),
                     ),
-                    PropertyFactory.textRadialOffset(0.7f),
+                    PropertyFactory.textRadialOffset(0.95f),
                     PropertyFactory.textColor(landmarkTextColorExpr),
                     PropertyFactory.textHaloColor(haloColor),
                     PropertyFactory.textHaloWidth(1.7f),
@@ -245,7 +259,7 @@ internal fun installMajorLandmarksLayer(
                             Property.TEXT_ANCHOR_RIGHT,
                         ),
                     ),
-                    PropertyFactory.textRadialOffset(0.72f),
+                    PropertyFactory.textRadialOffset(0.95f),
                     PropertyFactory.textColor(landmarkTextColorExpr),
                     PropertyFactory.textHaloColor(haloColor),
                     PropertyFactory.textHaloWidth(1.8f),
@@ -273,10 +287,10 @@ internal fun installMajorLandmarksLayer(
         Expression.literal(MapLibreTransitIds.LM_DEFAULT),
         Expression.stop("mole", Expression.literal(MapLibreTransitIds.LM_MOLE)),
         Expression.stop("rail", Expression.literal(MapLibreTransitIds.LM_RAIL)),
-        Expression.stop("park", Expression.literal(MapLibreTransitIds.LM_PARK)),
-        Expression.stop("piazza", Expression.literal(MapLibreTransitIds.LM_PIAZZA)),
+        Expression.stop("park", Expression.literal(NO_ICON)),
+        Expression.stop("piazza", Expression.literal(NO_ICON)),
         Expression.stop("culture", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
-        Expression.stop("university", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
+        Expression.stop("university", Expression.literal(MapLibreTransitIds.LM_UNIVERSITY)),
         Expression.stop("hospital", Expression.literal(MapLibreTransitIds.LM_HOSPITAL)),
         Expression.stop("stadium", Expression.literal(MapLibreTransitIds.LM_STADIUM)),
     )
@@ -292,38 +306,15 @@ internal fun installMajorLandmarksLayer(
         Expression.stop(11.2, 0.84f),
         Expression.stop(14.2, 1.02f),
     )
-    val curatedTextColorExpr = if (isDark) {
-        Expression.match(
-            Expression.get("kind"),
-            Expression.literal("#E2E8F0"),
-            Expression.stop("rail", Expression.literal("#84CEFF")),
-            Expression.stop("park", Expression.literal("#8DE2B9")),
-            Expression.stop("piazza", Expression.literal("#F5DE9E")),
-            Expression.stop("culture", Expression.literal("#F5D076")),
-            Expression.stop("university", Expression.literal("#F5D076")),
-            Expression.stop("hospital", Expression.literal("#F6A4AB")),
-            Expression.stop("stadium", Expression.literal("#B5C4FF")),
-        )
-    } else {
-        Expression.match(
-            Expression.get("kind"),
-            Expression.literal("#1E293B"),
-            Expression.stop("rail", Expression.literal("#1B5A8C")),
-            Expression.stop("park", Expression.literal("#1F6B43")),
-            Expression.stop("piazza", Expression.literal("#6E4A12")),
-            Expression.stop("culture", Expression.literal("#7A5011")),
-            Expression.stop("university", Expression.literal("#7A5011")),
-            Expression.stop("hospital", Expression.literal("#B53344")),
-            Expression.stop("stadium", Expression.literal("#43479B")),
-        )
-    }
+    val curatedTextColorExpr = landmarkTextColor("kind", railKey = "rail", mapStyle = mapStyle)
 
-    if (style.getLayer(MapLibreTransitIds.CURATED_LANDMARKS_SECONDARY_LAYER) == null) {
+    for ((layerId, tier, fromZoom) in CURATED_CLOSER_TIERS) {
+        if (style.getLayer(layerId) != null) continue
         val secondaryLayer = SymbolLayer(
-            MapLibreTransitIds.CURATED_LANDMARKS_SECONDARY_LAYER,
+            layerId,
             MapLibreTransitIds.CURATED_LANDMARKS_SOURCE,
         )
-            .withFilter(Expression.eq(Expression.get("tier"), Expression.literal(2)))
+            .withFilter(Expression.eq(Expression.get("tier"), Expression.literal(tier)))
             .withProperties(
                 PropertyFactory.iconImage(curatedIconExpr),
                 PropertyFactory.iconSize(secondaryIconSizeExpr),
@@ -349,7 +340,7 @@ internal fun installMajorLandmarksLayer(
                         Property.TEXT_ANCHOR_RIGHT,
                     ),
                 ),
-                PropertyFactory.textRadialOffset(0.7f),
+                PropertyFactory.textRadialOffset(0.95f),
                 PropertyFactory.textColor(curatedTextColorExpr),
                 PropertyFactory.textHaloColor(haloColor),
                 PropertyFactory.textHaloWidth(1.9f),
@@ -358,7 +349,7 @@ internal fun installMajorLandmarksLayer(
                 PropertyFactory.textOptional(false),
                 PropertyFactory.symbolSortKey(Expression.toNumber(Expression.get("priority"))),
             )
-        secondaryLayer.minZoom = 12.5f
+        secondaryLayer.minZoom = fromZoom
         style.addLayer(secondaryLayer)
     }
 
@@ -413,6 +404,29 @@ internal fun installMajorLandmarksLayer(
     }
 }
 
+/** The curated places that come up while getting closer: layer, tier, first zoom. The nearest are added first, so the others win the room. */
+private val CURATED_CLOSER_TIERS = listOf(
+    Triple(MapLibreTransitIds.CURATED_LANDMARKS_NEAR_LAYER, 3, 13.7f),
+    Triple(MapLibreTransitIds.CURATED_LANDMARKS_SECONDARY_LAYER, 2, 12.5f),
+)
+
+/** Parks and squares are only a name: the map already shows the green and the open space. */
+private const val NO_ICON = ""
+
+/** The badge says what a place is, so its name can stay calm: only parks and hospitals keep a hint of their colour. */
+private fun landmarkTextColor(key: String, railKey: String, mapStyle: MapStyle): Expression {
+    // Over a photograph a soft colour is lost: there the names are lighter
+    val isPhoto = mapStyle == MapStyle.SATELLITE
+    fun pick(photo: String, dark: String, light: String) = Expression.literal(if (isPhoto) photo else if (mapStyle.isDark) dark else light)
+    return Expression.match(
+        Expression.get(key),
+        pick("#EDF2F9", "#C6D1E1", "#3C495C"),
+        Expression.stop("park", pick("#C3EFD3", "#8CC9A6", "#2A6C47")),
+        Expression.stop("hospital", pick("#FAD6DA", "#E8B4B9", "#96323F")),
+        Expression.stop(railKey, pick("#FFFFFF", "#E6EEF8", "#1F2C3D")),
+    )
+}
+
 /**
  * Quietly recedes decorative landmarks when a route or vehicle is actively focused so live
  * streets, transit lines, and buses always dominate without visual clutter.
@@ -436,6 +450,14 @@ internal fun setMapDecorationsFocusMode(
         PropertyFactory.iconOpacity(secondaryIconOp),
         PropertyFactory.textOpacity(secondaryTextOp),
     )
+    style.getLayer(MapLibreTransitIds.CURATED_LANDMARKS_NEAR_LAYER)?.setProperties(
+        PropertyFactory.iconOpacity(secondaryIconOp),
+        PropertyFactory.textOpacity(secondaryTextOp),
+    )
+    style.getLayer(MapLibreTransitIds.METRO_STATIONS_LAYER)?.setProperties(
+        PropertyFactory.iconOpacity(primaryIconOp),
+        PropertyFactory.textOpacity(primaryTextOp),
+    )
     style.getLayer(MapLibreTransitIds.MAJOR_LANDMARKS_LAYER)?.setProperties(
         PropertyFactory.iconOpacity(vectorIconOp),
         PropertyFactory.textOpacity(vectorTextOp),
@@ -456,55 +478,59 @@ private data class CuratedTurinLandmark(
     val icon: String? = null,
 )
 
+/**
+ * Three steps, so that the map never fills up: with the whole city on screen only the few places everybody finds their way by (tier 1),
+ * then the hospitals, squares and big parks (2), and the rest when looking at a district (3).
+ */
 private val CURATED_TURIN_LANDMARKS = listOf(
     CuratedTurinLandmark("Porta Nuova", 45.0625, 7.6789, "rail", tier = 1, priority = 1),
     CuratedTurinLandmark("Porta Susa", 45.0725, 7.6658, "rail", tier = 1, priority = 1),
     CuratedTurinLandmark("Mole Antonelliana", 45.0691, 7.6932, "culture", tier = 1, priority = 2, icon = "mole"),
-    CuratedTurinLandmark("Palazzo Reale", 45.0727, 7.6860, "culture", tier = 1, priority = 4),
-    CuratedTurinLandmark("Lingotto", 45.0310, 7.6661, "culture", tier = 1, priority = 4),
+    CuratedTurinLandmark("Palazzo Reale", 45.0727, 7.6860, "culture", tier = 2, priority = 4),
+    CuratedTurinLandmark("Lingotto", 45.0310, 7.6661, "culture", tier = 2, priority = 4),
     CuratedTurinLandmark("Basilica di Superga", 45.0808, 7.7675, "culture", tier = 1, priority = 5),
-    CuratedTurinLandmark("Piazza Castello", 45.0709, 7.6859, "piazza", tier = 1, priority = 2),
-    CuratedTurinLandmark("Piazza Vittorio Veneto", 45.0649, 7.6952, "piazza", tier = 1, priority = 3),
-    CuratedTurinLandmark("Piazza San Carlo", 45.0676, 7.6828, "piazza", tier = 1, priority = 4),
-    CuratedTurinLandmark("Piazza Statuto", 45.0767, 7.6701, "piazza", tier = 1, priority = 4),
+    CuratedTurinLandmark("Piazza Castello", 45.0709, 7.6859, "piazza", tier = 2, priority = 2),
+    CuratedTurinLandmark("Piazza Vittorio Veneto", 45.0649, 7.6952, "piazza", tier = 2, priority = 3),
+    CuratedTurinLandmark("Piazza San Carlo", 45.0676, 7.6828, "piazza", tier = 2, priority = 4),
+    CuratedTurinLandmark("Piazza Statuto", 45.0767, 7.6701, "piazza", tier = 2, priority = 4),
     CuratedTurinLandmark("Parco del Valentino", 45.0524, 7.6849, "park", tier = 1, priority = 2),
     CuratedTurinLandmark("Parco della Pellerina", 45.0867, 7.6389, "park", tier = 1, priority = 3),
-    CuratedTurinLandmark("Parco Ruffini", 45.0591, 7.6317, "park", tier = 1, priority = 3),
-    CuratedTurinLandmark("Parco Dora", 45.0897, 7.6667, "park", tier = 1, priority = 3),
+    CuratedTurinLandmark("Parco Ruffini", 45.0591, 7.6317, "park", tier = 2, priority = 3),
+    CuratedTurinLandmark("Parco Dora", 45.0897, 7.6667, "park", tier = 2, priority = 3),
     CuratedTurinLandmark("Politecnico di Torino", 45.0625, 7.6622, "university", tier = 1, priority = 3),
-    CuratedTurinLandmark("Campus Luigi Einaudi", 45.0739, 7.6997, "university", tier = 1, priority = 4),
-    CuratedTurinLandmark("Palazzo Nuovo · UniTo", 45.0679, 7.6944, "university", tier = 1, priority = 5),
+    CuratedTurinLandmark("Campus Luigi Einaudi", 45.0739, 7.6997, "university", tier = 2, priority = 4),
+    CuratedTurinLandmark("Palazzo Nuovo · UniTo", 45.0679, 7.6944, "university", tier = 2, priority = 5),
     CuratedTurinLandmark("Allianz Stadium", 45.1094, 7.6411, "stadium", tier = 1, priority = 3),
-    CuratedTurinLandmark("Stadio Olimpico", 45.0417, 7.6500, "stadium", tier = 1, priority = 4),
+    CuratedTurinLandmark("Stadio Olimpico", 45.0417, 7.6500, "stadium", tier = 2, priority = 4),
     CuratedTurinLandmark("Ospedale Molinette", 45.0395, 7.6742, "hospital", tier = 1, priority = 4),
 
-    CuratedTurinLandmark("Piazza Solferino", 45.0693, 7.6777, "piazza", tier = 2, priority = 6),
-    CuratedTurinLandmark("Piazza Arbarello", 45.0730, 7.6752, "piazza", tier = 2, priority = 7),
-    CuratedTurinLandmark("Piazza Bernini", 45.0758, 7.6558, "piazza", tier = 2, priority = 7),
-    CuratedTurinLandmark("Piazza Sabotino", 45.0647, 7.6487, "piazza", tier = 2, priority = 7),
-    CuratedTurinLandmark("Piazza Rivoli", 45.0756, 7.6444, "piazza", tier = 2, priority = 8),
-    CuratedTurinLandmark("Piazza Massaua", 45.0744, 7.6203, "piazza", tier = 2, priority = 8),
-    CuratedTurinLandmark("Piazza Carducci", 45.0421, 7.6706, "piazza", tier = 2, priority = 8),
-    CuratedTurinLandmark("Piazza Bengasi", 45.0177, 7.6618, "piazza", tier = 2, priority = 7),
-    CuratedTurinLandmark("Piazza Sofia", 45.0934, 7.7200, "piazza", tier = 2, priority = 7),
-    CuratedTurinLandmark("Piazza Rebaudengo", 45.1030, 7.6945, "piazza", tier = 2, priority = 8),
-    CuratedTurinLandmark("Piazza Gran Madre", 45.0625, 7.6998, "piazza", tier = 2, priority = 8),
-    CuratedTurinLandmark("Museo Egizio", 45.0684, 7.6843, "culture", tier = 2, priority = 6),
-    CuratedTurinLandmark("Palazzo Madama", 45.0709, 7.6858, "culture", tier = 2, priority = 8),
-    CuratedTurinLandmark("Castello del Valentino", 45.0543, 7.6855, "culture", tier = 2, priority = 7),
-    CuratedTurinLandmark("Villa della Regina", 45.0590, 7.7064, "culture", tier = 2, priority = 8),
-    CuratedTurinLandmark("GAM · Arte Moderna", 45.0651, 7.6694, "culture", tier = 2, priority = 8),
-    CuratedTurinLandmark("OGR Torino", 45.0666, 7.6608, "culture", tier = 2, priority = 8),
-    CuratedTurinLandmark("MAUTO · Museo Auto", 45.0319, 7.6714, "culture", tier = 2, priority = 7),
-    CuratedTurinLandmark("Inalpi Arena", 45.0417, 7.6522, "stadium", tier = 2, priority = 7),
-    CuratedTurinLandmark("Giardini Reali", 45.0721, 7.6903, "park", tier = 2, priority = 7),
-    CuratedTurinLandmark("Parco della Colletta", 45.0782, 7.7249, "park", tier = 2, priority = 7),
-    CuratedTurinLandmark("Parco Rignon", 45.0436, 7.6371, "park", tier = 2, priority = 7),
-    CuratedTurinLandmark("Parco Piazza d'Armi", 45.0440, 7.6529, "park", tier = 2, priority = 7),
-    CuratedTurinLandmark("Parco della Tesoriera", 45.0761, 7.6384, "park", tier = 2, priority = 8),
-    CuratedTurinLandmark("Parco Europa", 45.0309, 7.6842, "park", tier = 2, priority = 8),
-    CuratedTurinLandmark("Parco Colonnetti", 45.0120, 7.6456, "park", tier = 2, priority = 8),
-    CuratedTurinLandmark("UniTo · Economia", 45.0374, 7.6508, "university", tier = 2, priority = 7),
+    CuratedTurinLandmark("Piazza Solferino", 45.0693, 7.6777, "piazza", tier = 3, priority = 6),
+    CuratedTurinLandmark("Piazza Arbarello", 45.0730, 7.6752, "piazza", tier = 3, priority = 7),
+    CuratedTurinLandmark("Piazza Bernini", 45.0758, 7.6558, "piazza", tier = 3, priority = 7),
+    CuratedTurinLandmark("Piazza Sabotino", 45.0647, 7.6487, "piazza", tier = 3, priority = 7),
+    CuratedTurinLandmark("Piazza Rivoli", 45.0756, 7.6444, "piazza", tier = 3, priority = 8),
+    CuratedTurinLandmark("Piazza Massaua", 45.0744, 7.6203, "piazza", tier = 3, priority = 8),
+    CuratedTurinLandmark("Piazza Carducci", 45.0421, 7.6706, "piazza", tier = 3, priority = 8),
+    CuratedTurinLandmark("Piazza Bengasi", 45.0177, 7.6618, "piazza", tier = 3, priority = 7),
+    CuratedTurinLandmark("Piazza Sofia", 45.0934, 7.7200, "piazza", tier = 3, priority = 7),
+    CuratedTurinLandmark("Piazza Rebaudengo", 45.1030, 7.6945, "piazza", tier = 3, priority = 8),
+    CuratedTurinLandmark("Piazza Gran Madre", 45.0625, 7.6998, "piazza", tier = 3, priority = 8),
+    CuratedTurinLandmark("Museo Egizio", 45.0684, 7.6843, "culture", tier = 3, priority = 6),
+    CuratedTurinLandmark("Palazzo Madama", 45.0709, 7.6858, "culture", tier = 3, priority = 8),
+    CuratedTurinLandmark("Castello del Valentino", 45.0543, 7.6855, "culture", tier = 3, priority = 7),
+    CuratedTurinLandmark("Villa della Regina", 45.0590, 7.7064, "culture", tier = 3, priority = 8),
+    CuratedTurinLandmark("GAM · Arte Moderna", 45.0651, 7.6694, "culture", tier = 3, priority = 8),
+    CuratedTurinLandmark("OGR Torino", 45.0666, 7.6608, "culture", tier = 3, priority = 8),
+    CuratedTurinLandmark("MAUTO · Museo Auto", 45.0319, 7.6714, "culture", tier = 3, priority = 7),
+    CuratedTurinLandmark("Inalpi Arena", 45.0417, 7.6522, "stadium", tier = 3, priority = 7),
+    CuratedTurinLandmark("Giardini Reali", 45.0721, 7.6903, "park", tier = 3, priority = 7),
+    CuratedTurinLandmark("Parco della Colletta", 45.0782, 7.7249, "park", tier = 3, priority = 7),
+    CuratedTurinLandmark("Parco Rignon", 45.0436, 7.6371, "park", tier = 3, priority = 7),
+    CuratedTurinLandmark("Parco Piazza d'Armi", 45.0440, 7.6529, "park", tier = 3, priority = 7),
+    CuratedTurinLandmark("Parco della Tesoriera", 45.0761, 7.6384, "park", tier = 3, priority = 8),
+    CuratedTurinLandmark("Parco Europa", 45.0309, 7.6842, "park", tier = 3, priority = 8),
+    CuratedTurinLandmark("Parco Colonnetti", 45.0120, 7.6456, "park", tier = 3, priority = 8),
+    CuratedTurinLandmark("UniTo · Economia", 45.0374, 7.6508, "university", tier = 3, priority = 7),
     CuratedTurinLandmark("Ospedale Mauriziano", 45.0518, 7.6656, "hospital", tier = 2, priority = 6),
     CuratedTurinLandmark("Ospedale CTO", 45.0333, 7.6746, "hospital", tier = 2, priority = 7),
     CuratedTurinLandmark("Ospedale Maria Vittoria", 45.0819, 7.6560, "hospital", tier = 2, priority = 7),
@@ -512,7 +538,7 @@ private val CURATED_TURIN_LANDMARKS = listOf(
     CuratedTurinLandmark("Ospedale Martini", 45.0658, 7.6253, "hospital", tier = 2, priority = 8),
 )
 
-internal const val DEFAULT_LANDMARK_TEXT_RADIAL_OFFSET = 0.75f
+internal const val DEFAULT_LANDMARK_TEXT_RADIAL_OFFSET = 0.95f
 internal const val MOLE_TEXT_RADIAL_OFFSET = 1.25f
 
 internal fun landmarkTextRadialOffset(icon: String?): Float =
