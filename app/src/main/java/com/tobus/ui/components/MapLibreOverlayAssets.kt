@@ -12,6 +12,7 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 
 internal object MapLibreTransitIds {
@@ -310,7 +311,8 @@ internal fun installTransitLayers(
     palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
 ) {
     if (style.getSource(MapLibreTransitIds.ROUTE_SOURCE) == null) {
-        style.addSource(GeoJsonSource(MapLibreTransitIds.ROUTE_SOURCE))
+        // The metrics let the line trace itself (see installRouteTrace)
+        style.addSource(GeoJsonSource(MapLibreTransitIds.ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     }
     if (style.getSource(MapLibreTransitIds.DETOUR_SOURCE) == null) {
         style.addSource(GeoJsonSource(MapLibreTransitIds.DETOUR_SOURCE))
@@ -432,6 +434,17 @@ internal fun installTransitLayers(
         )
     }
 
+    installRouteTrace(
+        style = style,
+        routeOffset = routeOffsetExpr,
+        width = Expression.interpolate(
+            Expression.linear(),
+            Expression.zoom(),
+            Expression.stop(10.0, 2.8f),
+            Expression.stop(13.5, 4.1f),
+            Expression.stop(17.0, 5.8f),
+        ),
+    )
     // The detours come after, because they must cover all this
     installRouteLight(style, routeOffsetExpr)
     installRouteArrows(style, isDarkBasemap)

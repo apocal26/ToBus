@@ -841,6 +841,7 @@ internal fun MapLayerAndBusMotionEffects(
         activeStyle = activeStyle,
         styleReadyTick = styleReadyTick,
         routePatterns = routePatterns,
+        routeColorOf = { dir -> routeColorPalette.lineHex(dir, isDarkBasemap) },
         showRouteLine = showRouteLine,
         showStartupOverlay = showStartupOverlay,
         isForegroundActive = isForegroundActive,

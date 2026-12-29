@@ -9,11 +9,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
+import com.tobus.ui.glass.GlassQuality
+import com.tobus.ui.glass.LocalGlassQuality
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
@@ -219,14 +222,15 @@ internal fun MapTapRippleEffect(
 }
 
 /**
- * Brief one-shot 240ms fade-in on route layers when switching to a new line (in harmony with
- * `StartupGlassLoadingOverlay`), preserving exact direction-dimming opacity ratios (`0.18f` / `0.06f`).
+ * A new line traces itself, each direction from its own first stop. Where the glass is only drawn (old phones, power saving) every
+ * step would cost too much, and the line fades in as it always did. Direction-dimming opacity ratios (`0.18f` / `0.06f`) are kept.
  */
 @Composable
 internal fun MapRouteRevealEffect(
     activeStyle: Style?,
     styleReadyTick: Int,
     routePatterns: List<RoutePattern>,
+    routeColorOf: (dir: Int) -> String,
     showRouteLine: Boolean,
     showStartupOverlay: Boolean,
     isForegroundActive: Boolean,
@@ -237,6 +241,8 @@ internal fun MapRouteRevealEffect(
         routePatterns.joinToString(separator = "|") { it.id }.takeIf { it.isNotEmpty() }
     }
     var lastRevealedSignature by remember { mutableStateOf<String?>(null) }
+    val latestRouteColorOf by rememberUpdatedState(routeColorOf)
+    val canTrace = LocalGlassQuality.current != GlassQuality.DRAWN
     var isPreZeroed by remember(activeStyle, styleReadyTick) { mutableStateOf(false) }
 
     LaunchedEffect(
@@ -256,6 +262,11 @@ internal fun MapRouteRevealEffect(
         val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
         val lightLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_LIGHT_LAYER)
         val arrowsLayer = style.getLayerAs<SymbolLayer>(MapLibreTransitIds.ROUTE_ARROWS_LAYER)
+
+        fun trace(share: Float?) {
+            if (!isMapAlive() || !style.isFullyLoaded) return
+            runCatching { setRouteTrace(style, share, latestRouteColorOf) }
+        }
 
         fun applyOpacityFactor(factor: Float) {
             if (!isMapAlive() || !style.isFullyLoaded) return
@@ -308,6 +319,28 @@ internal fun MapRouteRevealEffect(
         isPreZeroed = true
         val reveal = Animatable(0f)
         var lastPushNs = 0L
+        if (canTrace) {
+            try {
+                applyOpacityFactor(0f)
+                trace(0f)
+                reveal.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing)) { trace(value) }
+                // Edge, glow and light come up under and over the traced line
+                val finish = Animatable(0f)
+                finish.animateTo(1f, tween(durationMillis = 180)) {
+                    val nowNs = System.nanoTime()
+                    if (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS) {
+                        lastPushNs = nowNs
+                        applyOpacityFactor(value)
+                    }
+                }
+            } finally {
+                // Whatever interrupts it, the line on the map is whole
+                isPreZeroed = false
+                applyOpacityFactor(1f)
+                trace(null)
+            }
+            return@LaunchedEffect
+        }
         try {
             applyOpacityFactor(0f)
             reveal.animateTo(

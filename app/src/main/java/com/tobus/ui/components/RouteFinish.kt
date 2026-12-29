@@ -179,3 +179,46 @@ private fun nearestIndex(points: List<GeoPoint>, lat: Double, lon: Double): Int 
     val lonScale = cos(Math.toRadians(lat))
     return points.indices.minBy { hypot(points[it].lat - lat, (points[it].lon - lon) * lonScale) }
 }
+
+/**
+ * The line while it traces itself: one layer for each colour, because the colour of a gradient cannot depend on the direction.
+ * The shape stays the same and only the gradient moves. Shorter shapes, one after the other, were tried first: the map
+ * cuts them into tiles again each time and showed two steps out of twenty.
+ */
+internal fun installRouteTrace(style: Style, routeOffset: Expression, width: Expression) {
+    for (dir in 0..1) {
+        if (style.getLayer(traceLayerId(dir)) != null) continue
+        style.addBelowNames(
+            LineLayer(traceLayerId(dir), MapLibreTransitIds.ROUTE_SOURCE)
+                .withFilter(Expression.eq(Expression.toNumber(Expression.get("dir")), Expression.literal(dir)))
+                .withProperties(
+                    PropertyFactory.visibility(Property.NONE),
+                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                    PropertyFactory.lineOffset(routeOffset),
+                    PropertyFactory.lineWidth(width),
+                ),
+        )
+    }
+}
+
+private fun traceLayerId(dir: Int) = "tobus-route-trace-$dir"
+
+/** Draws the first [share] of the line; null takes the tracing away. */
+internal fun setRouteTrace(style: Style, share: Float?, colorOf: (dir: Int) -> String) {
+    for (dir in 0..1) {
+        val layer = style.getLayer(traceLayerId(dir)) ?: continue
+        if (share == null) {
+            layer.setProperties(PropertyFactory.visibility(Property.NONE))
+            continue
+        }
+        val color = AndroidColor.parseColor(colorOf(dir))
+        val clear = Expression.rgba(AndroidColor.red(color), AndroidColor.green(color), AndroidColor.blue(color), 0f)
+        layer.setProperties(
+            PropertyFactory.visibility(Property.VISIBLE),
+            PropertyFactory.lineGradient(
+                Expression.step(Expression.lineProgress(), Expression.color(color), Expression.stop(share.coerceIn(0.002f, 0.998f), clear)),
+            ),
+        )
+    }
+}
