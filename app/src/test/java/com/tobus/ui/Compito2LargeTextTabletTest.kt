@@ -118,7 +118,7 @@ class Compito2LargeTextTabletTest {
         assertNotEllipsized("HISTORIC TRAMS")
         assertNotEllipsized("YOUR STOP")
         assertNotEllipsized("DAYS")
-        assertNotEllipsized("Symbolic card")
+        assertNotEllipsized("Not a travel ticket")
     }
 
     @Test

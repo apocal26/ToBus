@@ -1380,7 +1380,7 @@ private fun SecretPassBackFace(
                     maxLines = 1,
                 )
                 Text(
-                    text = tr("Tessera simbolica", "Symbolic card"),
+                    text = tr("Non è un titolo di viaggio", "Not a travel ticket"),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = colors.textMuted,
                     maxLines = 1,
