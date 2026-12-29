@@ -147,10 +147,33 @@ def sentences(text):
     return re.split(r"(?<!\bn)[.;]\s+", re.sub(r"\bn[.°]\s*(?=\d)", "numero ", text))
 
 
+# "Direzione Ivrea: ...", "in direzione Vische - Torrazza: ...", or a sentence that begins with it
+DIRECTION = re.compile(r"(?:(?<=[.;:] )|^)(?=(?:nella sola |in )?direzion[ei] )|(?=\b(?:in )?direzion[ei] [^:.;]{2,60}:)")
+
+
+def directions_of(text):
+    """[text] split where GTT starts to speak of another direction; what comes before the first one is left out."""
+    cuts = sorted({m.start() for m in DIRECTION.finditer(text)})
+    cuts = [c for i, c in enumerate(cuts) if i == 0 or c - cuts[i - 1] > 12]  # "in direzione" also matches at "direzione"
+    return [text[a:b] for a, b in zip(cuts, cuts[1:] + [len(text)])]
+
+
 def stop_numbers(notice):
-    """(added, not served, all of them): stops GTT says are served on the detour, those it says are not, and whether it says "all"."""
+    """(added, not served, all of them): stops GTT says are served on the detour, those it says are not, and whether it says "all".
+
+    With more than one direction, "all the stops" of one says nothing about the other: it holds only when each of them says so, because a
+    stop shown as confirmed makes people wait there. A stop number belongs to one side of the road, so numbers need no such care.
+    """
+    added, off, every = numbers_in(notice.text)
+    parts = directions_of(plain(notice.text))
+    if every and len(parts) > 1:
+        every = all(numbers_in(p)[2] for p in parts)
+    return added, off, every
+
+
+def numbers_in(text):
     added, off, every = set(), set(), False
-    for s in sentences(notice.text):
+    for s in sentences(text):
         p = plain(s)
         parts = EXCLUSION.split(p, maxsplit=1)
         served = parts[0]

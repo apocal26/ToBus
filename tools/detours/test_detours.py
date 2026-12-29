@@ -132,6 +132,34 @@ class Notices(unittest.TestCase):
             notices.stop_numbers(self.notice("Ripristinate tutte le fermate sul percorso normale.")),
         )
 
+    def test_all_the_stops_of_one_direction_are_not_those_of_the_other(self):
+        _, _, every = notices.stop_numbers(self.notice(
+            "Direzione Nord: devia per via Roma, effettua tutte le fermate esistenti. Direzione Sud: devia per via Po, nessuna fermata intermedia."))
+        self.assertFalse(every)
+        _, _, every = notices.stop_numbers(self.notice(
+            "Direzione Nord effettua tutte le fermate sul percorso deviato. Direzione Sud effettua tutte le fermate sul percorso deviato."))
+        self.assertTrue(every)
+        # Line 94, 29/12/2026: one direction only
+        self.assertEqual((set(), {"3286"}, True), notices.stop_numbers(self.notice(
+            "da giovedì 23 luglio 2026 sino a nuove comunicazioni. Nella sola direzione via Biscaretti: da via Falcone angolo corso Vittorio "
+            "Emanuele II, deviata per corso Ferrucci, segue percorso normale. Saranno effettuate tutte le fermate esistenti sul percorso "
+            "deviato, ad eccezione della fermata n. 3286 “Ferrucci”.")))
+
+
+class Line68Plus(unittest.TestCase):
+    """The real 68+ of 29/12/2026, twelve passages: one bus with a poor signal must not bend the drawing of the others."""
+
+    def test_nobody_is_sent_round_a_block_that_the_buses_do_not_drive(self):
+        data = json.load(gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "line68plus.json.gz"), "rt"))
+        route = engine.Path([engine.xy(p) for p in data["normal"]])
+        tracks = {v: [(t, engine.xy((a, b))) for t, a, b in x] for v, x in data["tracks"].items()}
+        found = [p for v, x in tracks.items() for p in engine.passages(v, x, route)]
+        detour, = engine.detours(found, route, engine.Streets(data["ways"]))
+        self.assertGreaterEqual(len({p.vehicle for p in detour.supporters}), 4)
+        self.assertLess(detour.hole, 40)
+        self.assertGreater(detour.line.distance(engine.xy((45.07262, 7.69167))), 60)  # via Denina: wrongly drawn before
+        self.assertLess(detour.line.distance(engine.xy((45.07493, 7.68947))), 15)  # Rondò Rivella, named by GTT
+
 
 if __name__ == "__main__":
     unittest.main()

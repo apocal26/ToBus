@@ -387,6 +387,12 @@ def judge(passage, route, line, start, end):
     whole = Path(route.cut(start - 1500, start) + line.points + route.cut(end, end + 1500))
     if any(whole.distance(p) > OFF for p in passage.points):
         return None
+    # Seen on the normal route where the drawing goes round another way: it proves the opposite. One bus with a poor signal had line 68+ drive
+    # round a block that the other four never did (29/12/2026, via Denina and corso San Maurizio instead of via Rossini)
+    for p in passage.points:
+        near, where = route.nearest(p)
+        if near <= ON and start + 20 < where < end - 20 and line.distance(p) > near + 20:
+            return None
     m, order = [], []
     for p in passage.points:
         if route.distance(p) > OFF:
