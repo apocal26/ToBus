@@ -12,7 +12,7 @@
 [![CI](https://github.com/apocal26/ToBus/actions/workflows/ci.yml/badge.svg)](https://github.com/apocal26/ToBus/actions/workflows/ci.yml)
 [![Licenza](https://img.shields.io/badge/Licenza-GPLv3-94A3B8?style=flat-square)](LICENSE)
 
-[Novità](#novità-della-120) · [Funzioni](#cosa-puoi-fare) · [Avvisi](#il-bus-ti-avvisa-quando-arriva) · [Widget](#widget) · [Aspetto](#due-stili-quattro-mappe) · [Installazione](#installazione) · [Privacy](#privacy-fonti-e-note-legali)
+[Novità](#novità-della-120) · [Funzioni](#cosa-puoi-fare) · [Deviazioni](#se-la-linea-devia-vedi-dove-passa) · [Avvisi](#il-bus-ti-avvisa-quando-arriva) · [Widget](#widget) · [Aspetto](#due-stili-quattro-mappe) · [Installazione](#installazione) · [Privacy](#privacy-fonti-e-note-legali)
 
 </div>
 
@@ -65,6 +65,29 @@ Gli avvisi GTT filtrati per le tue linee. Una fermata sospesa o spostata è segn
 </tr>
 </table>
 
+## Se la linea devia, vedi dove passa
+
+<table>
+<tr>
+<td width="54%" valign="middle">
+
+GTT annuncia le deviazioni solo a parole. ToBus ne **disegna la strada** guardando dove passano davvero i mezzi.
+
+- **Il percorso nuovo** ha un bordo rosso e le frecce nel senso di marcia; il tratto lasciato diventa grigio.
+- **✕** fermata saltata · **✓** servita per ora, lo dice GTT · **?** il mezzo passa da lì, ma la fermata non è confermata.
+- **È una stima, e l'app lo scrive.** Si vede solo se l'hanno percorsa almeno tre mezzi diversi e c'è un avviso GTT in vigore. Quando i mezzi tornano sulla strada di sempre, sparisce.
+
+Molte deviazioni di lunga durata sono già nel percorso ufficiale: lì non c'è niente da aggiungere. [Come funziona](docs/DEVIAZIONI.md).
+
+</td>
+<td width="46%" align="center" valign="middle">
+
+<img src="docs/images/detour.webp" alt="La stessa deviazione vera in due stili: la linea lascia il ponte e passa dai Giardini Reali, con la scritta percorso stimato e tre fermate segnate da un punto di domanda" width="380" />
+
+</td>
+</tr>
+</table>
+
 ## Il bus ti avvisa quando arriva
 
 <table>
@@ -107,6 +130,7 @@ Puoi scegliere anche tra quattro combinazioni di colori, con tinte diverse per a
 ## Novità della 1.2.0
 
 - **Dati più affidabili.** Meno corse doppie, sparite o assegnate alla direzione sbagliata. Al ritorno della rete tutto si aggiorna da solo.
+- **Deviazioni disegnate sulla mappa,** ricavate da dove passano davvero i mezzi.
 - **Fermate sospese o spostate** segnalate nella scheda, negli avvisi salvati, nelle notifiche e nel widget.
 - **Avvisi di arrivo più puntuali**, che resistono a brevi assenze di segnale.
 - **Nuovo effetto vetro** con riflessi e sfocatura veri, più semplice sui telefoni meno recenti o con il risparmio energetico.
