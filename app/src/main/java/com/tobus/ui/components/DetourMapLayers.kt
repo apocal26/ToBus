@@ -37,6 +37,8 @@ internal const val DETOUR_ON_DARK = "#FF5A3C"
 internal const val DETOUR_ON_LIGHT = "#D9331A"
 
 private const val KIND_PATH = "path"
+private const val KIND_LABEL = "label"
+private const val LABEL_OFFSET = 1.95f
 private const val KIND_REPLACED = "replaced"
 private const val KIND_STOP = "stop"
 private const val ICON_ARROW = "tobus-detour-arrow"
@@ -141,14 +143,20 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
     )
     style.addLayer(
         SymbolLayer(MapLibreTransitIds.DETOUR_LABEL_LAYER, MapLibreTransitIds.DETOUR_SOURCE)
-            .withFilter(isKind(KIND_PATH))
+            .withFilter(isKind(KIND_LABEL))
             .withProperties(
-                PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+                PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE_CENTER),
                 PropertyFactory.textField(Expression.get("label")),
                 PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
                 PropertyFactory.textSize(12f),
                 PropertyFactory.textMaxAngle(20f),
-                PropertyFactory.textOffset(arrayOf(0f, -1.95f)),
+                PropertyFactory.textOffset(
+                    Expression.switchCase(
+                        Expression.eq(Expression.get("below"), Expression.literal(true)),
+                        Expression.literal(arrayOf<Any>(0f, LABEL_OFFSET)),
+                        Expression.literal(arrayOf<Any>(0f, -LABEL_OFFSET)),
+                    ),
+                ),
                 PropertyFactory.textColor(if (isDarkBasemap) "#FFB4A3" else "#A8240F"),
                 PropertyFactory.textHaloColor(if (isDarkBasemap) "rgba(8, 11, 16, 0.92)" else "rgba(255, 255, 255, 0.95)"),
                 PropertyFactory.textHaloWidth(1.8f),
@@ -181,6 +189,26 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
     )
 }
 
+/**
+ * The longest stretch without a bend, where "estimated route" is written. Left to choose along the whole road, the map found only bends on the
+ * real 68+ of 29/12/2026 and wrote it nowhere, at any zoom.
+ */
+internal fun longestStraight(path: List<GeoPoint>): List<GeoPoint> {
+    if (path.size < 3) return path
+    val east = kotlin.math.cos(Math.toRadians(path[0].lat))
+    fun angle(i: Int) = Math.toDegrees(kotlin.math.atan2(path[i + 1].lat - path[i].lat, (path[i + 1].lon - path[i].lon) * east))
+    fun length(i: Int) = kotlin.math.hypot(path[i + 1].lat - path[i].lat, (path[i + 1].lon - path[i].lon) * east)
+    var best = 0..0
+    var start = 0
+    for (i in 1 until path.size - 1) {
+        // Against the first of the stretch, not the one before: many small bends make a curve
+        val turn = kotlin.math.abs((angle(i) - angle(start) + 540) % 360 - 180)
+        if (turn > 15) start = i
+        if ((start..i).sumOf(::length) > best.sumOf(::length)) best = start..i
+    }
+    return path.subList(best.first, best.last + 2)
+}
+
 internal fun buildDetourFeatureCollection(
     detours: List<DrawnDetour>,
     bothDirections: Boolean,
@@ -188,6 +216,7 @@ internal fun buildDetourFeatureCollection(
     dimAll: Boolean,
     showStops: Boolean,
     colorByDirection: Boolean = true,
+    selectedStopId: String? = null,
 ): FeatureCollection {
     val features = detours.flatMap { detour ->
         val isOther = highlightedDirectionId != null && detour.directionId != highlightedDirectionId
@@ -199,7 +228,12 @@ internal fun buildDetourFeatureCollection(
                 addNumberProperty("offsetSign", offsetSign)
                 addNumberProperty("dir", if (colorByDirection) detour.directionId else 0)
                 addBooleanProperty("dimmed", isDimmed)
-                if (kind == KIND_PATH) addStringProperty("label", if (isDimmed) "" else tr("percorso stimato", "estimated route"))
+                if (kind == KIND_LABEL) {
+                    addStringProperty("label", tr("percorso stimato", "estimated route"))
+                    // The names of the stops are to the right of their sign: on a road that goes down to the right they are above it
+                    val (west, east) = listOf(points.first(), points.last()).sortedBy { it.lon }
+                    addBooleanProperty("below", east.lat < west.lat)
+                }
             }
         fun stop(it: DetourStop, icon: String, label: String) =
             Feature.fromGeometry(Point.fromLngLat(it.stop.lon, it.stop.lat)).apply {
@@ -210,11 +244,13 @@ internal fun buildDetourFeatureCollection(
         buildList {
             if (detour.replaced.size >= 2) add(line(detour.replaced, KIND_REPLACED))
             add(line(detour.path, KIND_PATH))
+            if (!isDimmed) add(line(longestStraight(detour.path), KIND_LABEL))
             if (showStops && !isDimmed) {
                 detour.skippedStops.forEach { add(stop(it, ICON_SKIPPED, "")) }
                 detour.extraStops.forEach {
-                    val name = shortTurinPlaceName(it.stop.name)
-                    add(if (it.isDeclaredByGtt) stop(it, ICON_SERVED, name) else stop(it, ICON_MAYBE, "$name ?"))
+                    // The open stop already has its name from the map: written twice, one over the other
+                    val name = if (it.stop.stopId == selectedStopId) "" else shortTurinPlaceName(it.stop.name)
+                    add(if (it.isDeclaredByGtt) stop(it, ICON_SERVED, name) else stop(it, ICON_MAYBE, if (name.isEmpty()) "" else "$name ?"))
                 }
             }
         }
@@ -233,14 +269,15 @@ internal fun DetourLayerEffect(
     dimAll: Boolean,
     showStops: Boolean,
     colorByDirection: Boolean,
+    selectedStopId: String?,
     isMapAlive: () -> Boolean,
 ) {
-    LaunchedEffect(activeStyle, styleReadyTick, detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection) {
+    LaunchedEffect(activeStyle, styleReadyTick, detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection, selectedStopId) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         runCatching {
             style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DETOUR_SOURCE)
-                ?.setGeoJson(buildDetourFeatureCollection(detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection))
+                ?.setGeoJson(buildDetourFeatureCollection(detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection, selectedStopId))
         }
     }
 }

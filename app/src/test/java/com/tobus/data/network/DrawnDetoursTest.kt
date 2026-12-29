@@ -11,6 +11,7 @@ import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.components.buildDetourFeatureCollection
+import com.tobus.ui.components.longestStraight
 import com.tobus.ui.screens.detourStopText
 import com.tobus.data.model.AppLocale
 import java.io.File
@@ -122,9 +123,31 @@ class DrawnDetoursTest {
         fun kinds(highlighted: Int?, stops: Boolean = true) =
             buildDetourFeatureCollection(parse(file()), true, highlighted, dimAll = false, showStops = stops)
                 .features().orEmpty().map { it.getStringProperty("kind") }
-        assertEquals(listOf("replaced", "path", "stop", "stop", "stop"), kinds(null))
+        assertEquals(listOf("replaced", "path", "label", "stop", "stop", "stop"), kinds(null))
         assertEquals("the other direction is chosen", listOf("replaced", "path"), kinds(1))
-        assertEquals(listOf("replaced", "path"), kinds(null, stops = false))
+        assertEquals(listOf("replaced", "path", "label"), kinds(null, stops = false))
+        // Seen on 30/12/2026 on the real 68+: the open stop had its name written twice
+        fun names(open: String?) = buildDetourFeatureCollection(parse(file()), true, null, dimAll = false, showStops = true, selectedStopId = open)
+            .features().orEmpty().filter { it.getStringProperty("kind") == "stop" }.map { it.getStringProperty("label") }.filter { it.isNotEmpty() }
+        val extra = parse(file()).single().extraStops
+        assertEquals(extra.size, names(null).size)
+        extra.forEach { assertEquals(extra.size - 1, names(it.stop.stopId).size) }
+    }
+
+    @Test
+    fun estimatedRouteIsWrittenOnTheLongestStraightStretch() {
+        fun points(vararg p: Pair<Double, Double>) = p.map { GeoPoint(it.first, it.second) }
+        val road = points(45.0750 to 7.6500, 45.0750 to 7.6550, 45.0700 to 7.6551, 45.0660 to 7.6550, 45.0660 to 7.6500)
+        assertEquals(road.subList(1, 4), longestStraight(road))
+        // The real 68+ of 29/12/2026: all bends but the last street, corso Regina Margherita
+        val real = points(45.07423 to 7.694341, 45.074628 to 7.693582, 45.075917 to 7.692303, 45.0759 to 7.692064, 45.075778 to 7.691797, 45.074992 to 7.690115,
+            45.074953 to 7.689552, 45.074823 to 7.689333, 45.074238 to 7.691116, 45.074177 to 7.691071, 45.073304 to 7.693644)
+        assertEquals(real.takeLast(2), longestStraight(real))
+        assertEquals(real.take(2), longestStraight(real.take(2)))
+        // Never on the side where the stops write their names
+        fun below(vararg path: Pair<Double, Double>) = buildDetourFeatureCollection(parse(file()).map { it.copy(path = points(*path)) }, true, null, false, false)
+            .features().orEmpty().single { it.getStringProperty("kind") == "label" }.getBooleanProperty("below")
+        assertEquals(listOf(true, true, false), listOf(below(45.07 to 7.65, 45.06 to 7.66), below(45.06 to 7.66, 45.07 to 7.65), below(45.06 to 7.65, 45.07 to 7.66)))
     }
 
     @Test

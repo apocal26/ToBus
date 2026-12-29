@@ -1005,6 +1005,7 @@ fun InteractiveTurinMap(
         dimAll = hasExternalRouteFocus,
         showStops = showStopsOnMap,
         colorByDirection = colorByDirection,
+        selectedStopId = selectedStopId,
         isMapAlive = isMapAlive,
     )
 
