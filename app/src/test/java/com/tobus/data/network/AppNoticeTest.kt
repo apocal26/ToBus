@@ -107,7 +107,9 @@ class AppNoticeTest {
 
     @Test fun `a notice already read is remembered, a new one is not`() {
         val context = RuntimeEnvironment.getApplication()
-        val preferences = ToBusPreferences.getInstance(context)
+        // A new one, not getInstance: that one may still write to the files of the test that ran before in the same process
+        val preferences = ToBusPreferences::class.java.declaredConstructors.first { it.parameterCount == 1 }
+            .apply { isAccessible = true }.newInstance(context) as ToBusPreferences
         preferences.dismissNotice("a")
         preferences.dismissNotice("b")
         assertTrue(preferences.dismissedNoticeIds.value.containsAll(listOf("a", "b")))
