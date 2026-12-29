@@ -16,6 +16,7 @@ import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.GttRepositoryDiskCache
 import com.tobus.data.network.GttRouteGeometryService
 import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.data.network.vehiclesOnMap
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalAlertEngine
 import com.tobus.widget.BusMapWidgetProvider
@@ -121,18 +122,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     val filtered = if (line.isEmpty()) {
                         emptyList()
                     } else {
-                        val rawLineVehicles = snapshot.allVehicles
-                            .filter {
-                                it.lineCode.equals(line, ignoreCase = true) ||
-                                    it.rawRouteId.equals(line, ignoreCase = true)
-                            }
-                            .sortedBy { it.vehicleId }
-                        GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhosts(
-                            vehicles = rawLineVehicles,
-                            routePatterns = currentPatterns,
-                            nowMillis = evalNowMillis,
-                            healthyOfficialGtfsOnline = snapshot.healthyOfficialGtfsOnline,
-                        )
+                        snapshot.vehiclesOnMap(line, currentPatterns, evalNowMillis)
                     }
 
                     val rawCrowdedVehicleAlerts = ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
@@ -369,18 +359,7 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
     if (line.isEmpty()) return
     val evalNowMillis = System.currentTimeMillis()
     val currentPatterns = _uiState.value.routePatterns
-    val rawLineVehicles = snapshot.allVehicles
-        .filter {
-            it.lineCode.equals(line, ignoreCase = true) ||
-                it.rawRouteId.equals(line, ignoreCase = true)
-        }
-        .sortedBy { it.vehicleId }
-    val filtered = GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhosts(
-        vehicles = rawLineVehicles,
-        routePatterns = currentPatterns,
-        nowMillis = evalNowMillis,
-        healthyOfficialGtfsOnline = snapshot.healthyOfficialGtfsOnline,
-    )
+    val filtered = snapshot.vehiclesOnMap(line, currentPatterns, evalNowMillis)
 
     if (snapshot.allVehicles.isNotEmpty()) {
         consecutivePollFailures = 0
@@ -489,19 +468,11 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     val previousState = _uiState.value
     val isSameLoadedLine = previousState.settings.selectedLine.equals(cleaned, ignoreCase = true) &&
         previousState.routePatterns.isNotEmpty()
-    val rawFiltered = cachedSnapshot?.allVehicles
-        ?.filter {
-            it.lineCode.equals(cleaned, ignoreCase = true) ||
-                it.rawRouteId.equals(cleaned, ignoreCase = true)
-        }
-        ?.sortedBy { it.vehicleId }
-        .orEmpty()
-    val filtered = GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhosts(
-        vehicles = rawFiltered,
+    val filtered = cachedSnapshot?.vehiclesOnMap(
+        line = cleaned,
         routePatterns = if (isSameLoadedLine) previousState.routePatterns else emptyList(),
         nowMillis = System.currentTimeMillis(),
-        healthyOfficialGtfsOnline = cachedSnapshot?.healthyOfficialGtfsOnline ?: false,
-    )
+    ).orEmpty()
 
     // Not from the snapshot: one read for a widget carries no alerts and would empty the list.
     val rawCachedAlerts = repository.lastKnownAlertsOrNull().orEmpty()
