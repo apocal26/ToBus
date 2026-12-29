@@ -366,7 +366,7 @@ internal fun installTransitLayers(
     )
 
     if (style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER) == null) {
-        style.addLayer(
+        style.addBelowNames(
             LineLayer(MapLibreTransitIds.ROUTE_CASING_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
                 PropertyFactory.lineColor(
                     if (isDarkBasemap) "rgba(7, 10, 17, 0.90)" else "rgba(255, 255, 255, 0.92)",
@@ -389,7 +389,7 @@ internal fun installTransitLayers(
     }
 
     if (style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER) == null) {
-        style.addLayer(
+        style.addBelowNames(
             LineLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
                 PropertyFactory.lineColor(routeGlowExpr),
                 PropertyFactory.lineOpacity(mainRouteGlowOpacityExpr),
@@ -411,7 +411,7 @@ internal fun installTransitLayers(
     }
 
     if (style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER) == null) {
-        style.addLayer(
+        style.addBelowNames(
             LineLayer(MapLibreTransitIds.ROUTE_CORE_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
                 PropertyFactory.lineColor(routeColorExpr),
                 PropertyFactory.lineOpacity(mainRouteOpacityExpr),
@@ -431,10 +431,11 @@ internal fun installTransitLayers(
         )
     }
 
+    thinStreetHalos(style)
     installDetourLines(style, isDarkBasemap, routeOffsetExpr, palette)
 
     if (style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER) == null) {
-        style.addLayer(
+        style.addBelowNames(
             LineLayer(
                 MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER,
                 MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE,
@@ -458,7 +459,7 @@ internal fun installTransitLayers(
     }
 
     if (style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER) == null) {
-        style.addLayer(
+        style.addBelowNames(
             LineLayer(
                 MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER,
                 MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE,
@@ -481,7 +482,7 @@ internal fun installTransitLayers(
     }
 
     if (style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER) == null) {
-        style.addLayer(
+        style.addBelowNames(
             LineLayer(
                 MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER,
                 MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE,

@@ -96,19 +96,19 @@ internal fun installDetourLines(style: Style, isDarkBasemap: Boolean, routeOffse
             PropertyFactory.lineOpacity(dimmed),
         )
     // The stretch left out keeps its place but loses its colour
-    style.addLayer(
+    style.addBelowNames(
         line(MapLibreTransitIds.DETOUR_REPLACED_LAYER, KIND_REPLACED, routeOffset, widthByZoom(3.0f, 4.3f, 6.0f), Property.LINE_CAP_BUTT)
             .withProperties(PropertyFactory.lineColor(if (isDarkBasemap) "#475063" else "#B4BCC8")),
     )
-    style.addLayer(
+    style.addBelowNames(
         line(MapLibreTransitIds.DETOUR_CASING_LAYER, KIND_PATH, detourOffset(), widthByZoom(4.8f, 10.0f, 14.6f))
             .withProperties(PropertyFactory.lineColor(if (isDarkBasemap) "#0B0F17" else "#FFFFFF")),
     )
-    style.addLayer(
+    style.addBelowNames(
         line(MapLibreTransitIds.DETOUR_EDGE_LAYER, KIND_PATH, detourOffset(), widthByZoom(4.0f, 8.4f, 12.4f))
             .withProperties(PropertyFactory.lineColor(if (isDarkBasemap) DETOUR_ON_DARK else DETOUR_ON_LIGHT)),
     )
-    style.addLayer(
+    style.addBelowNames(
         line(MapLibreTransitIds.DETOUR_LINE_LAYER, KIND_PATH, detourOffset(), widthByZoom(2.2f, 5.0f, 7.6f))
             .withProperties(PropertyFactory.lineColor(detourColor(isDarkBasemap, palette))),
     )
