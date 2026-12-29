@@ -179,12 +179,9 @@ class DrawnDetoursTest {
     }
 
     @Test
-    fun itIsOffForUsersUntilTheWeekdayCheck() {
+    fun itIsOnForEveryoneWithoutTheTrialSwitch() {
         ToBusPreferences.getInstance(context).setDetourTrialEnabled(false)
-        assertFalse(DetourFeed.isEnabled(context))
-        ToBusPreferences.getInstance(context).setDetourTrialEnabled(true)
         assertTrue(DetourFeed.isEnabled(context))
-        ToBusPreferences.getInstance(context).setDetourTrialEnabled(false)
     }
 
     private fun bus(id: String, lat: Double, lon: Double, at: Long, direction: Int? = 0, line: String = "94") = BusVehicle(

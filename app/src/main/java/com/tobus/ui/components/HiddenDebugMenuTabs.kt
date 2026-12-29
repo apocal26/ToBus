@@ -523,31 +523,34 @@ internal fun DebugTestsTab(
             onClick = onClearSeenAlerts,
         )
 
-        DebugGroupHeader("DEVIAZIONI DISEGNATE (IN PROVA)")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .background(if (detourTrial) amberInk.copy(alpha = 0.14f) else GlassRowFill, RoundedCornerShape(14.dp))
-                .border(1.dp, if (detourTrial) amberInk.copy(alpha = 0.45f) else GlassRowBorder, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Percorso stimato sulla mappa", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                Text(
-                    text = "Ricavato dai mezzi, solo dove GTT annuncia la deviazione",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
+        // Once they are on for everyone the switch would do nothing
+        if (!com.tobus.data.network.DetourFeed.IS_ON) {
+            DebugGroupHeader("DEVIAZIONI DISEGNATE (IN PROVA)")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .background(if (detourTrial) amberInk.copy(alpha = 0.14f) else GlassRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, if (detourTrial) amberInk.copy(alpha = 0.45f) else GlassRowBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Percorso stimato sulla mappa", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    Text(
+                        text = "Ricavato dai mezzi, solo dove GTT annuncia la deviazione",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
+                LiquidGlassSwitch(
+                    checked = detourTrial,
+                    onCheckedChange = onToggleDetourTrial,
+                    accentColor = amberInk,
+                    modifier = Modifier.testTag("debug_toggle_detours"),
                 )
             }
-            LiquidGlassSwitch(
-                checked = detourTrial,
-                onCheckedChange = onToggleDetourTrial,
-                accentColor = amberInk,
-                modifier = Modifier.testTag("debug_toggle_detours"),
-            )
         }
 
         DebugGroupHeader("FONTI DEI DATI")

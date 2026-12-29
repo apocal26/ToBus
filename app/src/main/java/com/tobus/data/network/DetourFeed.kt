@@ -22,10 +22,10 @@ import okhttp3.Request
  */
 object DetourFeed {
     /**
-     * Off until the drawings have been checked on working days: on holidays most of the detoured lines do not run. The debug menu can
-     * turn them on for a trial ([ToBusPreferences.isDetourTrialEnabled]).
+     * On since 1.2.0, after the checks of 27, 28 and 29/12/2026 (docs/DEVIAZIONI.md). With false here only the trial switch of the debug
+     * menu turns them on ([ToBusPreferences.isDetourTrialEnabled]).
      */
-    const val IS_ON = false
+    const val IS_ON = true
 
     private const val URL = "https://raw.githubusercontent.com/${BuildConfig.GITHUB_REPO}/detours-data/detours.json"
     /** A few kB, asked only while the map or a widget is in use: a detour just begun or just over must not wait for hours. */
