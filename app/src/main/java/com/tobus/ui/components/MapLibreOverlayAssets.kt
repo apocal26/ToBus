@@ -153,7 +153,7 @@ internal fun installGttDepotsLayer(
 
     if (style.getLayer(MapLibreTransitIds.DEPOTS_FILL_LAYER) == null) {
         val fillLayer = FillLayer(MapLibreTransitIds.DEPOTS_FILL_LAYER, MapLibreTransitIds.DEPOTS_SOURCE).withProperties(
-            PropertyFactory.fillColor(if (isDarkBasemap) "#F59E0B" else "#D97706"),
+            PropertyFactory.fillColor(if (isDarkBasemap) "#93A4BF" else "#64748B"),
             PropertyFactory.fillOpacity(
                 Expression.interpolate(
                     Expression.linear(),
@@ -186,7 +186,7 @@ internal fun installGttDepotsLayer(
 
     if (style.getLayer(MapLibreTransitIds.DEPOTS_BORDER_LAYER) == null) {
         val borderLayer = LineLayer(MapLibreTransitIds.DEPOTS_BORDER_LAYER, MapLibreTransitIds.DEPOTS_SOURCE).withProperties(
-            PropertyFactory.lineColor(if (isDarkBasemap) "#F59E0B" else "#B45309"),
+            PropertyFactory.lineColor(if (isDarkBasemap) "#93A4BF" else "#64748B"),
             PropertyFactory.lineOpacity(
                 Expression.interpolate(
                     Expression.linear(),
@@ -214,7 +214,7 @@ internal fun installGttDepotsLayer(
     if (style.getLayer(MapLibreTransitIds.DEPOTS_LABEL_LAYER) == null) {
         style.addLayer(
             SymbolLayer(MapLibreTransitIds.DEPOTS_LABEL_LAYER, MapLibreTransitIds.DEPOTS_LABELS_SOURCE).apply {
-                minZoom = 11.0f
+                minZoom = 12.8f
                 setProperties(
                     PropertyFactory.textField(Expression.get("name")),
                     PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
@@ -229,7 +229,8 @@ internal fun installGttDepotsLayer(
                     ),
                     PropertyFactory.textLetterSpacing(0.04f),
                     PropertyFactory.textColor(
-                        if (isDarkBasemap) "rgba(253, 224, 71, 0.88)" else "rgba(146, 64, 14, 0.90)",
+                        // Not gold: it is the colour of the route
+                        if (isDarkBasemap) "rgba(198, 209, 225, 0.80)" else "rgba(60, 73, 92, 0.88)",
                     ),
                     PropertyFactory.textHaloColor(
                         if (isDarkBasemap) "rgba(10, 14, 22, 0.92)" else "rgba(248, 250, 253, 0.95)",

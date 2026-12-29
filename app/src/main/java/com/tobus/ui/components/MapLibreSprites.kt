@@ -812,9 +812,9 @@ internal fun createDepotHatchPatternBitmap(
         style = Paint.Style.STROKE
         strokeWidth = (1.15f * density).coerceIn(1.2f, 2.8f)
         color = if (isDarkBasemap) {
-            AndroidColor.argb(72, 245, 158, 11)
+            AndroidColor.argb(64, 147, 164, 191)
         } else {
-            AndroidColor.argb(68, 180, 83, 9)
+            AndroidColor.argb(60, 100, 116, 139)
         }
     }
     val s = tilePx.toFloat()
