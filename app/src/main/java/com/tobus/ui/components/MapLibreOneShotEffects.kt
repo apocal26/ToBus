@@ -19,6 +19,7 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -254,6 +255,7 @@ internal fun MapRouteRevealEffect(
         val casingLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CASING_LAYER)
         val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
         val lightLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_LIGHT_LAYER)
+        val arrowsLayer = style.getLayerAs<SymbolLayer>(MapLibreTransitIds.ROUTE_ARROWS_LAYER)
 
         fun applyOpacityFactor(factor: Float) {
             if (!isMapAlive() || !style.isFullyLoaded) return
@@ -264,6 +266,7 @@ internal fun MapRouteRevealEffect(
                 coreLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
                 glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
                 lightLayer?.setProperties(PropertyFactory.lineOpacity(buildRouteLightOpacityExpr(factor)))
+                arrowsLayer?.setProperties(PropertyFactory.iconOpacity(buildRouteArrowsOpacityExpr(factor)))
             }
         }
 

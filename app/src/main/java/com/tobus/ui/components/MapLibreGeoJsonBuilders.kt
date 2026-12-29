@@ -98,6 +98,7 @@ internal fun buildRoutesFeatureCollection(
         feature.addNumberProperty("offsetSign", offsetSign)
         feature.addBooleanProperty("dimmed", dimmed)
         feature.addBooleanProperty("highlighted", highlighted)
+        feature.addBooleanProperty("hasArrows", runsLikeItsStops(pattern))
         feature
     }
     return FeatureCollection.fromFeatures(features)

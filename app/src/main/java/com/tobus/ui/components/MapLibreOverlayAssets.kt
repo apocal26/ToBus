@@ -434,6 +434,7 @@ internal fun installTransitLayers(
 
     // The detours come after, because they must cover all this
     installRouteLight(style, routeOffsetExpr)
+    installRouteArrows(style, isDarkBasemap)
     thinStreetHalos(style)
     installDetourLines(style, isDarkBasemap, routeOffsetExpr, palette)
 
