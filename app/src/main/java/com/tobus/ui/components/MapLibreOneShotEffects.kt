@@ -253,6 +253,7 @@ internal fun MapRouteRevealEffect(
         val coreLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CORE_LAYER)
         val casingLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CASING_LAYER)
         val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
+        val lightLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_LIGHT_LAYER)
 
         fun applyOpacityFactor(factor: Float) {
             if (!isMapAlive() || !style.isFullyLoaded) return
@@ -262,6 +263,7 @@ internal fun MapRouteRevealEffect(
                 casingLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
                 coreLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
                 glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
+                lightLayer?.setProperties(PropertyFactory.lineOpacity(buildRouteLightOpacityExpr(factor)))
             }
         }
 

@@ -22,6 +22,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
 import com.tobus.ui.viewmodel.UserLocationState
+import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
@@ -827,6 +828,13 @@ internal fun MapLayerAndBusMotionEffects(
         isReducedMotion = isReducedMotion,
         isMapAlive = isMapAlive,
         currentPoseForBus = currentPoseForBus,
+    )
+
+    RouteLightEffect(
+        activeStyle = activeStyle,
+        styleReadyTick = styleReadyTick,
+        isLit = showRouteLine && !ToBusThemeTokens.isExpressive,
+        isMapAlive = isMapAlive,
     )
 
     MapRouteRevealEffect(

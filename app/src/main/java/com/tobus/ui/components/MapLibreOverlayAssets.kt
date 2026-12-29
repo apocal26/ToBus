@@ -26,6 +26,7 @@ internal object MapLibreTransitIds {
     const val ROUTE_GLOW_LAYER = "tobus-route-glow"
     const val ROUTE_CORE_LAYER = "tobus-route-core"
     const val ROUTE_ARROWS_LAYER = "tobus-route-arrows"
+    const val ROUTE_LIGHT_LAYER = "tobus-route-light"
 
     const val DETOUR_SOURCE = "tobus-detour-source"
     const val DETOUR_REPLACED_LAYER = "tobus-detour-replaced"
@@ -431,6 +432,8 @@ internal fun installTransitLayers(
         )
     }
 
+    // The detours come after, because they must cover all this
+    installRouteLight(style, routeOffsetExpr)
     thinStreetHalos(style)
     installDetourLines(style, isDarkBasemap, routeOffsetExpr, palette)
 
