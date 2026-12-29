@@ -27,6 +27,13 @@ internal object GttStopArrivalsReconciler {
 
     private const val GPS_INJECT_MAX_METERS = 6_500.0
 
+    /**
+     * A vehicle GTT does not announce gets a row of its own only while it is still short of the pole. GTT takes the row away as the vehicle
+     * goes by, and in the next 75 m, where it does not count as passed yet, the app wrote it again as "Ora": on 28 and 29/12/2026 a
+     * quarter of the rows added here (121 of 439) were buses that had just left. With 5 m of margin none of the 126 still to come is lost.
+     */
+    private const val GPS_INJECT_MIN_METERS = -5.0
+
     /** Beyond this the prediction may be the vehicle's next lap. */
     private const val ONLY_VEHICLE_MAX_GAP_SEC = 600L
 
@@ -595,7 +602,7 @@ internal object GttStopArrivalsReconciler {
                     tripId = existing.tripId ?: approach.bus.tripId,
                 )
                 coveredVehicleIds.add(cid)
-            } else if (!approach.isTrafficPaused && approach.remainingMeters <= GPS_INJECT_MAX_METERS) {
+            } else if (!approach.isTrafficPaused && approach.remainingMeters in GPS_INJECT_MIN_METERS..GPS_INJECT_MAX_METERS) {
                 out.add(
                     StopArrival(
                         lineCode = normPref,
@@ -683,7 +690,7 @@ internal object GttStopArrivalsReconciler {
                         tripId = existing.tripId ?: approach.bus.tripId,
                     )
                     coveredVehicleIds.add(cid)
-                } else if (lineServedAtStop && !approach.isTrafficPaused && approach.remainingMeters <= GPS_INJECT_MAX_METERS) {
+                } else if (lineServedAtStop && !approach.isTrafficPaused && approach.remainingMeters in GPS_INJECT_MIN_METERS..GPS_INJECT_MAX_METERS) {
                     out.add(
                         StopArrival(
                             lineCode = lineKey,

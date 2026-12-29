@@ -527,8 +527,11 @@ internal object GttFleetRouteMatcher {
             // wait until it either clears the capolinea zone (>165m & outside terminus proximity)
             // or shows clear outbound cruise motion along the departure branch.
             if (requireDepartedFromOrigin) {
+                // A vehicle seen standing at the terminus gets some more: line 18 waits 320 m after its first point, on the stretch where the other
+                // direction ends, and stop 1604 said "1 min" for the 8 to 18 minutes before it left (28/12/2026, three times)
                 val atOriginCapolineaZone = busProj.alongMeters <= 165.0 ||
-                    (spatial.isNearTerminus && busProj.alongMeters <= 300.0)
+                    (spatial.isNearTerminus && busProj.alongMeters <= 300.0) ||
+                    (health.isAtTerminus && busProj.alongMeters <= 400.0)
                 if (atOriginCapolineaZone && stopProj.alongMeters > busProj.alongMeters) {
                     if (health.isAtTerminus || bus.stationarySinceMillis != null) {
                         return null
