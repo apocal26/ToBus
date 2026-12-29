@@ -5,6 +5,7 @@ import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.map.WebMercator
 import org.junit.Assert.assertEquals
@@ -452,6 +453,30 @@ class GtfsRtProtobufParserTest {
         stopId = null,
         status = VehicleStopStatus.IN_TRANSIT_TO,
     )
+
+    /**
+     * 29/12/2026: line 69 had a bus `1237U` with label `16237`. MaTO calls it 16237, so the map had it twice. The other vehicles, where the
+     * two numbers say the same thing or have nothing in common, keep the id.
+     */
+    @Test
+    fun aBusWithTwoNumbersIsCalledByTheOneMatoUses() {
+        fun vehicle(id: String, label: String): BusVehicle {
+            val feed = ByteArrayOutputStream()
+            writeLengthDelimited(feed, 1, buildFeedHeader(1_798_560_000L))
+            writeLengthDelimited(feed, 2, buildFeedEntity("e", 4, buildVehiclePosition("T1", "69U", 0, 45.07f, 7.68f, 0f, 5f, 2, 1_798_560_000L, id, label)))
+            return GtfsRtProtobufParser.parseFeedMessage(feed.toByteArray(), fetchedAtMillis = 1_798_560_010_000L).allVehicles.single()
+        }
+        assertEquals(
+            listOf("16237", "14647", "9320", "16314", "9320", "9320"),
+            listOf(
+                vehicle("1237U", "16237"), vehicle("1647U", "14647"), vehicle("9320U", "9320"), vehicle("16314U", "16314"),
+                vehicle("9320U", ""), vehicle("9320U", "16237"),
+            ).map { it.vehicleId },
+        )
+        val mato = vehicle("16237", "16237").copy(sourceName = "MaTO Live")
+        val merged = GttRealtimeRepository.mergeMultiSourceVehicles(listOf(mato), listOf(vehicle("1237U", "16237")), emptyList(), nowMillis = 1_798_560_010_000L)
+        assertEquals(listOf("16237"), merged.map { it.vehicleId })
+    }
 
     private fun buildFeedHeader(timestamp: Long): ByteArray {
         val out = ByteArrayOutputStream()

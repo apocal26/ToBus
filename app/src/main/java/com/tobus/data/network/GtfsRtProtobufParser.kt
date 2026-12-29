@@ -345,6 +345,18 @@ object GtfsRtProtobufParser {
     }
 
     /**
+     * The number written on the bus, when GTT gives it only as the label. A few buses of lines 26, 66, 69, 77 and 83 are `1237U` with
+     * label `16237`, or `1647U` with label `14647` (7 vehicles out of 543 on 29/12/2026): MaTO calls them by the label, so the same bus
+     * was two vehicles. Only for that exact shape, a digit put after the first one; every other vehicle keeps its id.
+     */
+    private fun paintedNumber(id: String, label: String): String {
+        val short = canonicalFleetId(id)
+        val long = canonicalFleetId(label)
+        val sameBus = short.length == 4 && long.length == 5 && (short + long).all { it.isDigit() } && long.removeRange(1, 2) == short
+        return if (sameBus) long else id
+    }
+
+    /**
      * Canonicalizes a Turin/GTT vehicle identifier across all feeds (MaTO MQTT, MaTO GraphQL,
      * GTT Official GTFS-RT, BusOne Proxy, and TripUpdates):
      * - Strips operator prefixes (`gtt:9320U` -> `9320U`)
@@ -621,7 +633,7 @@ object GtfsRtProtobufParser {
         val effectiveRoute = routeId.ifBlank { fallbackRouteId?.trim().orEmpty() }.ifBlank { return null }
         val normalizedLine = normalizeGttLineCode(effectiveRoute)
         val normTripId = normalizeTripId(tripId)
-        val rawVehicleId = vehicleId.ifBlank {
+        val rawVehicleId = paintedNumber(vehicleId, vehicleLabel).ifBlank {
             vehicleLabel.ifBlank {
                 fallbackVehicleId?.trim().orEmpty().ifBlank {
                     entityId.ifBlank { normTripId.orEmpty().ifBlank { "?" } }
@@ -809,7 +821,7 @@ object GtfsRtProtobufParser {
 
         // Ignore CANCELED (3) trips completely
         if (tripScheduleRel == 3) return null
-        val rawEffectiveVehicleId = vehicleId?.takeIf { it.isNotBlank() } ?: vehicleLabel?.takeIf { it.isNotBlank() }
+        val rawEffectiveVehicleId = paintedNumber(vehicleId.orEmpty(), vehicleLabel.orEmpty()).takeIf { it.isNotBlank() } ?: vehicleLabel?.takeIf { it.isNotBlank() }
         val cleanVehicleId = rawEffectiveVehicleId?.let { canonicalFleetId(it).ifBlank { null } }
         val cleanTripId = normalizeTripId(tripId)
         if (cleanTripId == null && cleanVehicleId == null) return null
