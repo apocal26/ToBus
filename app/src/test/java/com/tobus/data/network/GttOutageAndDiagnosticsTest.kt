@@ -373,6 +373,7 @@ class GttOutageAndDiagnosticsTest {
 
     @Test
     fun partialOfficialEmpty_confirmsAfterTwoPollsWithActiveTripUpdates_andClearsImmediatelyOnRecovery() {
+        ToBusDiagnosticsLog.clear()
         val detector = GttServiceOutageDetector()
         val t0 = 1_750_000_000_000L
         val matoOnlyTwoBuses = makeCityVehicles(2, 1, (t0 / 1000L) - 5L, t0)
@@ -424,6 +425,8 @@ class GttOutageAndDiagnosticsTest {
                 activeTripUpdateCount = 294,
             ),
         )
+        // On 29/12/2026 at 11:35:40 the report said it twice, in the same millisecond
+        assertEquals(1, ToBusDiagnosticsLog.snapshot(setOf(DiagCategory.OUTAGE)).count { it.message.startsWith("Disservizio GTT rientrato") })
     }
 
     @Test

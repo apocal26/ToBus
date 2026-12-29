@@ -432,7 +432,7 @@ internal class GttServiceOutageDetector(
     ): GttDataOutageReport? {
         synchronized(lock) {
             lastConnectivity = connectivity
-            val previousOutage = activeOutage
+            var previousOutage = activeOutage
             // Any successful fetch clears server-unreachable failure streak immediately
             consecutiveTotalFailures = 0
             firstTotalFailureMillis = 0L
@@ -501,6 +501,7 @@ internal class GttServiceOutageDetector(
                 if (previousOutage != null && previousOutage.kind == GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL) {
                     activeOutage = null
                     logRecovery(previousOutage, "posizioni GPS ufficiali ripristinate (vehicles=${vehicles.size}, tu=$activeTripUpdateCount)")
+                    previousOutage = null // recovered: said once, not again when the fleet is judged below
                 }
             }
 
