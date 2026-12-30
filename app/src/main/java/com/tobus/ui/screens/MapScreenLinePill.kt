@@ -309,13 +309,19 @@ internal fun MapLineSelectorPill(
     visibleOutage: GttDataOutageReport? = null,
     modifier: Modifier = Modifier,
 ) {
+    val passingLines = rememberPassingLines(uiState.settings.selectedLine, enabled = true, onSelectLine = onSelectLine)
+    val shownState = remember(uiState, passingLines.passing) { uiState.withPassingLine(passingLines.passing) }
+    val openLinePicker = {
+        passingLines.flush()
+        onOpenLinePicker()
+    }
     val pillSwipeOffset = remember { Animatable(0f) }
     var lastSwipeDirection by remember { mutableIntStateOf(0) }
     var lastSwipeAtMillis by remember { mutableLongStateOf(0L) }
     val swipeModifier = rememberFavoriteLineSwipeModifier(
         favoriteLines = uiState.favoriteLines,
-        selectedLine = uiState.settings.selectedLine,
-        onSelectLine = onSelectLine,
+        selectedLine = shownState.settings.selectedLine,
+        passingLines = passingLines,
         onOffsetChanged = { offset -> pillSwipeOffset.snapTo(offset) },
         onAnimateSnapback = { spec -> pillSwipeOffset.animateTo(0f, spec) },
         onSwiped = { dir ->
@@ -325,7 +331,7 @@ internal fun MapLineSelectorPill(
     )
 
     MapOverlayGlassPill(
-        onClick = onOpenLinePicker,
+        onClick = openLinePicker,
         isLightBasemap = isLightBasemap,
         modifier = modifier
             .widthIn(max = 360.dp)
@@ -334,7 +340,8 @@ internal fun MapLineSelectorPill(
             .testTag("open_line_picker_pill"),
     ) {
         LineSelectorZoneBody(
-            uiState = uiState,
+            uiState = shownState,
+            isPassing = passingLines.passing != null,
             fleetSummary = fleetSummary,
             showSourceCount = showSourceCount,
             visibleOutage = visibleOutage,
@@ -367,6 +374,12 @@ internal fun LineSelectorPillContent(
     val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val view = LocalView.current
+    val passingLines = rememberPassingLines(uiState.settings.selectedLine, enabled = enabled, onSelectLine = onSelectLine)
+    val shownState = remember(uiState, passingLines.passing) { uiState.withPassingLine(passingLines.passing) }
+    val openLinePicker = {
+        passingLines.flush()
+        onOpenLinePicker()
+    }
     val localSwipeOffset = remember { Animatable(0f) }
     var lastSwipeDirection by remember { mutableIntStateOf(0) }
     var lastSwipeAtMillis by remember { mutableLongStateOf(0L) }
@@ -374,9 +387,9 @@ internal fun LineSelectorPillContent(
 
     val swipeModifier = rememberFavoriteLineSwipeModifier(
         favoriteLines = uiState.favoriteLines,
-        selectedLine = uiState.settings.selectedLine,
+        selectedLine = shownState.settings.selectedLine,
         enabled = enabled,
-        onSelectLine = onSelectLine,
+        passingLines = passingLines,
         onOffsetChanged = { offset ->
             localSwipeOffset.snapTo(offset)
             latestOnSwipeOffsetChanged?.invoke(offset)
@@ -396,10 +409,10 @@ internal fun LineSelectorPillContent(
     val lineZoneInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val useOuterShellTouchPhysics = interactionSource != null
     val lineZoneShape = RoundedCornerShape(26.dp)
-    val lineZoneA11y = if (uiState.settings.hasSelectedLine) {
+    val lineZoneA11y = if (shownState.settings.hasSelectedLine) {
         tr(
-            "Linea ${lineDisplayName(uiState.settings.selectedLine)}. Tocca per cambiare linea o cercare fermate",
-            "Line ${lineDisplayName(uiState.settings.selectedLine)}. Tap to change line or search stops",
+            "Linea ${lineDisplayName(shownState.settings.selectedLine)}. Tocca per cambiare linea o cercare fermate",
+            "Line ${lineDisplayName(shownState.settings.selectedLine)}. Tap to change line or search stops",
         )
     } else {
         tr("Scegli una linea", "Choose a line")
@@ -449,14 +462,14 @@ internal fun LineSelectorPillContent(
                                 role = Role.Button,
                             ) {
                                 performLightHaptic(view, LightHapticKind.SHEET_OPEN)
-                                onOpenLinePicker()
+                                openLinePicker()
                             }
                         } else {
                             Modifier.glassInteractive(
                                 interactionSource = lineZoneInteraction,
                                 enableHoverScale = false,
                                 hapticKind = LightHapticKind.SHEET_OPEN,
-                                onClick = onOpenLinePicker,
+                                onClick = openLinePicker,
                             )
                         }
                         clickMod.then(swipeModifier)
@@ -468,7 +481,8 @@ internal fun LineSelectorPillContent(
             contentAlignment = Alignment.CenterStart,
         ) {
             LineSelectorZoneBody(
-                uiState = uiState,
+                uiState = shownState,
+                isPassing = passingLines.passing != null,
                 fleetSummary = fleetSummary,
                 showSourceCount = showSourceCount,
                 visibleOutage = visibleOutage,
@@ -488,7 +502,7 @@ private fun rememberFavoriteLineSwipeModifier(
     favoriteLines: List<String>,
     selectedLine: String,
     enabled: Boolean = true,
-    onSelectLine: (String) -> Unit,
+    passingLines: PassingLines,
     onOffsetChanged: suspend (Float) -> Unit,
     onAnimateSnapback: suspend (androidx.compose.animation.core.FiniteAnimationSpec<Float>) -> Unit,
     onSwiped: (Int) -> Unit,
@@ -499,7 +513,6 @@ private fun rememberFavoriteLineSwipeModifier(
     val isExpressiveSwipe = ToBusThemeTokens.isExpressive
     val latestFavoriteLines by rememberUpdatedState(favoriteLines)
     val latestSelectedLine by rememberUpdatedState(selectedLine)
-    val latestOnSelectLine by rememberUpdatedState(onSelectLine)
     val latestOnOffsetChanged by rememberUpdatedState(onOffsetChanged)
     val latestOnAnimateSnapback by rememberUpdatedState(onAnimateSnapback)
     val latestOnSwiped by rememberUpdatedState(onSwiped)
@@ -521,10 +534,11 @@ private fun rememberFavoriteLineSwipeModifier(
         }
     }
     if (!canSwipeFavoriteLines) return Modifier
-    return Modifier.pointerInput(canSwipeFavoriteLines, swipeTriggerPx, maxPillNudgePx, swipeSnapbackSpec) {
+    return Modifier.pointerInput(passingLines, canSwipeFavoriteLines, swipeTriggerPx, maxPillNudgePx, swipeSnapbackSpec) {
         var accumulatedDragPx = 0f
         detectHorizontalDragGestures(
             onDragStart = {
+                passingLines.hold()
                 accumulatedDragPx = 0f
             },
             onHorizontalDrag = { change, dragAmount ->
@@ -537,6 +551,7 @@ private fun rememberFavoriteLineSwipeModifier(
             },
             onDragCancel = {
                 accumulatedDragPx = 0f
+                passingLines.release()
                 coroutineScope.launch {
                     latestOnAnimateSnapback(swipeSnapbackSpec)
                 }
@@ -544,18 +559,22 @@ private fun rememberFavoriteLineSwipeModifier(
             onDragEnd = {
                 val drag = accumulatedDragPx
                 accumulatedDragPx = 0f
-                if (abs(drag) >= swipeTriggerPx) {
-                    val step = if (drag < 0f) 1 else -1
-                    val targetLine = resolveNextFavoriteLineOnSwipe(
+                val step = if (drag < 0f) 1 else -1
+                val targetLine = if (abs(drag) >= swipeTriggerPx) {
+                    resolveNextFavoriteLineOnSwipe(
                         favoriteLines = latestFavoriteLines,
                         currentLine = latestSelectedLine,
                         step = step,
                     )
-                    if (targetLine != null) {
-                        latestOnSwiped(step)
-                        performLightHaptic(view, LightHapticKind.SWITCH_STOP)
-                        latestOnSelectLine(targetLine)
-                    }
+                } else {
+                    null
+                }
+                if (targetLine != null) {
+                    latestOnSwiped(step)
+                    performLightHaptic(view, LightHapticKind.SWITCH_STOP)
+                    passingLines.swipeTo(targetLine)
+                } else {
+                    passingLines.release()
                 }
                 coroutineScope.launch {
                     latestOnAnimateSnapback(swipeSnapbackSpec)
@@ -576,6 +595,7 @@ private fun LineSelectorZoneBody(
     lastSwipeAtMillis: Long,
     endPadding: androidx.compose.ui.unit.Dp,
     isCompactDock: Boolean = false,
+    isPassing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val (favDotCount, favActiveDotIndex) = remember(uiState.favoriteLines, uiState.settings.selectedLine) {
@@ -599,7 +619,7 @@ private fun LineSelectorZoneBody(
     val isSelectedNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
     val positionsAgeMinutes = (newestPositionAgeSeconds(uiState.lineVehicles, uiState.nowMillis) ?: 0L) /
         POSITIONS_OLD_AFTER_SECONDS
-    val showOutageSignal = uiState.settings.hasSelectedLine &&
+    val showOutageSignal = !isPassing && uiState.settings.hasSelectedLine &&
         !isSelectedNonLiveLine &&
         (visibleOutage != null || uiState.errorMessage != null || (uiState.isVehicleDataMissing && activeReliableCount == 0))
     val outageSignalValue = when {
@@ -623,7 +643,7 @@ private fun LineSelectorZoneBody(
             val animatedStatusDotColor by animateColorAsState(
                 targetValue = when {
                     uiState.errorMessage != null -> ToBusThemeTokens.redInk
-                    !uiState.settings.hasSelectedLine -> primaryAccent
+                    !uiState.settings.hasSelectedLine || isPassing -> primaryAccent
                     isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() -> ToBusThemeTokens.secondaryAccent
                     activeReliableCount == 0 || positionsAgeMinutes >= 1L -> ToBusThemeTokens.amberInk
                     else -> liveEmerald
@@ -746,6 +766,8 @@ private fun LineSelectorZoneBody(
                     val status = when {
                         !uiState.settings.hasSelectedLine ->
                             LineStatusText(tr("Scegli una linea", "Select a line"), tr("Scegli", "Select"))
+                        isPassing ->
+                            LineStatusText(tr("Cambio linea…", "Changing line…"), tr("Cambio…", "Changing…"))
                         uiState.isLoadingFeed ->
                             LineStatusText(tr("Connessione…", "Connecting…"), tr("Attendi…", "Wait…"))
                         isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
@@ -790,12 +812,13 @@ private fun LineSelectorZoneBody(
                     }
                     LineStatusTitle(
                         status = status,
-                        key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
+                        key = if (isPassing) "passing" else "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
                     )
                 }
                 val subtitle = when {
                     !uiState.settings.hasSelectedLine ->
                         tr("Tocca per scegliere", "Tap to choose line")
+                    isPassing -> tr("Linee e fermate", "Lines & stops")
                     isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
                         tr("Stazioni e orari", "Stations & schedule")
                     uiState.settings.dataSourceMode.isFixed ->
