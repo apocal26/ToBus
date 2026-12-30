@@ -107,6 +107,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
@@ -256,11 +259,14 @@ fun LinePickerSheet(
 ) {
     // Saveable: turning the phone in the middle of a search must not lose it
     var activeTab by rememberSaveable { mutableStateOf(if (startsOnStops) PickerTab.STOPS else PickerTab.LINES) }
+    // The one just tapped: [activeTab], with its list, follows when the old list has gone
+    var selectedTab by rememberSaveable { mutableStateOf(activeTab) }
     var appliedStartsOnStops by rememberSaveable { mutableStateOf(startsOnStops) }
     LaunchedEffect(startsOnStops) {
         if (startsOnStops != appliedStartsOnStops) {
             appliedStartsOnStops = startsOnStops
             activeTab = if (startsOnStops) PickerTab.STOPS else PickerTab.LINES
+            selectedTab = activeTab
         }
     }
     var lineQuery by rememberSaveable { mutableStateOf("") }
@@ -1052,6 +1058,29 @@ fun LinePickerSheet(
             val secondaryAccent = ToBusThemeTokens.secondaryAccent
             val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
+            // Each tab leaves and comes back from its own side. One after the other: with both lists mounted for a crossfade
+            // the switch lost frames. Read while drawing, so nothing recomposes.
+            val tabArrival = remember { Animatable(1f) }
+            LaunchedEffect(selectedTab) {
+                if (selectedTab != activeTab) {
+                    if (isReducedMotion) tabArrival.snapTo(1f) else tabArrival.animateTo(0f, tween(75))
+                    activeTab = selectedTab
+                    // The frame that builds the new list is long: counted in, it ate the whole entrance
+                    repeat(2) { withFrameNanos { } }
+                }
+                if (tabArrival.value < 1f) {
+                    tabArrival.animateTo(1f, if (isExpressive) ExpressiveMotion.defaultSpatial() else LiquidGlassMotion.silkyFast())
+                }
+            }
+            val tabSide = if (activeTab == PickerTab.LINES) -1f else 1f
+            val rtlSide = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+            val arrivingTab: (Dp) -> Modifier = { distance ->
+                Modifier.graphicsLayer {
+                    translationX = (1f - tabArrival.value) * distance.toPx() * tabSide * rtlSide
+                    alpha = tabArrival.value.coerceIn(0f, 1f)
+                }
+            }
+
             val searchFieldContent: @Composable (Modifier) -> Unit = { fieldModifier ->
                 if (activeTab == PickerTab.LINES) {
                     OutlinedTextField(
@@ -1064,6 +1093,7 @@ fun LinePickerSheet(
                                 color = TextTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = arrivingTab(12.dp),
                             )
                         },
                         leadingIcon = {
@@ -1071,6 +1101,7 @@ fun LinePickerSheet(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = TextSubtitle,
+                                modifier = arrivingTab(0.dp),
                             )
                         },
                         trailingIcon = if (lineQuery.isNotEmpty()) {
@@ -1121,6 +1152,7 @@ fun LinePickerSheet(
                                 color = TextTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = arrivingTab(12.dp),
                             )
                         },
                         leadingIcon = {
@@ -1128,6 +1160,7 @@ fun LinePickerSheet(
                                 imageVector = Icons.Rounded.Place,
                                 contentDescription = null,
                                 tint = secondaryAccent,
+                                modifier = arrivingTab(0.dp),
                             )
                         },
                         trailingIcon = if (stopQuery.isNotEmpty()) {
@@ -1184,8 +1217,8 @@ fun LinePickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PickerSegmentedToggle(
-                            selected = activeTab,
-                            onSelect = { activeTab = it },
+                            selected = selectedTab,
+                            onSelect = { selectedTab = it },
                             modifier = Modifier
                                 .weight(if (isTabletWide) 0.36f else 0.42f)
                                 .testTag("picker_mode_segmented_toggle"),
@@ -1241,8 +1274,8 @@ fun LinePickerSheet(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (embeddedInDynamicIsland) {
                                 PickerSegmentedToggle(
-                                    selected = activeTab,
-                                    onSelect = { activeTab = it },
+                                    selected = selectedTab,
+                                    onSelect = { selectedTab = it },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 2.dp)
@@ -1251,8 +1284,8 @@ fun LinePickerSheet(
                                 Spacer(modifier = Modifier.height(8.dp))
                             } else {
                                 PickerSegmentedToggle(
-                                    selected = activeTab,
-                                    onSelect = { activeTab = it },
+                                    selected = selectedTab,
+                                    onSelect = { selectedTab = it },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("picker_mode_segmented_toggle"),
@@ -1301,8 +1334,8 @@ fun LinePickerSheet(
                 }
 
                 FavoriteEditingBar(
-                    isEditing = isEditingLines && activeTab == PickerTab.LINES,
-                    refusedLineCode = refusedLineCode.takeIf { activeTab == PickerTab.LINES },
+                    isEditing = isEditingLines && selectedTab == PickerTab.LINES,
+                    refusedLineCode = refusedLineCode.takeIf { selectedTab == PickerTab.LINES },
                     isReducedMotion = isReducedMotion,
                     onDone = {
                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -1358,7 +1391,8 @@ fun LinePickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .then(arrivingTab(32.dp)),
             ) {
             if (activeTab == PickerTab.LINES) {
                 val nothingToChoose = regularLines.isEmpty() || (isCatalogMissing && cleanedLineQuery.isEmpty())
