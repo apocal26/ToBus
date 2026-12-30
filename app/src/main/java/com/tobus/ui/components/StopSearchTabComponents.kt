@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,12 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -90,6 +87,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.scrollEdgeFade
 import com.tobus.ui.glass.pressSquish
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
@@ -239,7 +237,12 @@ internal fun StopSearchTabContent(
         }
     }
 
-    val horizontalPad = if (isTabletWide) 24.dp else 20.dp
+    // Same margin as the tabs and the search field above, which are 4 dp closer to the edge inside the pop-up of the dock
+    val horizontalPad = when {
+        embeddedInDynamicIsland -> 16.dp
+        isTabletWide -> 24.dp
+        else -> 20.dp
+    }
     val filterBottomSpacer = if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp
     val phoneListBottomPad = when {
         embeddedInDynamicIsland -> 12.dp
@@ -468,7 +471,9 @@ internal fun StopSearchTabContent(
                             key = { it.groupKey },
                             contentType = { if (it.isMultiPole) "stop_hub_card" else "single_stop_card" },
                         ) { hub ->
-                            val itemPadModifier = Modifier.padding(horizontal = horizontalPad)
+                            // A row keeps room inside for when it opens into a card: less margin outside, or its text would
+                            // start further in than every heading
+                            val itemPadModifier = Modifier.padding(horizontal = horizontalPad - StopRowInnerInset)
                             if (hub.isMultiPole) {
                                 val isExpanded = expandedByHubKey[hub.groupKey]
                                     ?: (hub.groupKey == autoExpandedTopKey)
@@ -511,6 +516,20 @@ internal fun StopSearchTabContent(
     }
 }
 
+private val StopRowInnerInset = 9.dp
+
+/** As long as the margin of the row, but never nothing: beside the detail pane of a tablet the rows have no margin. */
+private fun edgeFadeFor(horizontalPadding: Dp): Dp = horizontalPadding.coerceAtLeast(18.dp)
+
+private val FavoriteCardGap = 10.dp
+private val FavoriteCardMinWidth = 208.dp
+
+/** Few cards share the whole width; more than fit keep [scrollingWidth], with the next one half in sight. */
+internal fun favoriteCardWidth(available: Dp, cardCount: Int, scrollingWidth: Dp): Dp {
+    val sharedWidth = (available - FavoriteCardGap * (cardCount - 1)) / cardCount.coerceAtLeast(1)
+    return if (sharedWidth >= FavoriteCardMinWidth) sharedWidth else scrollingWidth
+}
+
 @Composable
 private fun StopSearchFilterBar(
     activeFilter: StopSearchFilterMode,
@@ -526,59 +545,11 @@ private fun StopSearchFilterBar(
     val cleanLine = selectedLine.trim()
 
     val rowState = rememberLazyListState()
-    val canScrollLeft by remember(rowState) {
-        derivedStateOf { rowState.canScrollBackward }
-    }
-    val canScrollRight by remember(rowState) {
-        derivedStateOf { rowState.canScrollForward }
-    }
-
     LazyRow(
         state = rowState,
         modifier = Modifier
             .fillMaxWidth()
-            // The chips fade out themselves: a fade painted in the colour of the sheet would show on real glass
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithCache {
-                val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.14f)
-                val leftBrush = if (fadePx > 0f) {
-                    Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.Black),
-                        startX = 0f,
-                        endX = fadePx,
-                    )
-                } else {
-                    null
-                }
-                val rightBrush = if (fadePx > 0f) {
-                    Brush.horizontalGradient(
-                        colors = listOf(Color.Black, Color.Transparent),
-                        startX = size.width - fadePx,
-                        endX = size.width,
-                    )
-                } else {
-                    null
-                }
-                onDrawWithContent {
-                    drawContent()
-                    if (canScrollLeft && leftBrush != null) {
-                        drawRect(
-                            brush = leftBrush,
-                            topLeft = Offset.Zero,
-                            size = Size(fadePx, size.height),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-                    if (canScrollRight && rightBrush != null) {
-                        drawRect(
-                            brush = rightBrush,
-                            topLeft = Offset(size.width - fadePx, 0f),
-                            size = Size(fadePx, size.height),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-                }
-            }
+            .scrollEdgeFade(rowState, Orientation.Horizontal, start = edgeFadeFor(horizontalPadding), end = edgeFadeFor(horizontalPadding))
             .testTag("stop_search_filter_bar"),
         contentPadding = PaddingValues(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -785,12 +756,16 @@ internal fun RecentSearchedStopsSection(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onClear)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .padding(start = 6.dp, end = 0.dp, top = 4.dp, bottom = 4.dp)
                     .testTag("clear_recent_stops_button"),
             )
         }
+        val recentRowState = rememberLazyListState()
         LazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            state = recentRowState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .scrollEdgeFade(recentRowState, Orientation.Horizontal, start = edgeFadeFor(horizontalPadding), end = edgeFadeFor(horizontalPadding)),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = horizontalPadding),
         ) {
@@ -864,37 +839,47 @@ internal fun FavoriteStopsHorizontalSection(
             badgeText = "${favoriteStops.size}",
             modifier = Modifier.padding(horizontal = horizontalPadding),
         )
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = horizontalPadding),
-        ) {
-            items(
-                items = favoriteStops,
-                key = { "fav_stop_${it.stopId}" },
-            ) { fav ->
-                FavoriteStopGlassCard(
-                    fav = fav,
-                    userLat = userLat,
-                    userLon = userLon,
-                    starPath = starPath,
-                    cardWidth = cardWidthDp,
-                    styleCache = styleCache,
-                    onClick = {
-                        onSelectStop(
-                            StopSearchEntry(
-                                stopId = fav.stopId,
-                                stopCode = fav.stopCode,
-                                name = fav.name,
-                                lat = fav.lat,
-                                lon = fav.lon,
-                                lines = listOfNotNull(fav.lineCode.takeIf { it.isNotBlank() }),
-                                headsigns = listOfNotNull(fav.terminusName?.takeIf { it.isNotBlank() }),
-                            ),
-                        )
-                    },
-                    onToggleFavorite = { onToggleFavoriteStop(fav.toTransitStop()) },
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cardWidth = favoriteCardWidth(maxWidth - horizontalPadding * 2, favoriteStops.size, scrollingWidth = cardWidthDp)
+            // The cards come to rest on the margin of the other sections, and the next one fades before the border: cut in half
+            // against the rim of the pop-up they looked as if they were falling out of it.
+            val cardRowState = rememberLazyListState()
+            LazyRow(
+                state = cardRowState,
+                flingBehavior = rememberSnapFlingBehavior(cardRowState, SnapPosition.Start),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scrollEdgeFade(cardRowState, Orientation.Horizontal, start = edgeFadeFor(horizontalPadding), end = edgeFadeFor(horizontalPadding)),
+                horizontalArrangement = Arrangement.spacedBy(FavoriteCardGap),
+                contentPadding = PaddingValues(horizontal = horizontalPadding),
+            ) {
+                items(
+                    items = favoriteStops,
+                    key = { "fav_stop_${it.stopId}" },
+                ) { fav ->
+                    FavoriteStopGlassCard(
+                        fav = fav,
+                        userLat = userLat,
+                        userLon = userLon,
+                        starPath = starPath,
+                        cardWidth = cardWidth,
+                        styleCache = styleCache,
+                        onClick = {
+                            onSelectStop(
+                                StopSearchEntry(
+                                    stopId = fav.stopId,
+                                    stopCode = fav.stopCode,
+                                    name = fav.name,
+                                    lat = fav.lat,
+                                    lon = fav.lon,
+                                    lines = listOfNotNull(fav.lineCode.takeIf { it.isNotBlank() }),
+                                    headsigns = listOfNotNull(fav.terminusName?.takeIf { it.isNotBlank() }),
+                                ),
+                            )
+                        },
+                        onToggleFavorite = { onToggleFavoriteStop(fav.toTransitStop()) },
+                    )
+                }
             }
         }
     }
