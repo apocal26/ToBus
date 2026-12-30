@@ -11,6 +11,10 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Ricerca fermate**: cercare una fermata sia per nome (es. `Porta Nuova`) sia per numero palina (es. `#317`), aprire la scheda passaggi e controllare distinzione tra passaggi **Live** e **Stimati**.
 - [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare matricola, capolinea e stato; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
 - [ ] **Due direzioni**: aprire una linea in cui andata e ritorno passano sulla stessa via; verificare che le due linee siano affiancate e non sovrapposte.
+- [ ] **Percorso**: cambiando linea il tracciato si disegna da un capolinea all'altro; da vicino le frecce indicano il verso e stanno al centro della linea; i nomi di vie e quartieri restano leggibili sopra il percorso.
+- [ ] **Luoghi sulla mappa**: con tutta la città sullo schermo pochi luoghi, avvicinandosi compaiono gli altri; stazioni, metro, ospedali, università, musei e stadi hanno simboli diversi, nei quattro stili di mappa.
+- [ ] **Cerca fermata**: il pulsante in alto apre la ricerca; nella scheda fermata **Orari** è visibile accanto a ogni linea.
+- [ ] **Deviazione disegnata** (solo a funzione accesa, vedi `DEVIAZIONI.md`): aprire una linea deviata; verificare percorso normale e "percorso stimato", fermate saltate con la ✕, fermate mai provate con il "?", mai la parola "servita" senza che lo dica GTT; toccando una fermata si apre il perché.
 - [ ] **Ritorno della rete**: attivare la modalità aereo per 30 secondi con una linea aperta; tolta la modalità aereo, verificare che mezzi e fermata si aggiornino da soli in pochi secondi senza toccare nulla.
 - [ ] **Rete persa con la mappa aperta**: modalità aereo per 90 secondi; dopo circa un minuto la pillola in alto deve dire di quanti minuti fa sono le posizioni e comparire l'avviso sulla connessione; tolta la modalità aereo, torna "In diretta".
 - [ ] **Primo avvio**: con l'app appena installata, finita l'introduzione e scelta la linea compare il suggerimento sulla mappa; aprendo un mezzo o una fermata sparisce e non torna più.
@@ -25,7 +29,7 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Goccia trascinabile**: nella barra in basso, nelle schede Linee/Fermate, nei selettori delle Impostazioni e negli avvisi, trascinare la goccia con il dito; verificare che si allunghi, scatti a ogni voce, si schiacci ai bordi e scelga dove la lasci, che toccare funzioni come prima e che scorrere la pagina partendo da un selettore non cambi nulla.
 - [ ] **Finestre tirate in su**: con l'elenco linee, l'elenco fermate e gli orari aperti, trascinare la maniglia verso l'alto; verificare che in basso non compaia nessun taglio.
 - [ ] **Interruttori**: trascinare gli interruttori; verificare che si accendano e si spengano anche trascinando.
-- [ ] **Biglietto nascosto**: scorrere oltre il fondo delle Impostazioni; verificare che il biglietto si giri, stampi curiosità da strappare e che chiudendolo esca verso il basso.
+- [ ] **Tessera in fondo alle Impostazioni**: scorrere oltre il fondo; verificare che la tessera si giri, dica "Non è un titolo di viaggio", mostri le curiosità e che chiudendola esca verso il basso.
 - [ ] **Palette colori**: cambiare tra `Classico`, `Smeraldo`, `Corallo` e `Cobalto` e verificare che si aggiornino coerentemente UI, tracciati su mappa, schermata Impostazioni e widget Home.
 - [ ] **Rotazione e schermo ridotto**: ruotare il telefono o aprire in split-screen; verificare che fogli inferiori e controlli restino utilizzabili senza tagli.
 - [ ] **Crediti e licenze**: in fondo a Impostazioni aprire **Crediti, fonti dati e licenze**, verificare i testi (IT e EN) e che i link esterni aprano il browser.

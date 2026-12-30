@@ -67,6 +67,8 @@ Rifacendo passare tre giorni interi di posizioni negli stessi orari del controll
 
 Di norma **niente**. Ogni esecuzione si vede nella scheda *Actions* del repository, "Detours".
 
+- **Perché una deviazione non è disegnata?** Lo dice il registro dell'esecuzione, una riga per linea e verso: `too few` (servono più mezzi), `agree on nothing` (i mezzi non fanno la stessa strada, con il numero massimo d'accordo), `in force False` (gli ultimi mezzi sono tornati sul percorso normale), `named` sotto 50% (la strada nuova non è quella scritta nell'avviso). Quasi sempre è giusto così.
+
 - **Parte da sola solo dal ramo `main`.** Sui rami `chore/**` fa una prova di 3 minuti quando cambia il codice, senza pubblicare.
 - **Un'esecuzione rossa ogni tanto** non è un problema: resta il file precedente. L'errore è scritto nella pagina dell'esecuzione. Se fallisce per più di due giorni le deviazioni spariscono dall'app, e basta.
 - **GitHub sospende i controlli dopo 60 giorni senza attività nel repository.** I commit del controllo dovrebbero contare come attività, ma non è garantito: se si ferma, *Actions › Detours › Enable workflow*.

@@ -112,7 +112,8 @@ Puoi scegliere anche tra quattro combinazioni di colori, con tinte diverse per a
 - **Nuovo effetto vetro** con riflessi e sfocatura veri, più semplice sui telefoni meno recenti o con il risparmio energetico.
 - **Tutto risponde al dito:** schede, selettori e interruttori si trascinano, con vibrazioni dedicate.
 - **Widget ridisegnati**, con i minuti di attesa in grande evidenza.
-- **Mappa più chiara:** andata e ritorno affiancate, colori più leggibili di giorno, foto aeree della Regione Piemonte.
+- **Luoghi riconoscibili:** stazioni, metro, ospedali e musei hanno il proprio simbolo, e compaiono un po' alla volta avvicinandosi.
+- **Mappa più chiara:** frecce sul verso di marcia, andata e ritorno affiancate, colori più leggibili di giorno, foto aeree della Regione Piemonte.
 
 L'elenco completo è nelle [note di rilascio](docs/NOTE_RILASCIO_1.2.0.md).
 
