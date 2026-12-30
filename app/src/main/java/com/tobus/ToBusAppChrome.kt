@@ -712,20 +712,38 @@ private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
     bottomAlpha = 0.25f,
 )
 
-internal val DetachedSettingsIslandSize: Dp = 58.dp
-internal val DetachedSettingsIslandGap: Dp = 10.dp
+internal val CompactDockHeight: Dp = 52.dp
+internal val DetachedSettingsIslandSize: Dp = 52.dp
+internal val DetachedSettingsIslandGap: Dp = 8.dp
 
-/** Main line-selector island width on compact screens, leaving exact room for the detached Settings circle. */
-internal fun computeMapLineDockWidth(availableWidth: Dp): Dp {
-    val rowWidth = (availableWidth - 32.dp).coerceIn(240.dp, 440.dp)
-    return (rowWidth - DetachedSettingsIslandSize - DetachedSettingsIslandGap).coerceAtLeast(172.dp)
+/**
+ * Sleek 52 dp height at 1.0x–1.15x, breathing up gently (max 58 dp) at 1.3x–1.4x+ font scales
+ * so two-line fleet text and micro favorite dots never crowd vertically.
+ */
+internal fun computeCompactDockHeight(fontScale: Float = 1f): Dp =
+    (52f + (fontScale - 1.15f).coerceAtLeast(0f) * 20f).coerceIn(52f, 58f).dp
+
+/**
+ * Compact, content-hugging primary line island width on smartphone:
+ * keeps balanced breathing room on both sides like a true floating Dynamic Island at 1.0x,
+ * widens smoothly for larger font scales, and stays crash-proof even on ultra-narrow foldable cover screens.
+ */
+internal fun computeMapLineDockWidth(availableWidth: Dp, fontScale: Float = 1f): Dp {
+    val islandSize = computeCompactDockHeight(fontScale)
+    val maxForPrimary = (availableWidth - 32.dp - islandSize - DetachedSettingsIslandGap)
+        .coerceAtLeast(140.dp)
+    val minForPrimary = minOf(212.dp, maxForPrimary)
+    val preferred = (244f + (fontScale - 1f).coerceAtLeast(0f) * 110f).dp
+    return preferred.coerceIn(minForPrimary, maxForPrimary)
 }
 
 /** Compact return-to-map island width on Settings, widening smoothly with font scale so "Mappa" never crowds. */
 internal fun computeSettingsReturnPillWidth(fontScale: Float, availableWidth: Dp): Dp {
-    val maxForPair = (availableWidth - 32.dp - DetachedSettingsIslandSize - DetachedSettingsIslandGap)
-        .coerceAtLeast(144.dp)
-    return (144f + (fontScale - 1f).coerceAtLeast(0f) * 90f).dp.coerceIn(144.dp, maxForPair)
+    val islandSize = computeCompactDockHeight(fontScale)
+    val maxForPair = (availableWidth - 32.dp - islandSize - DetachedSettingsIslandGap)
+        .coerceAtLeast(112.dp)
+    val minForPair = minOf(124.dp, maxForPair)
+    return (126f + (fontScale - 1f).coerceAtLeast(0f) * 84f).dp.coerceIn(minForPair, maxForPair)
 }
 
 /**
@@ -813,6 +831,7 @@ internal fun DetachedSettingsIslandButton(
     isSelected: Boolean,
     isLightBasemap: Boolean,
     enabled: Boolean = true,
+    size: Dp = DetachedSettingsIslandSize,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -851,9 +870,9 @@ internal fun DetachedSettingsIslandButton(
     if (isExpressive) {
         val cornerDp by androidx.compose.animation.core.animateDpAsState(
             targetValue = when {
-                pressed -> 15.dp
-                isSelected -> 18.dp
-                else -> DetachedSettingsIslandSize / 2f
+                pressed -> 14.dp
+                isSelected -> 16.dp
+                else -> size / 2f
             },
             animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
             label = "detached_settings_exp_corner",
@@ -885,7 +904,7 @@ internal fun DetachedSettingsIslandButton(
         val shape = RoundedCornerShape(cornerDp)
         Surface(
             modifier = modifier
-                .size(DetachedSettingsIslandSize)
+                .size(size)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
@@ -919,7 +938,7 @@ internal fun DetachedSettingsIslandButton(
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(21.dp)
                         .graphicsLayer { rotationZ = gearRotation },
                 )
             }
@@ -1000,7 +1019,7 @@ internal fun DetachedSettingsIslandButton(
                 .then(
                     if (realGlassNow) {
                         Modifier.realGlass(
-                            corner = { DetachedSettingsIslandSize / 2f },
+                            corner = { size / 2f },
                             veil = Color(0x9410141F),
                             blur = 6.dp,
                             edge = 20.dp,

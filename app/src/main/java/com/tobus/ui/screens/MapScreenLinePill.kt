@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -397,9 +398,9 @@ internal fun LineSelectorPillContent(
     val lineZoneInteraction = remember { MutableInteractionSource() }
     val lineZoneShape = remember(onOpenStopSearch != null) {
         if (onOpenStopSearch != null) {
-            RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp, topEnd = 14.dp, bottomEnd = 14.dp)
+            RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 10.dp, bottomEnd = 10.dp)
         } else {
-            RoundedCornerShape(30.dp)
+            RoundedCornerShape(26.dp)
         }
     }
     val lineZoneA11y = if (uiState.settings.hasSelectedLine) {
@@ -414,7 +415,7 @@ internal fun LineSelectorPillContent(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .fillMaxHeight()
             .then(
                 if (onSwipeOffsetChanged == null) {
                     Modifier.graphicsLayer { translationX = localSwipeOffset.value }
@@ -469,8 +470,9 @@ internal fun LineSelectorPillContent(
                 chevronPointsUp = true,
                 lastSwipeDirection = lastSwipeDirection,
                 lastSwipeAtMillis = lastSwipeAtMillis,
-                endPadding = if (onOpenStopSearch != null) 8.dp else 12.dp,
-                modifier = Modifier.fillMaxWidth(),
+                endPadding = if (onOpenStopSearch != null) 6.dp else 10.dp,
+                isCompactDock = true,
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -478,22 +480,21 @@ internal fun LineSelectorPillContent(
             Box(
                 modifier = Modifier
                     .width(1.dp)
-                    .height(24.dp)
+                    .height(20.dp)
                     .background(
                         if (isExpressive) {
-                            colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            colorScheme.outlineVariant.copy(alpha = 0.50f)
                         } else {
                             Color.White.copy(alpha = 0.16f)
                         },
                     ),
             )
-            Spacer(modifier = Modifier.width(2.dp))
             DockStopSearchButton(
                 enabled = enabled,
                 isExpressive = isExpressive,
                 isReducedMotion = isReducedMotion,
                 onClick = onOpenStopSearch,
-                modifier = Modifier.padding(end = 5.dp),
+                modifier = Modifier.padding(end = 2.dp),
             )
         }
     }
@@ -514,7 +515,8 @@ private fun DockStopSearchButton(
 
     Box(
         modifier = modifier
-            .size(48.dp)
+            .width(48.dp)
+            .fillMaxHeight()
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = stopSearchLabel
@@ -535,12 +537,12 @@ private fun DockStopSearchButton(
     ) {
         if (isExpressive) {
             val corner by animateDpAsState(
-                targetValue = if (pressed) 13.dp else 21.dp,
+                targetValue = if (pressed) 11.dp else 18.dp,
                 animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
                 label = "dock_search_btn_corner",
             )
             val fill by animateColorAsState(
-                targetValue = if (pressed) colorScheme.primary else colorScheme.primaryContainer,
+                targetValue = if (pressed) colorScheme.primary else colorScheme.primaryContainer.copy(alpha = 0.85f),
                 animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "dock_search_btn_fill",
             )
@@ -551,7 +553,7 @@ private fun DockStopSearchButton(
             )
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(corner))
                     .background(fill, RoundedCornerShape(corner)),
                 contentAlignment = Alignment.Center,
@@ -560,28 +562,27 @@ private fun DockStopSearchButton(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         } else {
             val fill by animateColorAsState(
-                targetValue = if (pressed) Color(0x32FFFFFF) else Color(0x1EFFFFFF),
+                targetValue = if (pressed) Color(0x2EFFFFFF) else Color(0x16FFFFFF),
                 animationSpec = if (isReducedMotion) snap() else tween(140),
                 label = "glass_dock_search_btn_fill",
             )
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(fill, CircleShape)
-                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
                     .liquidGlassSpecularPress(
                         interactionSource = interaction,
                         tint = Color.White,
                         pressAlpha = 0.24f,
                     )
                     .border(
-                        width = if (pressed) 1.15.dp else 0.9.dp,
+                        width = if (pressed) 1.dp else 0.75.dp,
                         brush = if (pressed) {
                             LiquidGlassBrushes.SubtleCircleActiveRimBrush
                         } else {
@@ -595,7 +596,7 @@ private fun DockStopSearchButton(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     tint = TextPrimary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -694,6 +695,7 @@ private fun LineSelectorZoneBody(
     lastSwipeDirection: Int,
     lastSwipeAtMillis: Long,
     endPadding: androidx.compose.ui.unit.Dp,
+    isCompactDock: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val (favDotCount, favActiveDotIndex) = remember(uiState.favoriteLines, uiState.settings.selectedLine) {
@@ -728,12 +730,14 @@ private fun LineSelectorZoneBody(
 
     Box(modifier = modifier) {
         Row(
-            modifier = Modifier.padding(
-                start = 6.dp,
-                top = 5.dp,
-                end = endPadding,
-                bottom = if (showFavoriteDots) 11.dp else 5.dp,
-            ),
+            modifier = Modifier
+                .then(if (isCompactDock) Modifier.fillMaxSize() else Modifier)
+                .padding(
+                    start = if (isCompactDock) 8.dp else 6.dp,
+                    top = if (isCompactDock) 0.dp else 5.dp,
+                    end = endPadding,
+                    bottom = if (isCompactDock) 0.dp else if (showFavoriteDots) 11.dp else 5.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val animatedStatusDotColor by animateColorAsState(
@@ -793,7 +797,7 @@ private fun LineSelectorZoneBody(
                 ) { lineLabel ->
                     Text(
                         text = lineDisplayName(lineLabel),
-                        style = if (isExpressive && lineLabel.length <= 2) {
+                        style = if (isExpressive && lineLabel.length <= 2 && !isCompactDock) {
                             MaterialTheme.typography.titleMedium
                         } else {
                             MaterialTheme.typography.labelLarge
@@ -808,7 +812,7 @@ private fun LineSelectorZoneBody(
                 ExpressiveOrganicBadge(
                     shape = ExpressiveCookie9Shape,
                     containerColor = animatedLineBadgeBg,
-                    size = 40.dp,
+                    size = if (isCompactDock) 34.dp else 40.dp,
                     animateKey = lineBadgeText,
                 ) {
                     lineLabelContent()
@@ -818,22 +822,31 @@ private fun LineSelectorZoneBody(
                     modifier = if (isExpressive) {
                         Modifier
                             .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                            .padding(
+                                horizontal = if (isCompactDock) 10.dp else 13.dp,
+                                vertical = if (isCompactDock) 5.dp else 7.dp,
+                            )
                     } else {
                         Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
                             .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
                             .border(0.75.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .padding(
+                                horizontal = if (isCompactDock) 10.dp else 12.dp,
+                                vertical = if (isCompactDock) 4.dp else 5.dp,
+                            )
                     },
                     contentAlignment = Alignment.Center,
                 ) {
                     lineLabelContent()
                 }
             }
-            Spacer(modifier = Modifier.width(9.dp))
-            Column(modifier = Modifier.weight(1f, fill = false)) {
+            Spacer(modifier = Modifier.width(if (isCompactDock) 8.dp else 9.dp))
+            Column(
+                modifier = Modifier.weight(1f, fill = isCompactDock),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (showOutageSignal) {
                         SignalLight(signal = outageSignalValue, height = 20.dp)
@@ -987,7 +1000,7 @@ private fun LineSelectorZoneBody(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp)
+                    .padding(bottom = if (isCompactDock) 2.5.dp else 4.dp)
                     .testTag("favorite_lines_swipe_dots"),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -995,7 +1008,7 @@ private fun LineSelectorZoneBody(
                 for (dotIndex in 0 until favDotCount) {
                     val isActiveDot = dotIndex == favActiveDotIndex
                     val dotWidth by animateDpAsState(
-                        targetValue = if (isActiveDot) 9.dp else 2.5.dp,
+                        targetValue = if (isActiveDot) (if (isCompactDock) 8.dp else 9.dp) else 2.5.dp,
                         animationSpec = when {
                             isReducedMotion -> snap()
                             isExpressive -> spring(dampingRatio = 0.78f, stiffness = 520f)
@@ -1005,9 +1018,9 @@ private fun LineSelectorZoneBody(
                     )
                     val dotColor by animateColorAsState(
                         targetValue = if (isActiveDot) {
-                            primaryAccent.copy(alpha = 0.80f)
+                            primaryAccent.copy(alpha = 0.78f)
                         } else {
-                            TextSubtitle.copy(alpha = 0.34f)
+                            TextSubtitle.copy(alpha = 0.30f)
                         },
                         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
                         label = "fav_swipe_dot_color_$dotIndex",
@@ -1015,7 +1028,7 @@ private fun LineSelectorZoneBody(
                     Box(
                         modifier = Modifier
                             .width(dotWidth)
-                            .height(2.5.dp)
+                            .height(if (isCompactDock) 2.dp else 2.5.dp)
                             .background(dotColor, CircleShape),
                     )
                 }

@@ -149,9 +149,9 @@ fun DynamicIslandMorphContainer(
     maxAvailableHeight: Dp,
     onCollapseSettled: () -> Unit,
     modifier: Modifier = Modifier,
-    dockWidth: Dp = 284.dp,
-    dockHeight: Dp = 60.dp,
-    dockCornerRadius: Dp = 30.dp,
+    dockWidth: Dp = 244.dp,
+    dockHeight: Dp = 52.dp,
+    dockCornerRadius: Dp = 26.dp,
     expandedCornerRadius: Dp = 24.dp,
     expandedHorizontalPadding: Dp = 16.dp,
     expandedMaxWidth: Dp = 560.dp,
@@ -168,6 +168,8 @@ fun DynamicIslandMorphContainer(
     isTrailingIslandTucked: Boolean = false,
     externalSwipeOffsetPx: () -> Float = { 0f },
     shellAlphaMultiplier: () -> Float = { 1f },
+    shellScaleMultiplier: () -> Float = { 1f },
+    shellOffsetYPx: () -> Float = { 0f },
     onCollapsedBoundsChanged: ((Rect) -> Unit)? = null,
     onSwipeDismiss: (() -> Unit)? = null,
     trailingIslandContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
@@ -217,9 +219,10 @@ fun DynamicIslandMorphContainer(
         } else {
             0f
         }
-        val trailingTuckSlidePx = remember(density) { with(density) { 14.dp.toPx() } }
+        val trailingTuckSlidePx = remember(density) { with(density) { 12.dp.toPx() } }
         val isTrailingVisible = hasTrailingIsland && !isExpanded && !isTrailingIslandTucked
         val trailingRevealAnim = remember { Animatable(if (isTrailingVisible) 1f else 0f) }
+        val expandProgressAnim = remember { Animatable(if (isExpanded) 1f else 0f) }
 
         val widthAnim = remember { Animatable(dockWidthPx.toFloat()) }
         val heightAnim = remember { Animatable(dockHeightPx.toFloat()) }
@@ -388,7 +391,8 @@ fun DynamicIslandMorphContainer(
                 } else {
                     val spec = when {
                         !wasExpanded && target.isExpanded -> if (latestIsExpressive) ExpressiveIslandOpenSpring else IslandOpenSpring
-                        !target.isExpanded -> if (latestIsExpressive) ExpressiveIslandCloseSpring else IslandCloseSpring
+                        wasExpanded && !target.isExpanded -> if (latestIsExpressive) ExpressiveIslandCloseSpring else IslandCloseSpring
+                        !wasExpanded && !target.isExpanded -> if (latestIsExpressive) ExpressiveMotion.defaultSpatial() else LiquidGlassMotion.silkySpatial()
                         else -> if (latestIsExpressive) ExpressiveIslandResizeSpring else IslandResizeSpring
                     }
                     wasExpanded = target.isExpanded
@@ -560,7 +564,7 @@ fun DynamicIslandMorphContainer(
         }
 
         val effectiveExpandedCorner = if (isExpressive) 28.dp else expandedCornerRadius
-        val effectiveDockCorner = if (isExpressive) 30.dp else dockCornerRadius
+        val effectiveDockCorner = dockCornerRadius
         val cornerRadiusState = animateDpAsState(
             targetValue = if (isExpanded || hideShellWhenCollapsed) effectiveExpandedCorner else effectiveDockCorner,
             animationSpec = when {
@@ -571,6 +575,21 @@ fun DynamicIslandMorphContainer(
             label = "dynamic_island_corner",
         )
         val shapeCache = remember { HashMap<Int, RoundedCornerShape>(16) }
+
+        LaunchedEffect(isExpanded, isReducedMotion, isExpressive) {
+            if (!hasTrailingIsland) {
+                expandProgressAnim.snapTo(if (isExpanded) 1f else 0f)
+            } else if (isReducedMotion) {
+                expandProgressAnim.snapTo(if (isExpanded) 1f else 0f)
+            } else {
+                val spec = if (isExpanded) {
+                    if (isExpressive) ExpressiveIslandOpenSpring else IslandOpenSpring
+                } else {
+                    if (isExpressive) ExpressiveIslandCloseSpring else IslandCloseSpring
+                }
+                expandProgressAnim.animateTo(if (isExpanded) 1f else 0f, animationSpec = spec)
+            }
+        }
 
         LaunchedEffect(isTrailingVisible, isReducedMotion, isExpressive) {
             if (!hasTrailingIsland) {
@@ -1146,12 +1165,10 @@ fun DynamicIslandMorphContainer(
                     }
                     val dismissFrac = maxOf(downFrac, rightFrac)
 
-                    val widthRange = (expandedWidthPx - dockWidthPx).toFloat()
-                    val expandFrac = when {
-                        !hasTrailingIsland -> 1f
-                        widthRange > 1f -> ((widthAnim.value - dockWidthPx) / widthRange).coerceIn(0f, 1f)
-                        isExpanded -> 1f
-                        else -> 0f
+                    val expandFrac = if (hasTrailingIsland) {
+                        expandProgressAnim.value.coerceIn(0f, 1f)
+                    } else {
+                        1f
                     }
                     val pairShiftX = if (hasTrailingIsland) {
                         rtlSign * collapsedPairOffsetPx * (1f - expandFrac)
@@ -1159,6 +1176,8 @@ fun DynamicIslandMorphContainer(
                         0f
                     }
                     val swipeNudgeX = if (!isExpanded) externalSwipeOffsetPx() else 0f
+                    val extScale = if (!isExpanded) shellScaleMultiplier().coerceIn(0.85f, 1.05f) else 1f
+                    val extOffsetY = if (!isExpanded) shellOffsetYPx() else 0f
 
                     alpha = (shellAlphaAnim.value * shellAlphaMultiplier()).coerceIn(0f, 1f)
                     shadowElevation = if (isExpressive) expressiveShadowPx else glassShadowPx
@@ -1167,14 +1186,14 @@ fun DynamicIslandMorphContainer(
 
                     translationX = pairShiftX + swipeNudgeX + tx
                     if (abs(tx) > 0.01f || abs(ty) > 0.01f) {
-                        translationY = ty
+                        translationY = ty + extOffsetY
                         transformOrigin = when (horizontalAnchor) {
                             Alignment.End -> TransformOrigin(0.84f, 0.88f)
                             Alignment.Start -> TransformOrigin(0.16f, 0.88f)
                             else -> TransformOrigin(0.5f, 1f)
                         }
                         if (dismissFrac > 0.01f) {
-                            val dragScale = 1f - 0.035f * dismissFrac
+                            val dragScale = (1f - 0.035f * dismissFrac) * extScale
                             scaleX = dragScale
                             scaleY = dragScale
                             if (!isReducedMotion && allowEndEdgeDismiss && tx > 0.01f) {
@@ -1186,11 +1205,14 @@ fun DynamicIslandMorphContainer(
                         } else if (!isReducedMotion && tension > 0.005f) {
                             val upNorm = ((-ty) / maxUpStretchPx).coerceIn(0f, 1f)
                             val sideNorm = (tx / maxSideStretchPx).coerceIn(-1f, 1f)
-                            scaleX = 1f - upNorm * 0.018f + abs(sideNorm) * 0.014f
-                            scaleY = 1f + upNorm * 0.022f - abs(sideNorm) * 0.010f
+                            scaleX = (1f - upNorm * 0.018f + abs(sideNorm) * 0.014f) * extScale
+                            scaleY = (1f + upNorm * 0.022f - abs(sideNorm) * 0.010f) * extScale
                             rotationX = upNorm * 3.8f
                             rotationY = sideNorm * 3.4f
                             cameraDistance = 18f * density.density
+                        } else {
+                            scaleX = extScale
+                            scaleY = extScale
                         }
                     } else if (hideShellWhenCollapsed && !isExpanded && !swipeDismissInProgress && !isReducedMotion) {
                         val closeProgress = (1f - shellAlphaAnim.value).coerceIn(0f, 1f)
@@ -1203,6 +1225,11 @@ fun DynamicIslandMorphContainer(
                             Alignment.Start -> TransformOrigin(0.16f, 0.88f)
                             else -> TransformOrigin(0.5f, 1f)
                         }
+                    } else {
+                        translationY = extOffsetY
+                        scaleX = extScale
+                        scaleY = extScale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                 }
                 .then(

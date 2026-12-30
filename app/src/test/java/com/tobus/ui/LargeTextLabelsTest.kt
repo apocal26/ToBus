@@ -17,7 +17,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tobus.AppDestination
+import com.tobus.DetachedSettingsIslandGap
 import com.tobus.SettingsReturnToMapPillContent
+import com.tobus.computeCompactDockHeight
+import com.tobus.computeMapLineDockWidth
 import com.tobus.computeSettingsReturnPillWidth
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
@@ -73,6 +76,26 @@ class LargeTextLabelsTest {
     @Test
     fun `bottom bar label fits its pill with very large text on a narrow phone`() =
         assertSettingsReturnLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f, screenWidthDp = 360)
+
+    @Test
+    fun `dock width formulas never throw on ultra-narrow foldable cover screens`() {
+        for (widthDp in listOf(0, 180, 240, 280, 320, 360, 411, 640)) {
+            for (scale in listOf(0.85f, 1.0f, 1.3f, 1.4f, 1.5f)) {
+                val mapW = computeMapLineDockWidth(widthDp.dp, scale)
+                val settingsW = computeSettingsReturnPillWidth(scale, widthDp.dp)
+                val height = computeCompactDockHeight(scale)
+                assertTrue("mapW positive for $widthDp/$scale", mapW >= 140.dp)
+                assertTrue("settingsW positive for $widthDp/$scale", settingsW >= 112.dp)
+                assertTrue("dock height >= 52dp for $scale", height >= 52.dp)
+                if (widthDp >= 320) {
+                    assertTrue(
+                        "Map dock pair ($mapW + $height + $DetachedSettingsIslandGap) must fit inside $widthDp dp",
+                        mapW + height + DetachedSettingsIslandGap <= widthDp.dp - 24.dp,
+                    )
+                }
+            }
+        }
+    }
 
     @Test
     fun `map two-island dock fits cleanly at 360dp with 1_3x text in Liquid Glass`() =

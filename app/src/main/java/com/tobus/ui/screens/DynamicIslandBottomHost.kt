@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.tobus.AppDestination
 import com.tobus.DetachedSettingsIslandButton
 import com.tobus.DetachedSettingsIslandGap
-import com.tobus.DetachedSettingsIslandSize
 import com.tobus.SettingsReturnToMapPillContent
+import com.tobus.computeCompactDockHeight
 import com.tobus.computeMapLineDockWidth
 import com.tobus.computeSettingsReturnPillWidth
 import com.tobus.data.model.BusVehicle
@@ -118,6 +118,8 @@ internal fun CompactDynamicIslandDockAndInspector(
     onCloseStop: () -> Unit,
     isPickerMorphActive: Boolean = false,
     shellAlphaMultiplier: () -> Float = { 1f },
+    shellScaleMultiplier: () -> Float = { 1f },
+    shellOffsetYPx: () -> Float = { 0f },
     onCollapsedPillBoundsChanged: ((Rect) -> Unit)? = null,
     modifier: Modifier = Modifier,
     longRunningAlerts: List<ServiceAlertInfo> = emptyList(),
@@ -303,8 +305,9 @@ internal fun CompactDynamicIslandDockAndInspector(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        val dockHeight = computeCompactDockHeight(density.fontScale)
         val dockWidth = if (isMapTabActive) {
-            computeMapLineDockWidth(maxWidth)
+            computeMapLineDockWidth(maxWidth, density.fontScale)
         } else {
             computeSettingsReturnPillWidth(density.fontScale, maxWidth)
         }
@@ -315,13 +318,17 @@ internal fun CompactDynamicIslandDockAndInspector(
             accentTint = activeAccent,
             isLightBasemap = isLightBasemap,
             dockWidth = dockWidth,
+            dockHeight = dockHeight,
+            dockCornerRadius = dockHeight / 2f,
             maxAvailableHeight = maxAvailableHeight,
             useNeutralCollapsedExpressiveTone = true,
-            trailingIslandWidth = DetachedSettingsIslandSize,
+            trailingIslandWidth = dockHeight,
             trailingIslandGap = DetachedSettingsIslandGap,
             isTrailingIslandTucked = isPickerMorphActive,
             externalSwipeOffsetPx = { if (isMapTabActive) pillSwipeOffsetPx.floatValue else 0f },
             shellAlphaMultiplier = shellAlphaMultiplier,
+            shellScaleMultiplier = shellScaleMultiplier,
+            shellOffsetYPx = shellOffsetYPx,
             onCollapsedBoundsChanged = onCollapsedPillBoundsChanged,
             expandedSurfaceTopOverride = when {
                 !isHistoricBusSelected -> null
@@ -355,6 +362,7 @@ internal fun CompactDynamicIslandDockAndInspector(
                     isSelected = !isMapTabActive,
                     isLightBasemap = isLightBasemap,
                     enabled = isInteractive,
+                    size = dockHeight,
                     onClick = {
                         if (isMapTabActive) {
                             onSelectDestination(AppDestination.WIDGET)
@@ -370,10 +378,10 @@ internal fun CompactDynamicIslandDockAndInspector(
                         if (isReducedMotionDock) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            (fadeIn(tween(170, delayMillis = 30, easing = FastOutSlowInEasing)) +
-                                scaleIn(initialScale = 0.94f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
-                                .togetherWith(fadeOut(tween(100, easing = FastOutSlowInEasing)))
-                                .using(SizeTransform(clip = false) { _, _ -> snap() })
+                            (fadeIn(tween(145, delayMillis = 55, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.96f, animationSpec = tween(165, delayMillis = 45, easing = FastOutSlowInEasing)))
+                                .togetherWith(fadeOut(tween(70, easing = FastOutSlowInEasing)))
+                                .using(SizeTransform(clip = true) { _, _ -> snap() })
                         }
                     },
                     contentAlignment = Alignment.Center,
