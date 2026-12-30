@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -70,7 +69,6 @@ import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.draw.clip
-import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -78,13 +76,8 @@ import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentEmerald
-import com.tobus.ui.theme.AccentRed
 import com.tobus.ui.theme.GlassBandBorder
-import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
-import com.tobus.ui.theme.GlassRowBorder
-import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
@@ -227,7 +220,6 @@ internal fun HomeWidgetsSettingsSection(
     SettingsSection(
         title = tr("WIDGET HOME", "HOME WIDGETS"),
         icon = ToBusIcons.Widgets,
-        accent = secondaryAccent,
     ) {
         if (widgetShowcaseContent != null) {
             widgetShowcaseContent()
@@ -237,18 +229,9 @@ internal fun HomeWidgetsSettingsSection(
         }
 
         Text(
-            text = tr("Frequenza aggiornamento widget", "Widget refresh rate"),
+            text = tr("Aggiornamento sulla Home", "Refresh on the Home screen"),
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = tr(
-                "Intervallo di aggiornamento in background dei widget sulla Home.",
-                "Background refresh interval for Home Screen widgets.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSubtitle,
         )
         Spacer(modifier = Modifier.height(10.dp))
         val intervals = RefreshInterval.entries
@@ -269,8 +252,8 @@ internal fun HomeWidgetsSettingsSection(
             verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 0.dp),
         ) {
             GlassToggleRow(
-                title = tr("Percorso nel widget", "Route line in widget"),
-                subtitle = tr("Disegna il tracciato della linea nella mappa del widget", "Draw the route path inside the widget map"),
+                title = tr("Percorso della linea", "Line route"),
+                subtitle = null,
                 icon = ToBusIcons.MapRounded,
                 iconAccent = secondaryAccent,
                 checked = settings.showRouteInWidget,
@@ -280,8 +263,8 @@ internal fun HomeWidgetsSettingsSection(
             )
             if (!isExpressive) SettingsRowDivider()
             GlassToggleRow(
-                title = tr("Fermate preferite nel widget", "Favorite stops in widget"),
-                subtitle = tr("Mostra i segnaposto delle tue fermate ★ nel widget", "Show markers for your ★ favorite stops in the widget"),
+                title = tr("Fermate preferite", "Favorite stops"),
+                subtitle = null,
                 icon = Icons.Rounded.Place,
                 iconAccent = primaryAccent,
                 checked = settings.showFavoriteStopsInWidget,
@@ -291,8 +274,8 @@ internal fun HomeWidgetsSettingsSection(
             )
             if (!isExpressive) SettingsRowDivider()
             GlassToggleRow(
-                title = tr("Nascondi mezzi fermi nei widget", "Hide inactive vehicles in widgets"),
-                subtitle = tr("Esclude dal widget mezzi in deposito o fermi", "Hide vehicles in depot or stopped from the widget"),
+                title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
+                subtitle = null,
                 icon = ToBusIcons.VisibilityOff,
                 iconAccent = secondaryAccent,
                 checked = settings.hideInactiveInWidget,
@@ -306,17 +289,10 @@ internal fun HomeWidgetsSettingsSection(
         HorizontalDivider(color = GlassBandBorder)
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = if (widgetShowcaseContent != null) {
-                tr(
-                    "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi da questa sezione o direttamente dalla schermata Home.",
-                    "Line, direction and framing are configured individually for each widget when adding it from this section or directly from your Home screen.",
-                )
-            } else {
-                tr(
-                    "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi dal pannello Anteprima Widget o direttamente dalla schermata Home.",
-                    "Line, direction and framing are configured individually for each widget when adding it from the Widget Preview panel or directly from your Home screen.",
-                )
-            },
+            text = tr(
+                "Linea, direzione e inquadratura si scelgono quando aggiungi un widget.",
+                "Line, direction and framing are chosen when you add a widget.",
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
         )
@@ -346,8 +322,6 @@ internal fun AdvancedSettingsSection(
     SettingsSection(
         title = tr("AVANZATE", "ADVANCED"),
         icon = ToBusIcons.Sensors,
-        accent = liveEmerald,
-        trailingBadge = if (settings.dataSourceMode.isFixed) tr("Fissa", "Fixed") else "Auto",
     ) {
         val isReducedMotion = LocalToBusReducedMotion.current
         val chevronRotation by animateFloatAsState(
@@ -361,7 +335,7 @@ internal fun AdvancedSettingsSection(
         )
         if (isExpressive) {
             ExpressiveActionCard(
-                title = tr("Impostazioni avanzate", "Advanced settings"),
+                title = tr("Fonte dati e aggiornamento", "Data source and updates"),
                 subtitle = "${settings.dataSourceMode.shortLabelIt} · ${settings.livePollInterval.labelIt}",
                 icon = ToBusIcons.Sensors,
                 trailingIcon = Icons.Rounded.KeyboardArrowDown,
@@ -388,16 +362,11 @@ internal fun AdvancedSettingsSection(
                     .testTag("settings_advanced_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.Sensors,
-                    accent = liveEmerald,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
+                SettingsRowIcon(icon = ToBusIcons.Sensors, accent = liveEmerald)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr("Impostazioni avanzate", "Advanced settings"),
+                        text = tr("Fonte dati e aggiornamento", "Data source and updates"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
@@ -440,16 +409,6 @@ internal fun AdvancedSettingsSection(
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (settings.dataSourceMode.isFixed) {
-                        tr("Fonte fissa · nessun fallback automatico", "Fixed source · no automatic fallback")
-                    } else {
-                        tr("Multi-fonte intelligente con fallback", "Smart multi-source with automatic fallback")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                )
                 Spacer(modifier = Modifier.height(10.dp))
                 val modes = DataSourceMode.entries
                 SlidingGlassSegmentedControl(
@@ -482,72 +441,23 @@ internal fun AdvancedSettingsSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextBody,
                     )
-                    val vehicleStatuses = remember(uiState.sourceStatuses) {
-                        uiState.sourceStatuses.filter {
-                            it.id == "mato_live" || it.id == "gtt_official" || it.id == "busone_proxy"
-                        }
-                    }
-                    if (vehicleStatuses.isNotEmpty()) {
-                        HorizontalDivider(color = GlassBandBorder)
-                        vehicleStatuses.forEach { st ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .background(
-                                            color = if (st.isOnline) liveEmerald else redInk,
-                                            shape = CircleShape,
-                                        ),
-                                )
-                                Text(
-                                    text = st.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    text = st.detail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSubtitle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(color = GlassBandBorder)
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AccentIconBadge(
-                        icon = ToBusIcons.BatterySaver,
-                        accent = liveEmerald,
-                        size = 34.dp,
-                        iconSize = 17.dp,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr("Frequenza aggiornamento mappa", "Map update rate"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = tr("Bilancia reattività in app e autonomia della batteria.", "Balance in-app responsiveness and battery life."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSubtitle,
-                        )
-                    }
-                }
+                Text(
+                    text = tr("Aggiornamento della mappa", "Map updates"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = tr("Più è frequente, più batteria consuma", "The more often, the more battery it uses"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 val liveIntervals = LivePollInterval.entries
                 SlidingGlassSegmentedControl(
@@ -564,11 +474,11 @@ internal fun AdvancedSettingsSection(
 
                 if (isExpressive) {
                     ExpressiveActionCard(
-                        title = tr("Cache percorsi e linee", "Routes & lines cache"),
-                        subtitle = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
+                        title = tr("Percorsi e fermate salvati", "Saved routes and stops"),
+                        subtitle = tr("Se sono sbagliati, scaricali di nuovo", "If they are wrong, download them again"),
                         icon = Icons.Rounded.Delete,
                         usePrimaryMedallion = true,
-                        trailingLabel = tr("Svuota", "Clear"),
+                        trailingLabel = tr("Riscarica", "Reload"),
                         trailingTestTag = "clear_cache_button",
                         restingShape = RoundedCornerShape(24.dp),
                         onClick = onClearAppCaches,
@@ -579,20 +489,15 @@ internal fun AdvancedSettingsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        AccentIconBadge(
-                            icon = Icons.Rounded.Delete,
-                            accent = primaryAccent,
-                            size = 38.dp,
-                            iconSize = 19.dp,
-                        )
+                        SettingsRowIcon(icon = Icons.Rounded.Delete, accent = primaryAccent)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = tr("Cache percorsi e linee", "Routes & lines cache"),
+                                text = tr("Percorsi e fermate salvati", "Saved routes and stops"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                             )
                             Text(
-                                text = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
+                                text = tr("Se sono sbagliati, scaricali di nuovo", "If they are wrong, download them again"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSubtitle,
                             )
@@ -613,7 +518,7 @@ internal fun AdvancedSettingsSection(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = tr("Svuota", "Clear"),
+                                text = tr("Riscarica", "Reload"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
                             )
@@ -654,8 +559,8 @@ internal fun AppBackupSupportSettingsSection(
     } else {
         VersionRow(
             icon = ToBusIcons.SystemUpdate,
-            title = tr("Aggiornamenti app", "App updates"),
-            subtitle = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+            title = tr("Versione ${BuildConfig.VERSION_NAME}", "Version ${BuildConfig.VERSION_NAME}"),
+            subtitle = tr("Guarda se ce n'è una nuova", "See if there is a newer one"),
             button = if (uiState.isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
             onClick = onCheckUpdates,
         )
@@ -667,8 +572,6 @@ internal fun AppBackupSupportSettingsSection(
     SettingsSection(
         title = tr("APP, BACKUP E SUPPORTO", "APP, BACKUP & SUPPORT"),
         icon = ToBusIcons.SystemUpdate,
-        accent = TextSubtitle,
-        trailingBadge = "v${BuildConfig.VERSION_NAME}",
     ) {
         if (isExpressive) {
             var versionTapCount by remember { mutableIntStateOf(0) }
@@ -706,14 +609,14 @@ internal fun AppBackupSupportSettingsSection(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = tr("Backup configurazione", "Configuration backup"),
+                                text = tr("Backup", "Backup"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colorScheme.onSurface,
                             )
                             Text(
                                 text = tr(
-                                    "Salva o ripristina preferiti, alert e impostazioni (.json)",
-                                    "Save or restore favorites, alerts & settings (.json)",
+                                    "Preferiti, avvisi e impostazioni in un file",
+                                    "Favorites, alerts and settings in one file",
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
@@ -784,8 +687,8 @@ internal fun AppBackupSupportSettingsSection(
                 )
 
                 ExpressiveActionCard(
-                    title = tr("Hai riscontrato un problema?", "Found a problem?"),
-                    subtitle = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
+                    title = tr("Qualcosa non funziona?", "Something not working?"),
+                    subtitle = tr("Scrivici per email o su GitHub", "Write to us by email or on GitHub"),
                     icon = ToBusIcons.WarningAmber,
                     trailingLabel = tr("Segnala", "Report"),
                     trailingTestTag = "report_bug_button",
@@ -803,22 +706,17 @@ internal fun AppBackupSupportSettingsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    AccentIconBadge(
-                        icon = ConfigBackupIcon,
-                        accent = secondaryAccent,
-                        size = 38.dp,
-                        iconSize = 19.dp,
-                    )
+                    SettingsRowIcon(icon = ConfigBackupIcon, accent = secondaryAccent)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr("Backup configurazione", "Configuration backup"),
+                            text = tr("Backup", "Backup"),
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                         )
                         Text(
                             text = tr(
-                                "Salva o ripristina preferiti, alert e impostazioni (.json)",
-                                "Save or restore favorites, alerts & settings (.json)",
+                                "Preferiti, avvisi e impostazioni in un file",
+                                "Favorites, alerts and settings in one file",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
@@ -881,12 +779,7 @@ internal fun AppBackupSupportSettingsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AccentIconBadge(
-                    icon = versionRow.icon,
-                    accent = secondaryAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
+                SettingsRowIcon(icon = versionRow.icon, accent = secondaryAccent)
                 var versionTapCount by remember { mutableIntStateOf(0) }
                 var lastVersionTapMillis by remember { mutableLongStateOf(0L) }
                 val silentVersionInteraction = remember { MutableInteractionSource() }
@@ -959,20 +852,15 @@ internal fun AppBackupSupportSettingsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.WarningAmber,
-                    accent = secondaryAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
+                SettingsRowIcon(icon = ToBusIcons.WarningAmber, accent = secondaryAccent)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr("Hai riscontrato un problema?", "Found a problem?"),
+                        text = tr("Qualcosa non funziona?", "Something not working?"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
                     Text(
-                        text = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
+                        text = tr("Scrivici per email o su GitHub", "Write to us by email or on GitHub"),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                     )

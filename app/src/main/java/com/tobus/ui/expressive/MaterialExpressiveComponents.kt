@@ -316,7 +316,7 @@ internal fun rememberExpressivePressedShape(
 @Composable
 fun ExpressiveToggleCard(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     icon: ImageVector,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -401,11 +401,13 @@ fun ExpressiveToggleCard(
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
         }
         Spacer(modifier = Modifier.width(10.dp))
         LiquidGlassSwitch(

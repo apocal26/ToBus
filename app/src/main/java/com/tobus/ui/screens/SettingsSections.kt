@@ -78,13 +78,9 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentEmerald
-import com.tobus.ui.theme.AccentOrange
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
-import com.tobus.ui.theme.GlassRowBorder
-import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -323,7 +319,6 @@ internal fun AppearanceSettingsSection(
     SettingsSection(
         title = tr("ASPETTO", "APPEARANCE"),
         icon = ToBusIcons.AutoAwesome,
-        accent = ToBusThemeTokens.primaryAccent,
     ) {
         AppVisualStylePickerSection(
             selected = settings.appVisualStyle,
@@ -367,7 +362,6 @@ internal fun MapSettingsSection(
     SettingsSection(
         title = tr("MAPPA", "MAP"),
         icon = ToBusIcons.MapRounded,
-        accent = secondaryAccent,
     ) {
             val systemDark = isSystemInDarkTheme()
             val effectiveMapStyle = settings.resolvedMapStyle(systemDark)
@@ -530,7 +524,7 @@ internal fun MapSettingsSection(
                 }
                 GlassToggleRow(
                     title = tr("Percorso linea", "Route line"),
-                    subtitle = tr("Mostra il tracciato sotto ai mezzi", "Show the route line under vehicles"),
+                    subtitle = null,
                     icon = ToBusIcons.MapRounded,
                     iconAccent = secondaryAccent,
                     checked = settings.showRouteLine,
@@ -541,7 +535,7 @@ internal fun MapSettingsSection(
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
                     title = tr("Fermate sul percorso", "Stops along route"),
-                    subtitle = tr("Mostra i punti fermata sulla mappa", "Show stop markers on the map"),
+                    subtitle = null,
                     icon = Icons.Rounded.Place,
                     iconAccent = secondaryAccent,
                     checked = settings.showStopsOnMap,
@@ -552,7 +546,7 @@ internal fun MapSettingsSection(
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
                     title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
-                    subtitle = tr("Evidenzia i piazzali e depositi di Torino", "Highlight Turin GTT yards and depots"),
+                    subtitle = null,
                     icon = ToBusIcons.DepotGarage,
                     iconAccent = primaryAccent,
                     checked = settings.showDepotsOnMap,
@@ -578,7 +572,7 @@ internal fun MapSettingsSection(
             ) {
                 GlassToggleRow(
                     title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
-                    subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
+                    subtitle = null,
                     icon = ToBusIcons.VehicleTag,
                     iconAccent = secondaryAccent,
                     checked = settings.showVehicleLabels,
@@ -638,7 +632,6 @@ internal fun NotificationsAlertsSettingsSection(
     SettingsSection(
         title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
         icon = ToBusIcons.NotificationsActive,
-        accent = orangeInk,
         trailingBadge = when {
             enabledArrivalRules == 1 -> tr("1 attivo", "1 active")
             enabledArrivalRules > 1 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
@@ -661,8 +654,8 @@ internal fun NotificationsAlertsSettingsSection(
                     tr("$enabledArrivalRules attivi · notifica live in corso", "$enabledArrivalRules active · Live Update active")
                 }
                 enabledArrivalRules == 0 -> tr(
-                    "Avvisi programmati Live GPS per le tue fermate",
-                    "Scheduled Live GPS arrival alerts for your stops",
+                    "Ti avvisa quando il mezzo sta arrivando",
+                    "Tells you when your bus or tram is coming",
                 )
                 nextArrivalLabel != null -> if (enabledArrivalRules == 1) {
                     tr("1 attivo · prossimo $nextArrivalLabel", "1 active · next $nextArrivalLabel")
@@ -708,11 +701,9 @@ internal fun NotificationsAlertsSettingsSection(
                             .testTag("settings_open_arrival_alerts_row"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AccentIconBadge(
+                        SettingsRowIcon(
                             icon = ToBusIcons.NotificationsActive,
                             accent = if (hasLiveTracking) liveEmerald else secondaryAccent,
-                            size = 38.dp,
-                            iconSize = 19.dp,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -743,7 +734,7 @@ internal fun NotificationsAlertsSettingsSection(
                 }
                 GlassToggleRow(
                     title = tr("Avvisi e deviazioni GTT", "GTT alerts & diversions"),
-                    subtitle = tr("Mostra gli avvisi sulla mappa e controlla le deviazioni", "Show alerts on the map and monitor diversions"),
+                    subtitle = tr("Li mostra sulla mappa e nelle fermate", "Shown on the map and at stops"),
                     icon = ToBusIcons.WarningAmber,
                     iconAccent = orangeInk,
                     checked = settings.showServiceAlerts,
@@ -804,8 +795,6 @@ internal fun LineFavoritesSettingsSection(
     SettingsSection(
         title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
         icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-        accent = primaryAccent,
-        trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
     ) {
             val lineInt = remember { MutableInteractionSource() }
             GlassCard(
@@ -852,11 +841,6 @@ internal fun LineFavoritesSettingsSection(
                             }
                         }
                         val isSelectedTram = isTurinTramLine(settings.selectedLine)
-                        val sourcesCountLabel = if (uiState.onlineSourcesCount == 1) {
-                            tr("1 fonte", "1 source")
-                        } else {
-                            tr("${uiState.onlineSourcesCount} fonti", "${uiState.onlineSourcesCount} sources")
-                        }
                         Text(
                             text = when {
                                 !settings.hasSelectedLine -> tr("Scegli una linea per iniziare", "Choose a line to get started")
@@ -870,11 +854,11 @@ internal fun LineFavoritesSettingsSection(
                                     tr("Dati in tempo reale non raggiungibili", "Real-time data unreachable")
                                 uiState.lineVehicles.isEmpty() ->
                                     if (isSelectedTram) tr("Nessun tram attivo ora", "No active trams now") else tr("Nessun mezzo attivo ora", "No active buses now")
-                                activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")} · $sourcesCountLabel"
+                                activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")}"
                                 activeReliableCount == 1 ->
-                                    "${if (isSelectedTram) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")} · $sourcesCountLabel"
+                                    "${if (isSelectedTram) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")}"
                                 else ->
-                                    "$activeReliableCount ${if (isSelectedTram) tr("tram attivi", "active trams") else tr("bus attivi", "active buses")} · $sourcesCountLabel"
+                                    "$activeReliableCount ${if (isSelectedTram) tr("tram attivi", "active trams") else tr("bus attivi", "active buses")}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,

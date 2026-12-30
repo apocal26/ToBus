@@ -100,7 +100,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.DataSourceMode
@@ -121,7 +120,6 @@ import com.tobus.ui.components.CreditsAndLicensesDialog
 import com.tobus.ui.components.HiddenDebugMenuDialog
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
-import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
 import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.HeroEntranceText
@@ -1091,60 +1089,10 @@ private fun StudioTopBar() {
 }
 
 @Composable
-private fun WidgetShowcasePaneHeader() {
-    if (ToBusThemeTokens.isExpressive) {
-        ExpressiveSettingsSectionHeader(
-            title = tr("Anteprima widget", "Widget preview"),
-            icon = ToBusIcons.Widgets,
-        )
-        return
-    }
-    val accent = ToBusThemeTokens.secondaryAccent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .background(accent.copy(alpha = 0.16f), CircleShape)
-                .border(1.dp, accent.copy(alpha = 0.34f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = ToBusIcons.Widgets,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(13.dp),
-            )
-        }
-        Text(
-            text = tr("ANTEPRIMA WIDGET", "WIDGET PREVIEW"),
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.0.sp,
-            ),
-            color = accent,
-            maxLines = 1,
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.28f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-    }
-}
+private fun WidgetShowcasePaneHeader() = SettingsSectionHeader(
+    title = tr("Anteprima widget", "Widget preview"),
+    icon = ToBusIcons.Widgets,
+)
 
 @Composable
 private fun LiveWidgetShowcaseBand(

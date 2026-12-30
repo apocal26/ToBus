@@ -54,15 +54,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.formatExpressiveSectionTitle
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
@@ -92,22 +93,56 @@ import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
-import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.systemMaterialYouScheme
 import com.tobus.ui.theme.visualStyle
 
+/** One look for every title, larger than the rows below: each had its own colour, a ringed icon and a line, in small capitals. */
+@Composable
+internal fun SettingsSectionHeader(title: String, icon: ImageVector, trailingBadge: String? = null) {
+    if (ToBusThemeTokens.isExpressive) {
+        ExpressiveSettingsSectionHeader(title = title, icon = icon, trailingBadge = trailingBadge)
+        return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 4.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = ToBusThemeTokens.primaryAccent,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = formatExpressiveSectionTitle(title),
+            style = MaterialTheme.typography.titleLarge,
+            color = TextPrimary,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (trailingBadge != null) {
+            Text(
+                text = trailingBadge,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSubtitle,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 /**
- * Distinct visual chapter container with an exterior eyebrow category header,
- * accent micro-badge, fading hairline rule, and an enclosed Liquid Glass band.
+ * A chapter of the settings: its title, and a glass band with the rows.
  */
 @Composable
 internal fun SettingsSection(
     title: String,
     icon: ImageVector,
-    accent: Color,
     trailingBadge: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -116,86 +151,7 @@ internal fun SettingsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if (isExpressive) 12.dp else 10.dp),
     ) {
-        if (isExpressive) {
-            ExpressiveSettingsSectionHeader(
-                title = title,
-                icon = icon,
-                trailingBadge = trailingBadge,
-            )
-        } else {
-            val sectionBadgeRim = remember(accent) {
-                liquidGlassTintedRimBrush(
-                    accent = accent,
-                    topWhiteAlpha = 0.50f,
-                    midAccentAlpha = 0.28f,
-                    bottomAccentAlpha = 0.36f,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f), CircleShape)
-                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
-                        .border(0.95.dp, sectionBadgeRim, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.0.sp,
-                    ),
-                    color = if (accent == TextSubtitle) TextPrimary else accent,
-                    maxLines = 1,
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    accent.copy(alpha = 0.28f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                        ),
-                )
-                if (trailingBadge != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(accent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                            .border(0.9.dp, sectionBadgeRim, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = trailingBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (accent == TextSubtitle) TextBody else accent,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-
+        SettingsSectionHeader(title = title, icon = icon, trailingBadge = trailingBadge)
         GlassBand(content = content)
     }
 }
@@ -234,15 +190,6 @@ internal fun AppVisualStylePickerSection(
             text = tr("Stile grafico dell'app", "App visual style"),
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = tr(
-                "Cambia l'intera interfaccia tra Liquid Glass e Material 3 Expressive con colori Material You.",
-                "Switch the whole interface between Liquid Glass and Material 3 Expressive with Material You colors.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSubtitle,
         )
         Spacer(modifier = Modifier.height(12.dp))
         Row(
@@ -599,10 +546,41 @@ internal fun SettingsRowDivider() {
     }
 }
 
+/** Glass tile with the icon of a settings row. One size for every row, or the texts beside them do not line up. Grey when [isOn] is false. */
+@Composable
+internal fun SettingsRowIcon(icon: ImageVector, accent: Color, isOn: Boolean = true) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val shape = RoundedCornerShape(11.dp)
+    val tint by animateColorAsState(
+        targetValue = if (isOn) accent else TextSubtitle,
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(190),
+        label = "settings_row_icon_tint",
+    )
+    val fill by animateColorAsState(
+        targetValue = if (isOn) accent.copy(alpha = 0.16f) else Color(0x13FFFFFF),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(190),
+        label = "settings_row_icon_fill",
+    )
+    val accentRim = remember(accent) {
+        liquidGlassTintedRimBrush(accent = accent, topWhiteAlpha = 0.50f, midAccentAlpha = 0.30f, bottomAccentAlpha = 0.38f)
+    }
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(shape)
+            .background(fill, shape)
+            .background(LiquidGlassBrushes.PillSpecularSheenBrush, shape)
+            .border(0.95.dp, if (isOn) accentRim else LiquidGlassBrushes.SubtleRowRimBrush, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}
+
 @Composable
 internal fun GlassToggleRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     icon: ImageVector,
     iconAccent: Color,
     checked: Boolean,
@@ -623,26 +601,7 @@ internal fun GlassToggleRow(
         return
     }
     val view = LocalView.current
-    val isReducedMotion = LocalToBusReducedMotion.current
     val interaction = remember { MutableInteractionSource() }
-    val activeAccent by animateColorAsState(
-        targetValue = if (checked) iconAccent else TextSubtitle,
-        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(190),
-        label = "glass_toggle_icon_tint",
-    )
-    val iconFill by animateColorAsState(
-        targetValue = if (checked) iconAccent.copy(alpha = 0.16f) else Color(0x13FFFFFF),
-        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(190),
-        label = "glass_toggle_icon_fill",
-    )
-    val checkedRim = remember(iconAccent) {
-        liquidGlassTintedRimBrush(
-            accent = iconAccent,
-            topWhiteAlpha = 0.50f,
-            midAccentAlpha = 0.30f,
-            bottomAccentAlpha = 0.38f,
-        )
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -667,29 +626,7 @@ internal fun GlassToggleRow(
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(
-                    color = iconFill,
-                    shape = RoundedCornerShape(11.dp),
-                )
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(11.dp))
-                .border(
-                    width = 0.95.dp,
-                    brush = if (checked) checkedRim else LiquidGlassBrushes.SubtleRowRimBrush,
-                    shape = RoundedCornerShape(11.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = activeAccent,
-                modifier = Modifier.size(17.dp),
-            )
-        }
+        SettingsRowIcon(icon = icon, accent = iconAccent, isOn = checked)
         Spacer(modifier = Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
@@ -700,11 +637,13 @@ internal fun GlassToggleRow(
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSubtitle,
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
+            }
         }
         Spacer(modifier = Modifier.width(12.dp))
         LiquidGlassSwitch(
@@ -726,11 +665,7 @@ internal fun RoutePalettePickerRow(
     val isDynamicExpressive = isExpressive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = when {
-                isDynamicExpressive -> tr("Colori percorsi e bus", "Route & bus colors")
-                isExpressive -> tr("Colori percorsi, fermate e widget", "Route, stop & widget colors")
-                else -> tr("Colori interfaccia, linee e widget", "App, route & widget colors")
-            },
+            text = if (isDynamicExpressive) tr("Colori percorsi e bus", "Route & bus colors") else tr("Colori", "Colors"),
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
         )
@@ -913,63 +848,25 @@ internal fun DirectionColorsToggleRow(
             .testTag("toggle_color_direction"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val dirIconFill by animateColorAsState(
-            targetValue = when {
-                isExpressive && checked -> colorScheme.primary
-                isExpressive -> colorScheme.surfaceContainerHighest
-                checked -> primaryColor.copy(alpha = 0.16f)
-                else -> Color(0x13FFFFFF)
-            },
-            animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
-            label = "dir_colors_icon_fill",
-        )
-        val dirIconTint by animateColorAsState(
-            targetValue = when {
-                isExpressive && checked -> colorScheme.onPrimary
-                isExpressive -> colorScheme.onSurfaceVariant
-                checked -> primaryColor
-                else -> TextSubtitle
-            },
-            animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
-            label = "dir_colors_icon_tint",
-        )
-        val dirCheckedRim = remember(primaryColor) {
-            liquidGlassTintedRimBrush(
-                accent = primaryColor,
-                topWhiteAlpha = 0.50f,
-                midAccentAlpha = 0.30f,
-                bottomAccentAlpha = 0.38f,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(if (isExpressive) 40.dp else 34.dp)
-                .clip(if (isExpressive) ExpressiveSquircleShape else RoundedCornerShape(11.dp))
-                .background(
-                    color = dirIconFill,
-                    shape = if (isExpressive) ExpressiveSquircleShape else RoundedCornerShape(11.dp),
+        if (isExpressive) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        color = if (checked) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                        shape = ExpressiveSquircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ToBusIcons.Directions,
+                    contentDescription = null,
+                    tint = if (checked) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
-                .then(
-                    if (isExpressive) {
-                        Modifier
-                    } else {
-                        Modifier
-                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(11.dp))
-                            .border(
-                                width = 0.95.dp,
-                                brush = if (checked) dirCheckedRim else LiquidGlassBrushes.SubtleRowRimBrush,
-                                shape = RoundedCornerShape(11.dp),
-                            )
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = ToBusIcons.Directions,
-                contentDescription = null,
-                tint = dirIconTint,
-                modifier = Modifier.size(if (isExpressive) 20.dp else 17.dp),
-            )
+            }
+        } else {
+            SettingsRowIcon(icon = ToBusIcons.Directions, accent = primaryColor, isOn = checked)
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(
