@@ -37,7 +37,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.ServiceAlertInfo
@@ -1006,6 +1006,10 @@ internal fun StopLineTimetableEntryChip(
     }
 }
 
+/** The arrival drawn in the colour of live data. Never an estimate: two minutes away it was green too, with "Stimato" written below. */
+internal fun isComingNowLive(arrival: StopArrival, nowMillis: Long): Boolean =
+    arrival.isRealtime && arrival.minutesUntil(nowMillis) <= 2
+
 @Composable
 private fun StopArrivalChipItem(
     lineCode: String,
@@ -1029,7 +1033,8 @@ private fun StopArrivalChipItem(
     val clockText = remember(arrival.arrivalEpochSeconds, clockFormat) {
         clockFormat.format(Date(arrival.arrivalEpochSeconds * 1000L))
     }
-    val isImminentExpressive = isExpressive && arrival.isRealtime && mins <= 2
+    val isComingNow = isComingNowLive(arrival, nowMillis)
+    val isImminentExpressive = isExpressive && isComingNow
     val chipBg = when {
         isImminentExpressive -> colorScheme.primary
         isExpressive && arrival.isRealtime -> colorScheme.primaryContainer
@@ -1051,7 +1056,7 @@ private fun StopArrivalChipItem(
             isImminentExpressive -> colorScheme.onPrimary
             isExpressive && arrival.isRealtime -> colorScheme.onPrimaryContainer
             isExpressive -> colorScheme.onSurface
-            mins <= 2 -> liveEmerald
+            isComingNow -> liveEmerald
             else -> TextPrimary
         },
         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
@@ -1138,7 +1143,9 @@ private fun StopArrivalChipItem(
             ) { label ->
                 Text(
                     text = label,
-                    style = if (isExpressive) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+                    // The minutes are what one looks for: a step larger than the destination beside them
+                    style = (if (isExpressive) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge)
+                        .copy(fontSize = 17.sp, lineHeight = 21.sp),
                     color = countdownColor,
                 )
             }
