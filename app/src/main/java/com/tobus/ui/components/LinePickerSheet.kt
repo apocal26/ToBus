@@ -85,14 +85,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -471,7 +476,6 @@ fun LinePickerSheet(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var isDraggingSheet by remember { mutableStateOf(false) }
     var isDismissingByDrag by remember { mutableStateOf(false) }
-    var pendingCollapseVelocityY by remember { mutableFloatStateOf(0f) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     var measuredSheetHeightPx by remember { mutableFloatStateOf(0f) }
     val sheetWindowRectHolder = remember { object { var rect: Rect? = null } }
@@ -488,7 +492,6 @@ fun LinePickerSheet(
     LaunchedEffect(isVisible, morphFromBottomDock, isClosingToInspector, isReducedMotionTop, isExpressiveTop) {
         if (isVisible) {
             isDismissingByDrag = false
-            pendingCollapseVelocityY = 0f
             if (isReducedMotionTop) {
                 morphProgress.snapTo(1f)
                 latestOnMorphProgressChanged?.invoke(1f)
@@ -521,14 +524,16 @@ fun LinePickerSheet(
                 dragOffsetY = 0f
                 latestOnMorphProgressChanged?.invoke(0f)
                 latestOnExitSettled?.invoke()
+            } else if (isDismissingByDrag) {
+                // Drag-to-dismiss already animated the sheet cleanly offscreen with momentum; just settle!
+                morphProgress.snapTo(0f)
+                dragOffsetY = 0f
+                latestOnMorphProgressChanged?.invoke(0f)
+                latestOnExitSettled?.invoke()
             } else if (morphFromBottomDock) {
-                val sheetH = measuredSheetHeightPx.coerceAtLeast(1f)
-                val initialVelNorm = -(pendingCollapseVelocityY / sheetH).coerceIn(0f, 6f)
-                pendingCollapseVelocityY = 0f
                 morphProgress.animateTo(
                     targetValue = 0f,
-                    initialVelocity = initialVelNorm,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 385f),
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 430f),
                 ) {
                     latestOnMorphProgressChanged?.invoke(value)
                 }
@@ -586,7 +591,8 @@ fun LinePickerSheet(
         val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val maxHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val navBarBottomPx = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density).toFloat()
-        val morphShapeCache = remember { HashMap<Int, RoundedCornerShape>(32) }
+        val morphClipPath = remember { Path() }
+        val morphRimPath = remember { Path() }
 
         val sheetTopPadding = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp
         val sheetHeightFraction = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f
@@ -694,36 +700,29 @@ fun LinePickerSheet(
                                     rootFocusManager.clearFocus(force = true)
                                     performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                                     settleJob?.cancel()
-                                    if (morphFromBottomDock && onExitSettled != null) {
-                                        val sheetH = measuredSheetHeightPx.coerceAtLeast(fallbackOffscreenPx)
-                                        val dragFrac = (currentY / sheetH).coerceIn(0f, 0.85f)
-                                        pendingCollapseVelocityY = vy.coerceAtLeast(0f)
-                                        settleJob = sheetScope.launch {
-                                            morphProgress.snapTo((1f - dragFrac).coerceIn(0.15f, 1f))
-                                            dragOffsetY = 0f
-                                            latestOnDismiss()
-                                        }
-                                    } else {
-                                        settleJob = sheetScope.launch {
-                                            val targetOffscreenY = measuredSheetHeightPx.coerceAtLeast(fallbackOffscreenPx)
-                                            if (isReducedMotion) {
-                                                dragOffsetY = targetOffscreenY
-                                            } else {
-                                                val exitAnim = Animatable(currentY)
-                                                exitAnim.animateTo(
-                                                    targetValue = targetOffscreenY,
-                                                    initialVelocity = vy.coerceIn(minExitVelocityPx, maxExitVelocityPx),
-                                                    animationSpec = spring(
-                                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                                        stiffness = 340f,
-                                                        visibilityThreshold = 4f,
-                                                    ),
-                                                ) {
-                                                    dragOffsetY = value
-                                                }
+                                    settleJob = sheetScope.launch {
+                                        val targetOffscreenY = measuredSheetHeightPx.coerceAtLeast(fallbackOffscreenPx)
+                                        if (isReducedMotion) {
+                                            dragOffsetY = targetOffscreenY
+                                            latestOnMorphProgressChanged?.invoke(0f)
+                                        } else {
+                                            val exitAnim = Animatable(currentY)
+                                            exitAnim.animateTo(
+                                                targetValue = targetOffscreenY,
+                                                initialVelocity = vy.coerceIn(minExitVelocityPx, maxExitVelocityPx),
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = 340f,
+                                                    visibilityThreshold = 4f,
+                                                ),
+                                            ) {
+                                                dragOffsetY = value
+                                                val p = (1f - (value / targetOffscreenY)).coerceIn(0f, 1f)
+                                                latestOnMorphProgressChanged?.invoke(p)
                                             }
-                                            latestOnDismiss()
+                                            latestOnMorphProgressChanged?.invoke(0f)
                                         }
+                                        latestOnDismiss()
                                     }
                                 } else {
                                     val upTension = ((-currentY) / maxUpwardStretchPx).coerceIn(0f, 1f)
@@ -804,12 +803,58 @@ fun LinePickerSheet(
                 ),
         )
 
-        // Opaque dark-glass / RealGlass sheet body — NO outer .clip while settled at rest so the GPU
-        // never evaluates a rounded-rect path clip over the scrolling list every frame.
-        // During Dynamic Island morph or pull-to-dismiss, transforms strictly on graphicsLayer (zero re-measure).
+        // True Dynamic Island container-bounds morph:
+        // During open/close from the bottom dock pill, drawWithContent clips both the sheet surface
+        // (RealGlass or Expressive) and inner content to the exact expanding/collapsing pill-to-sheet
+        // RoundRect on every frame, while the inner header rides cleanly along the rising top edge
+        // at 1:1 native sharpness (scaleX == scaleY == 1f). At rest, clipPath is skipped (120fps scroll).
         val topCornerDp = if (isExpressive) 32f else 28f
         val isClosingState = !isVisible || isDismissingByDrag
-        Column(
+        val morphRimColor = if (isExpressive) {
+            colorScheme.outlineVariant.copy(alpha = 0.45f)
+        } else {
+            Color.White.copy(alpha = 0.34f)
+        }
+        val morphRectScratch = remember { FloatArray(6) } // [left, top, right, bottom, topR, botR]
+        fun computeMorphRect(rawMorph: Float, sheetW: Float, sheetH: Float, out: FloatArray) {
+            val fallbackPillW = with(density) { 244.dp.toPx() }.coerceAtMost(maxWidthPx - with(density) { 92.dp.toPx() })
+            val fallbackPillH = with(density) { 52.dp.toPx() }
+            val fallbackPairW = fallbackPillW + with(density) { 60.dp.toPx() }
+            val fallbackLeft = (maxWidthPx - fallbackPairW) * 0.5f
+            val fallbackBottom = maxHeightPx - navBarBottomPx - with(density) { 8.dp.toPx() }
+            val anchor = latestDockAnchorRectProvider?.invoke()
+                ?.takeIf { it.width > 10f && it.height > 10f }
+                ?: Rect(
+                    left = fallbackLeft,
+                    top = fallbackBottom - fallbackPillH,
+                    right = fallbackLeft + fallbackPillW,
+                    bottom = fallbackBottom,
+                )
+            val sheetRect = sheetWindowRectHolder.rect
+            val sheetLeftWin = sheetRect?.left ?: ((maxWidthPx - sheetW) * 0.5f)
+            val sheetTopWin = sheetRect?.top ?: (maxHeightPx - sheetH)
+
+            val aLeft = (anchor.left - sheetLeftWin).coerceIn(0f, sheetW - 20f)
+            val aRight = (anchor.right - sheetLeftWin).coerceIn(aLeft + 20f, sheetW)
+            val aTop = (anchor.top - sheetTopWin).coerceIn(0f, sheetH - 20f)
+            val aBottom = (anchor.bottom - sheetTopWin).coerceIn(aTop + 20f, sheetH)
+
+            // Signature Dynamic Island bloom: width expands swiftly ahead of height so the sheet
+            // blooms wide right out of the bottom pill and content never clips horizontally.
+            val pW = (rawMorph * 1.65f).coerceIn(0f, 1f)
+            val pH = rawMorph.coerceIn(0f, 1f)
+            val anchorRadius = (anchor.height * 0.5f).coerceAtMost(with(density) { 30.dp.toPx() })
+            val targetTopRadius = with(density) { topCornerDp.dp.toPx() }
+
+            out[0] = aLeft * (1f - pW)
+            out[1] = aTop * (1f - pH)
+            out[2] = sheetW - (sheetW - aRight) * (1f - pW)
+            out[3] = sheetH - (sheetH - aBottom) * (1f - pH)
+            out[4] = anchorRadius + (targetTopRadius - anchorRadius) * pH
+            out[5] = anchorRadius * (1f - pH)
+        }
+
+        Box(
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(top = sheetTopPadding)
@@ -818,77 +863,34 @@ fun LinePickerSheet(
                 .fillMaxHeight(sheetHeightFraction)
                 .onSizeChanged { measuredSheetHeightPx = it.height.toFloat() }
                 .onGloballyPositioned { coords ->
-                    if (coords.isAttached && morphProgress.value >= 0.99f && dragOffsetY == 0f) {
+                    if (coords.isAttached && dragOffsetY == 0f) {
                         sheetWindowRectHolder.rect = coords.boundsInWindow()
                     }
                 }
                 .graphicsLayer {
                     val y = dragOffsetY
-                    val sheetW = size.width.coerceAtLeast(1f)
                     val sheetH = size.height.coerceAtLeast(fallbackOffscreenPx)
                     val dragFrac = (y / sheetH).coerceIn(0f, 1f)
                     val rawMorph = morphProgress.value.coerceIn(0f, 1f)
 
                     if (morphFromBottomDock && !isClosingToInspector && !isReducedMotion) {
-                        val openFrac = (rawMorph * (1f - dragFrac * 0.82f)).coerceIn(0f, 1f)
-                        val isAnimatingMorph = rawMorph < 0.998f || dragFrac > 0.002f
-                        if (!isAnimatingMorph) {
+                        val isBoundsMorph = rawMorph < 0.998f && !isDraggingSheet && y <= 1f
+                        if (isBoundsMorph) {
                             translationX = 0f
-                            translationY = y
+                            translationY = 0f
                             scaleX = 1f
                             scaleY = 1f
-                            alpha = 1f
+                            alpha = (rawMorph / 0.04f).coerceIn(0f, 1f)
                             clip = false
                         } else {
-                            val pad16 = 16.dp.toPx()
-                            val fallbackRowW = (maxWidthPx - pad16 * 2f).coerceIn(240.dp.toPx(), 440.dp.toPx())
-                            val fallbackPillW = (fallbackRowW - 68.dp.toPx()).coerceAtLeast(172.dp.toPx())
-                            val fallbackLeft = (maxWidthPx - fallbackRowW) * 0.5f
-                            val fallbackBottom = maxHeightPx - navBarBottomPx - 14.dp.toPx()
-                            val fallbackRect = Rect(
-                                left = fallbackLeft,
-                                top = fallbackBottom - 60.dp.toPx(),
-                                right = fallbackLeft + fallbackPillW,
-                                bottom = fallbackBottom,
-                            )
-                            val anchor = latestDockAnchorRectProvider?.invoke()?.takeIf { it.width > 10f && it.height > 10f }
-                                ?: fallbackRect
-                            val sheetRect = sheetWindowRectHolder.rect
-                            val sheetCenterX = sheetRect?.center?.x ?: (maxWidthPx * 0.5f)
-                            val sheetBottomY = sheetRect?.bottom ?: maxHeightPx
-
-                            val targetScaleX = (anchor.width / sheetW).coerceIn(0.45f, 1f)
-                            val targetScaleY = (anchor.height / sheetH).coerceIn(0.18f, 1f)
-                            val bottomGapPx = (anchor.bottom - sheetBottomY)
-
-                            val sx = targetScaleX + (1f - targetScaleX) * openFrac
-                            val sy = targetScaleY + (1f - targetScaleY) * openFrac
-                            val tx = (anchor.center.x - sheetCenterX) * (1f - openFrac)
-                            val ty = if (dragFrac > 0.002f && rawMorph >= 0.998f) {
-                                y
-                            } else {
-                                bottomGapPx * (1f - openFrac) + y * rawMorph
-                            }
-
-                            transformOrigin = TransformOrigin(0.5f, 1f)
-                            scaleX = sx
-                            scaleY = sy
-                            translationX = tx
-                            translationY = ty
-                            alpha = ((openFrac - 0.04f) / 0.22f).coerceIn(0f, 1f)
-
-                            val bottomCornerHalfDp = (((1f - openFrac) * 30f).coerceIn(0f, 30f) * 2f).toInt()
-                            val morphShape = morphShapeCache.getOrPut(bottomCornerHalfDp) {
-                                val bc = (bottomCornerHalfDp / 2f).dp
-                                RoundedCornerShape(
-                                    topStart = topCornerDp.dp,
-                                    topEnd = topCornerDp.dp,
-                                    bottomStart = bc,
-                                    bottomEnd = bc,
-                                )
-                            }
-                            shape = morphShape
-                            clip = bottomCornerHalfDp > 0
+                            translationX = 0f
+                            translationY = y
+                            val dragScale = 1f - dragFrac * 0.025f
+                            scaleX = dragScale
+                            scaleY = dragScale
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            alpha = 1f
+                            clip = false
                         }
                     } else {
                         val isAnimatingModal = rawMorph < 0.998f
@@ -905,6 +907,60 @@ fun LinePickerSheet(
                             scaleY = if (isClosingToInspector) s else 1f
                             transformOrigin = TransformOrigin(0.5f, 0f)
                         }
+                    }
+                }
+                .drawWithContent {
+                    val rawMorph = morphProgress.value.coerceIn(0f, 1f)
+                    val isBoundsMorph = morphFromBottomDock && !isClosingToInspector && !isReducedMotion &&
+                        rawMorph < 0.998f && !isDraggingSheet && dragOffsetY <= 1f
+                    if (!isBoundsMorph) {
+                        drawContent()
+                    } else {
+                        computeMorphRect(rawMorph, size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f), morphRectScratch)
+                        val l = morphRectScratch[0]
+                        val t = morphRectScratch[1]
+                        val r = morphRectScratch[2].coerceAtLeast(l + 1f)
+                        val b = morphRectScratch[3].coerceAtLeast(t + 1f)
+                        val tr = CornerRadius(morphRectScratch[4].coerceAtLeast(0f))
+                        val br = CornerRadius(morphRectScratch[5].coerceAtLeast(0f))
+
+                        morphClipPath.reset()
+                        morphClipPath.addRoundRect(
+                            RoundRect(
+                                left = l,
+                                top = t,
+                                right = r,
+                                bottom = b,
+                                topLeftCornerRadius = tr,
+                                topRightCornerRadius = tr,
+                                bottomRightCornerRadius = br,
+                                bottomLeftCornerRadius = br,
+                            ),
+                        )
+                        clipPath(morphClipPath) {
+                            this@drawWithContent.drawContent()
+                        }
+
+                        val strokePx = 1.15.dp.toPx()
+                        val half = strokePx * 0.5f
+                        morphRimPath.reset()
+                        morphRimPath.addRoundRect(
+                            RoundRect(
+                                left = l + half,
+                                top = t + half,
+                                right = (r - half).coerceAtLeast(l + half + 1f),
+                                bottom = (b - half).coerceAtLeast(t + half + 1f),
+                                topLeftCornerRadius = tr,
+                                topRightCornerRadius = tr,
+                                bottomRightCornerRadius = br,
+                                bottomLeftCornerRadius = br,
+                            ),
+                        )
+                        drawPath(
+                            path = morphRimPath,
+                            color = morphRimColor,
+                            style = Stroke(width = strokePx),
+                        )
                     }
                 }
                 .then(
@@ -931,6 +987,34 @@ fun LinePickerSheet(
                 // Freeze IME inset during exit morph so hiding the soft keyboard never bounces the collapse
                 .then(if (isClosingState) Modifier else Modifier.imePadding()),
         ) {
+            val contentRectScratch = remember { FloatArray(6) }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val rawMorph = morphProgress.value.coerceIn(0f, 1f)
+                        if (morphFromBottomDock && !isClosingToInspector && !isReducedMotion && rawMorph < 0.998f && !isDraggingSheet && dragOffsetY <= 1f) {
+                            computeMorphRect(rawMorph, size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f), contentRectScratch)
+                            // Pin the sheet header cleanly to the rising/falling top edge of the morphing capsule
+                            // and apply a subtle UNIFORM scale (scaleX == scaleY) matched to the capsule width
+                            // so "Linea GTT" / "Fermate" and the close button stay 100% unclipped on every frame.
+                            val capsuleW = (contentRectScratch[2] - contentRectScratch[0]).coerceAtLeast(1f)
+                            val uniformScale = (capsuleW / size.width.coerceAtLeast(1f)).coerceIn(0.84f, 1f)
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            scaleX = uniformScale
+                            scaleY = uniformScale
+                            translationY = contentRectScratch[1]
+                            translationX = ((contentRectScratch[0] + contentRectScratch[2]) - size.width) * 0.5f
+                            alpha = ((rawMorph - 0.16f) / 0.34f).coerceIn(0f, 1f)
+                        } else {
+                            scaleX = 1f
+                            scaleY = 1f
+                            alpha = 1f
+                            translationX = 0f
+                            translationY = 0f
+                        }
+                    },
+            ) {
             // Dedicated top grab handle & header — collapses smoothly with spring physics while typing
             // in Stops tab so the search bar & results get maximum vertical room above the keyboard.
             AnimatedVisibility(
@@ -1910,6 +1994,7 @@ fun LinePickerSheet(
                         .sinkBelowSheet()
                         .background(bottomSheetFadeBrush),
                 )
+            }
             }
             }
         }

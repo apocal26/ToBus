@@ -819,15 +819,15 @@ private fun ToBusApp(
             val isInspectingMapPopup = currentTab == AppDestination.MAP &&
                 (uiState.selectedVehicle != null || uiState.selectedStop != null)
             val bottomClearance by animateDpAsState(
-                targetValue = if (useNavigationRail || isInspectingMapPopup) 0.dp else 86.dp,
+                targetValue = if (useNavigationRail || isInspectingMapPopup) 0.dp else 70.dp,
                 animationSpec = tween(durationMillis = 220),
                 label = "bottom_bar_clearance",
             )
             val snackbarBottomPadding by animateDpAsState(
                 targetValue = when {
                     useNavigationRail -> 74.dp
-                    currentTab == AppDestination.MAP -> 146.dp
-                    else -> 88.dp
+                    currentTab == AppDestination.MAP -> 132.dp
+                    else -> 80.dp
                 },
                 animationSpec = tween(durationMillis = 220),
                 label = "snackbar_bottom_padding",
@@ -1225,11 +1225,12 @@ private fun ToBusApp(
                         onQuickAlertLineClick = setQuickAlert,
                         onOpenLineTimetable = setTimetable,
                         onCloseStop = clearSelectedStop,
-                        isPickerMorphActive = isMorphingPickerFromDock &&
-                            (showLinePicker || pickerMorphProgressState.floatValue > 0.02f),
+                        isPickerMorphActive = isMorphingPickerFromDock && showLinePicker,
                         shellAlphaMultiplier = {
                             if (isMorphingPickerFromDock) {
-                                (1f - (pickerMorphProgressState.floatValue / 0.22f)).coerceIn(0f, 1f)
+                                // Seamless frame-0 hand-off: as soon as the expanding LinePicker capsule
+                                // takes over the exact pill rectangle, hide the underlying dock pill cleanly.
+                                (1f - (pickerMorphProgressState.floatValue / 0.06f)).coerceIn(0f, 1f)
                             } else {
                                 1f
                             }
@@ -1247,7 +1248,7 @@ private fun ToBusApp(
                                 WindowInsets.displayCutout.union(WindowInsets.navigationBars)
                                     .only(WindowInsetsSides.Horizontal),
                             )
-                            .padding(bottom = 14.dp),
+                            .padding(bottom = 8.dp),
                     )
                 }
 
