@@ -313,10 +313,10 @@ internal fun CompactDynamicIslandDockAndInspector(
 
     val maxCardScrollHeight = (maxAvailableHeight * 0.43f).coerceIn(190.dp, 332.dp)
     val isLinePickerRendered = renderedTarget is MapInspectorTarget.LinePicker
-    val imeBottomDp = if (isLinePickerRendered) with(density) { WindowInsets.ime.getBottom(this).toDp() } else 0.dp
+    val imeBottomDp = if (isExpanded || isLinePickerRendered) with(density) { WindowInsets.ime.getBottom(this).toDp() } else 0.dp
     val statusTopDp = if (isLinePickerRendered) with(density) { WindowInsets.statusBars.getTop(this).toDp() } else 0.dp
-    val navBottomDp = if (isLinePickerRendered) with(density) { WindowInsets.navigationBars.getBottom(this).toDp() } else 0.dp
-    val imeExtraLiftDp = if (isLinePickerRendered) (imeBottomDp - navBottomDp).coerceAtLeast(0.dp) else 0.dp
+    val navBottomDp = if (isExpanded || isLinePickerRendered) with(density) { WindowInsets.navigationBars.getBottom(this).toDp() } else 0.dp
+    val imeExtraLiftDp = if (isExpanded || isLinePickerRendered) (imeBottomDp - navBottomDp).coerceAtLeast(0.dp) else 0.dp
     val isImeOpenForPicker = imeExtraLiftDp > 24.dp
     val usablePickerVerticalDp = (maxAvailableHeight - statusTopDp - maxOf(imeBottomDp, navBottomDp) - 20.dp)
         .coerceAtLeast(240.dp)

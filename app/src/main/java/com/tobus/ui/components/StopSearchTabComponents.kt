@@ -229,11 +229,13 @@ internal fun StopSearchTabContent(
         }
     }
 
-    val selectStopAndDismiss = remember(view) {
+    val selectStopAndDismiss = remember(view, embeddedInDynamicIsland) {
         { entry: StopSearchEntry ->
             performLightHaptic(view, LightHapticKind.SWITCH_STOP)
             latestOnSelectStop(entry)
-            latestOnDismiss()
+            if (!embeddedInDynamicIsland) {
+                latestOnDismiss()
+            }
         }
     }
 

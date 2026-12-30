@@ -357,6 +357,7 @@ private fun ToBusApp(
     }
     // The search action of the map opens the same sheet on its second tab
     var opensPickerOnStops by rememberSaveable { mutableStateOf(false) }
+    var pendingSearchedStopMorphId by remember { mutableStateOf<String?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
     var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
@@ -740,6 +741,7 @@ private fun ToBusApp(
     val openLinePicker = remember(viewModel, rootView) {
         {
             performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
+            pendingSearchedStopMorphId = null
             viewModel.setLinePickerOpen(true)
             showLinePicker = true
             opensPickerOnStops = false
@@ -753,6 +755,7 @@ private fun ToBusApp(
         {
             keyboardController?.hide()
             performLightHaptic(rootView, LightHapticKind.SHEET_CLOSE)
+            pendingSearchedStopMorphId = null
             showLinePicker = false
             viewModel.setLinePickerOpen(false)
         }
@@ -763,9 +766,10 @@ private fun ToBusApp(
     val selectSearchedStop = remember(viewModel, keyboardController) {
         { entry: com.tobus.data.model.StopSearchEntry ->
             keyboardController?.hide()
-            showLinePicker = false
-            viewModel.setLinePickerOpen(false)
             currentTab = AppDestination.MAP
+            // Hold the Dynamic Island open until uiState.selectedStop arrives on the very next
+            // collector frame so the popup morphs directly into the selected stop with zero close/reopen.
+            pendingSearchedStopMorphId = entry.stopId
             viewModel.openSearchedStop(entry)
         }
     }
@@ -822,7 +826,16 @@ private fun ToBusApp(
             val isDockLinePickerHost = !useNavigationRail &&
                 currentTab == AppDestination.MAP &&
                 uiState.settings.hasSelectedLine
-            val isDockLinePickerActive = isDockLinePickerHost && showLinePicker
+            val isSearchedStopReady = pendingSearchedStopMorphId != null &&
+                uiState.selectedStop?.stopId.equals(pendingSearchedStopMorphId, ignoreCase = true)
+            LaunchedEffect(isSearchedStopReady, isDockLinePickerHost) {
+                if (isSearchedStopReady || (!isDockLinePickerHost && pendingSearchedStopMorphId != null)) {
+                    pendingSearchedStopMorphId = null
+                    showLinePicker = false
+                    viewModel.setLinePickerOpen(false)
+                }
+            }
+            val isDockLinePickerActive = isDockLinePickerHost && showLinePicker && !isSearchedStopReady
             val isInspectingMapPopup = currentTab == AppDestination.MAP &&
                 (uiState.selectedVehicle != null || uiState.selectedStop != null || isDockLinePickerActive)
             val bottomClearance by animateDpAsState(

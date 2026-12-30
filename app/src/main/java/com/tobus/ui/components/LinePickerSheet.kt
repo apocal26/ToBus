@@ -251,8 +251,12 @@ fun LinePickerSheet(
 ) {
     // Saveable: turning the phone in the middle of a search must not lose it
     var activeTab by rememberSaveable { mutableStateOf(if (startsOnStops) PickerTab.STOPS else PickerTab.LINES) }
+    var appliedStartsOnStops by rememberSaveable { mutableStateOf(startsOnStops) }
     LaunchedEffect(startsOnStops) {
-        activeTab = if (startsOnStops) PickerTab.STOPS else PickerTab.LINES
+        if (startsOnStops != appliedStartsOnStops) {
+            appliedStartsOnStops = startsOnStops
+            activeTab = if (startsOnStops) PickerTab.STOPS else PickerTab.LINES
+        }
     }
     var lineQuery by rememberSaveable { mutableStateOf("") }
     var stopQuery by rememberSaveable { mutableStateOf("") }
