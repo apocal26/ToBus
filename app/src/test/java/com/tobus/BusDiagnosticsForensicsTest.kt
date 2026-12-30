@@ -1211,8 +1211,10 @@ class BusDiagnosticsForensicsTest {
         assertEquals("STOP_A", mergedFastEnriched.stopId)
         assertEquals("STOP_B", mergedFastEnriched.nextStopId)
 
-        // 2. Sharp hairpin curve (>= 110° angle change): BusOne IS confirmed moving at 2s age,
-        //    while uncorroborated GTT is NOT moving at 42s age (~200m back) -> BusOne fresher_timestamp wins!
+        // 2. Healthy GTT Official (age=42s) vs BusOne Proxy (age=2s, 206m away):
+        //    Measured on 30/12/2026 daytime recording: BusOne synthesizes header.timestamp on 94.3%
+        //    of vehicles and extrapolates positions ahead of stopped buses (47 ping-pong jumps in 90 min).
+        //    Healthy GTT Official keeps precedence; BusOne only wins if GTT is frozen or absent.
         val gttBeforeCurve = makeBus(
             id = "9022",
             line = "12",
@@ -1265,8 +1267,8 @@ class BusDiagnosticsForensicsTest {
             focusLine = "12",
             sourceReports = curveReports,
         ).single()
-        assertEquals("BusOne Proxy", mergedCurve.sourceName)
-        assertEquals(45.05185, mergedCurve.latitude, 0.0001)
+        assertEquals("GTT Ufficiale", mergedCurve.sourceName)
+        assertEquals(45.05000, mergedCurve.latitude, 0.0001)
 
         // 3. MaTO (age=28s) + GTT (age=12s) corroborated at exact same spot: Priority 3 puts MaTO(28s) as existing;
         //    diverging opposite BusOne (age=2s, 533m away) has leadSec=26s > 25s over MaTO, yet must STILL be guarded!

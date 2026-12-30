@@ -61,6 +61,9 @@ internal object GttVehicleMergeEngine {
         nowMillis: Long,
     ): Boolean = GttVehicleMergeKinematics.isKinematicJumpImpossible(prev, next, nowMillis)
 
+    private fun isRealGpsSource(sourceName: String): Boolean =
+        sourceName == "MaTO Live" || sourceName == "GTT Ufficiale"
+
     val METRO_LINE_SUMMARY = LineSummary(
         lineCode = GtfsRtProtobufParser.LINE_CODE_METRO,
         rawRouteIds = setOf("METRO", "M1", "M1U"),
@@ -712,44 +715,44 @@ internal object GttVehicleMergeEngine {
 
             val vHasMatoCorroboration = "MaTO Live" in v.contributingSources && v.contributingSources.size >= 2
             val existingHasMatoCorroboration = "MaTO Live" in existing.contributingSources && existing.contributingSources.size >= 2
-            val vIsSoloBusOne = v.sourceName == "BusOne Proxy" && v.contributingSources.size <= 1
-            val existingIsSoloBusOne = existing.sourceName == "BusOne Proxy" && existing.contributingSources.size <= 1
+            val vIsRealGps = isRealGpsSource(v.sourceName)
+            val existingIsRealGps = isRealGpsSource(existing.sourceName)
+            val vIsSoloBusOne = v.sourceName == "BusOne Proxy" && v.contributingSources.none(::isRealGpsSource)
+            val existingIsSoloBusOne = existing.sourceName == "BusOne Proxy" && existing.contributingSources.none(::isRealGpsSource)
 
             val vCanBeatExistingByKinematics = existingImplausible && !vImplausible &&
                 !GttVehicleMergeKinematics.isOlderConsistentFallback(older = v, newer = existing, distMeters = distMeters) &&
-                !(existingHasMatoCorroboration && vIsSoloBusOne)
+                !(existingHasMatoCorroboration && vIsSoloBusOne) &&
+                !(existingIsRealGps && !existingFrozen && vIsSoloBusOne && vStuck)
             val existingCanBeatVByKinematics = vImplausible && !existingImplausible &&
                 !GttVehicleMergeKinematics.isOlderConsistentFallback(older = existing, newer = v, distMeters = distMeters) &&
-                !(vHasMatoCorroboration && existingIsSoloBusOne)
+                !(vHasMatoCorroboration && existingIsSoloBusOne) &&
+                !(vIsRealGps && !vFrozen && existingIsSoloBusOne && existingStuck)
 
-            val sameLineMerge = v.lineCode.equals(existing.lineCode, ignoreCase = true)
             val rawBearingsOppose = v.bearing != null && existing.bearing != null &&
                 GttFleetAnalyzer.angleDiffDeg(v.bearing.toDouble(), existing.bearing.toDouble()) >= 110.0
 
-            fun shouldGuardGttAgainstBusOneFresherTimestamp(
-                gtt: BusVehicle,
-                busOne: BusVehicle,
-                gttMoving: Boolean,
-                busOneMoving: Boolean,
-                gttRep: SourceHealthReport?,
-                busOneRep: SourceHealthReport?,
-            ): Boolean {
-                if (!sameLineMerge || distMeters < 180.0) return false
-                if (busOne.timestampSeconds <= 0L || gtt.timestampSeconds <= 0L) return false
-                val leadSec = busOne.timestampSeconds - gtt.timestampSeconds
-                if (leadSec <= 0L) return false
-                val gttCorroboratedWithMato = "MaTO Live" in gtt.contributingSources && gtt.contributingSources.size >= 2
-                if (gttCorroboratedWithMato && leadSec < 90L && (!busOneMoving || rawBearingsOppose)) {
-                    return true
+            fun isRealGpsFreshAgainstBusOne(real: BusVehicle, busOne: BusVehicle): Boolean {
+                // GTT Official repeats the last real GPS fix with its true timestamp while a bus stands still
+                // (e.g. line 55 #9251 for 14 min); whenever GTT Official is the winner OR already corroborated
+                // a MaTO record, it always beats synthetic BusOne until zombie TTL.
+                if (real.sourceName == "GTT Ufficiale" || "GTT Ufficiale" in real.contributingSources) return true
+                // Solo MaTO Live streams every 5-20 s; if GTT is absent and solo MaTO has gone silent > 75 s
+                // while BusOne carries a newer pose, do not let an about-to-expire MaTO snapshot yank the bus back
+                // (line 2 #9617, 30/12/2026 09:17:38: 120s-old solo MaTO vs 37s BusOne).
+                if (real.timestampSeconds <= 0L) return true
+                val matoAgeSec = nowSec - real.timestampSeconds
+                if (matoAgeSec > 75L && busOne.timestampSeconds > real.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS) {
+                    return false
                 }
-                if (leadSec >= 75L) return false
-                val busOneDegradedVsHealthyGtt = busOneRep != null &&
-                    gttRep != null &&
-                    busOneRep.stuckVehicleIds.size > busOneRep.movingCount &&
-                    gttRep.movingCount > gttRep.stuckVehicleIds.size &&
-                    !busOneMoving
-                val opposingWhileNotOutMoving = rawBearingsOppose && (!busOneMoving || gttMoving)
-                return opposingWhileNotOutMoving || (gttMoving && !busOneMoving) || busOneDegradedVsHealthyGtt
+                val prevRealTs = prevPose?.takeIf { isRealGpsSource(it.sourceName) && it.timestampSeconds > 0L }?.timestampSeconds
+                if (prevRealTs != null &&
+                    real.timestampSeconds < prevRealTs - 15L &&
+                    (busOne.timestampSeconds <= 0L || busOne.timestampSeconds >= prevRealTs)
+                ) {
+                    return false
+                }
+                return true
             }
 
             val existingIsMato = existing.sourceName == "MaTO Live"
@@ -757,7 +760,8 @@ internal object GttVehicleMergeEngine {
             val incomingWins = when {
                 // Priority 0: Kinematical plausibility against recent pose defeats a teleporting glitch source,
                 // without letting a 50-80s stale feed pull a fast-moving vehicle backwards into the past,
-                // and without letting a solo BusOne pose lock out a MaTO-corroborated pair.
+                // and without letting a solo BusOne pose lock out a MaTO-corroborated pair or a real GPS
+                // source recovering while BusOne is stuck at old coordinates.
                 vCanBeatExistingByKinematics -> { winRule = "kinematic_plausibility"; true }
                 existingCanBeatVByKinematics -> { winRule = "kinematic_plausibility"; false }
                 // Priority 1: Any non-frozen source beats a frozen source regardless of fake timestamps
@@ -765,68 +769,38 @@ internal object GttVehicleMergeEngine {
                 vFrozen && !existingFrozen -> { winRule = "non_frozen_beats_frozen"; false }
                 // Priority 2: Confirmed real movement on this vehicle beats a stuck competitor ONLY if
                 // the moving source is not dramatically older (> 30s stale) than the competitor.
-                vMoving && existingStuck && coordsDiverge && vNotStaleVsExisting -> {
+                // BusOne Proxy synthesizes interpolated movement on stationary buses (94.3% ts==header.ts,
+                // 30/12/2026), so solo BusOne must never beat a healthy real GPS source via moving_beats_stuck.
+                vMoving && existingStuck && coordsDiverge && vNotStaleVsExisting &&
+                    !(vIsSoloBusOne && existingIsRealGps) -> {
                     winRule = "moving_beats_stuck"
                     true
                 }
-                existingMoving && vStuck && coordsDiverge && existingNotStaleVsV -> {
+                existingMoving && vStuck && coordsDiverge && existingNotStaleVsV &&
+                    !(existingIsSoloBusOne && vIsRealGps) -> {
                     winRule = "moving_beats_stuck"
                     false
                 }
-                // Priority 3: Healthy MaTO Live precedence window over healthy GTFS-RT/BusOne
+                // Priority 3: Healthy real GPS sources (MaTO Live / GTT Ufficiale) beat solo BusOne Proxy,
+                // except when an about-to-expire silent MaTO snapshot (>75s or older than previous real pose)
+                // would yank the bus backwards while GTT is absent.
+                vIsRealGps && existingIsSoloBusOne && isRealGpsFreshAgainstBusOne(v, existing) -> {
+                    winRule = "real_gps_beats_busone_proxy"
+                    true
+                }
+                existingIsRealGps && vIsSoloBusOne && isRealGpsFreshAgainstBusOne(existing, v) -> {
+                    winRule = "real_gps_beats_busone_proxy"
+                    false
+                }
+                // Priority 4: Healthy MaTO Live precedence window over healthy GTT Ufficiale
                 isMato && !existingIsMato -> {
                     winRule = "mato_precedence_window"
                     existing.timestampSeconds <= 0L ||
                         v.timestampSeconds >= existing.timestampSeconds - MATO_PRECEDENCE_WINDOW_SECONDS
                 }
                 existingIsMato && !isMato -> {
-                    if (v.sourceName == "BusOne Proxy" &&
-                        "GTT Ufficiale" in existing.contributingSources &&
-                        shouldGuardGttAgainstBusOneFresherTimestamp(
-                            gtt = existing,
-                            busOne = v,
-                            gttMoving = existingMoving,
-                            busOneMoving = vMoving,
-                            gttRep = existingReport,
-                            busOneRep = vReport,
-                        )
-                    ) {
-                        winRule = "gtt_official_guarded"
-                        false
-                    } else {
-                        winRule = "mato_precedence_window"
-                        v.timestampSeconds > existing.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS
-                    }
-                }
-                // Priority 4: Guard GTT Official (+ MaTO corroboration) against diverging/opposite-run BusOne
-                // proxy timestamp leads before falling back to raw fresher_timestamp comparison.
-                v.sourceName == "BusOne Proxy" &&
-                    existing.sourceName == "GTT Ufficiale" &&
-                    v.timestampSeconds > existing.timestampSeconds &&
-                    shouldGuardGttAgainstBusOneFresherTimestamp(
-                        gtt = existing,
-                        busOne = v,
-                        gttMoving = existingMoving,
-                        busOneMoving = vMoving,
-                        gttRep = existingReport,
-                        busOneRep = vReport,
-                    ) -> {
-                    winRule = "gtt_official_guarded"
-                    false
-                }
-                existing.sourceName == "BusOne Proxy" &&
-                    v.sourceName == "GTT Ufficiale" &&
-                    existing.timestampSeconds > v.timestampSeconds &&
-                    shouldGuardGttAgainstBusOneFresherTimestamp(
-                        gtt = v,
-                        busOne = existing,
-                        gttMoving = vMoving,
-                        busOneMoving = existingMoving,
-                        gttRep = vReport,
-                        busOneRep = existingReport,
-                    ) -> {
-                    winRule = "gtt_official_guarded"
-                    true
+                    winRule = "mato_precedence_window"
+                    v.timestampSeconds > existing.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS
                 }
                 v.timestampSeconds != existing.timestampSeconds -> {
                     winRule = "fresher_timestamp"
@@ -847,7 +821,7 @@ internal object GttVehicleMergeEngine {
             val loserImplausible = if (incomingWins) existingImplausible else vImplausible
             val winnerImplausible = if (incomingWins) vImplausible else existingImplausible
             val movingBeatStuckHere = winRule == "moving_beats_stuck" && winnerMoving && loserStuck
-            val loserStaleDiverged = (loserFrozen || movingBeatStuckHere || loserImplausible || winRule == "gtt_official_guarded") && coordsDiverge
+            val loserStaleDiverged = (loserFrozen || movingBeatStuckHere || loserImplausible || winRule == "real_gps_beats_busone_proxy") && coordsDiverge
 
             val sameLine = winner.lineCode.equals(loser.lineCode, ignoreCase = true)
             val ageDeltaSec = if (winner.timestampSeconds > 0L && loser.timestampSeconds > 0L) {
@@ -863,7 +837,7 @@ internal object GttVehicleMergeEngine {
                 loserImplausible ||
                 winRule == "kinematic_plausibility" ||
                 winRule == "non_frozen_beats_frozen" ||
-                winRule == "gtt_official_guarded" ||
+                (winRule == "real_gps_beats_busone_proxy" && distMeters >= 180.0) ||
                 distMeters >= expectedNormalDriftMeters
             if (onDecision != null && (isFocusedLine(winner.lineCode) || isFocusedLine(loser.lineCode)) && isSignificantConflict) {
                 val wAge = winner.gpsAgeSeconds(nowMillis)
@@ -930,7 +904,7 @@ internal object GttVehicleMergeEngine {
                 } else if (loserStaleDiverged || (loserFromRetained && coordsDiverge)) {
                     val maxExpectedSameTripDriftMeters = (140.0 + ageDeltaSec * 12.0).coerceAtMost(450.0)
                     val allowTripBorrow = !loserFromRetained &&
-                        winRule != "gtt_official_guarded" &&
+                        !(winRule == "real_gps_beats_busone_proxy" && distMeters >= 180.0) &&
                         !rawBearingsOppose &&
                         distMeters <= maxExpectedSameTripDriftMeters
                     val keepCorroboration = loserFromRetained || loserCanCorroborateSameLine

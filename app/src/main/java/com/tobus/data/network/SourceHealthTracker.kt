@@ -465,6 +465,9 @@ internal class SourceHealthTracker {
                 if (!reportA.fleetFrozen && !detectedCrossFrozen && reportA.stuckVehicleIds.isNotEmpty()) {
                     for ((nameB, reportB) in reports) {
                         if (nameA == nameB) continue
+                        // BusOne Proxy synthesizes interpolated movement on stationary vehicles (94.3% ts==header.ts,
+                        // measured on 30/12/2026), so it must never mark real GPS sources as cross-source frozen.
+                        if (nameB == "BusOne Proxy" && (nameA == "GTT Ufficiale" || nameA == "MaTO Live")) continue
                         if (reportB.fleetFrozen || reportB.confirmedMovingVehicleIds.isEmpty()) continue
 
                         var sharedDivergentStuckCount = 0
