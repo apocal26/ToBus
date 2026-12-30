@@ -483,7 +483,7 @@ object FavoriteAlertNotifier {
                     val prefix = if (isNetwork) {
                         tr("Rete GTT", "GTT Network")
                     } else {
-                        "${tr("Linea", "Line")} ${m.matchedLines.take(2).joinToString("/") { lineDisplayName(it) }}"
+                        "${tr("Linea", "Line")} ${m.matchedLines.take(2).joinToString(", ") { lineDisplayName(it) }}"
                     }
                     val header = m.alert.headerText.ifBlank { m.alert.descriptionText }.trim()
                     "• $prefix: $header"

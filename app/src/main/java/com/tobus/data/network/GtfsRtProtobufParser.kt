@@ -212,7 +212,7 @@ object GtfsRtProtobufParser {
     private val MULTI_SPACE_REGEX = Regex("\\s+")
     private val COMPACT_BARRATO_REGEX = Regex("^([0-9]+[A-Z]?)\\s*BARR(?:AT[OA])?$")
     private val LEADING_ZERO_ALPHA_NUM_REGEX = Regex("^([A-Z])0+([1-9][0-9]*[A-Z/+]*)$")
-    private val PLUS_NAMED_LINES = setOf("13B", "68B")
+    internal val PLUS_NAMED_LINES = setOf("13B", "68B")
     private val SINGLE_ALPHA_SINGLE_DIGIT_REGEX = Regex("^([A-Z])([1-9])$")
 
     /**

@@ -11,6 +11,7 @@ Nella 1.2.0 ToBus è più fedele a ciò che succede davvero in strada: i passagg
 - **Messaggi chiari quando mancano i dati:** se i server GTT non rispondono o manca la rete, l'app segnala che i dati non sono disponibili (con un piccolo semaforo) invece di dire "Nessun tram" o "Nessun arrivo", e i tempi salvati non restano segnati come "Live" a lungo. <!-- 315c655, 8deb115, 94c2b0c, fc93635, 880fb93, a304e3d, b3c60a0, f34a0d8, 4472f3a, 21fe76f, d547511 -->
 - **Aggiornamento immediato al ritorno della rete:** uscendo da una galleria, dalla metro o dopo aver tolto la modalità aereo, mappa e arrivi alla fermata si aggiornano da soli in pochi istanti senza dover toccare nulla. <!-- 4569de9, 09f6487, f685989, a2d78b1, 051bfc7 -->
 - **Ricerca fermate e linee più naturale:** la ricerca trova le fermate ignorando accenti e apostrofi (per esempio `cirie` o `liberta`), accetta "fermata" o "palina" davanti al numero, mostra il risultato esatto in cima e unifica i nomi doppi delle linee (STAR 1, STAR 2, 13+ e 68+). <!-- 7e06dab, 5d60b35, eae9a43, a514979, 98611db, 12ca13b, 90a5e3e -->
+- **Le linee scritte come sul bus:** 17/, 58/, 13+ e 68+, e non più 17B, 58B, 13B e 68B.
 - **Fermate senza passaggi e posizione più affidabile:** da una fermata senza partenze imminenti si possono aprire gli orari di tutte le linee che vi fermano; inoltre la posizione del telefono funziona anche con il solo GPS e la mappa copre l'intera rete GTT, da Ivrea a Mondovì. <!-- 3ab9ef9, eb01527, c26ff0f, d5832c8, 5425a4f, f5e25b0, 28dee75 -->
 
 ## Avvisi e notifiche
