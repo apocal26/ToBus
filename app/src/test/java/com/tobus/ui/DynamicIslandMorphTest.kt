@@ -1,5 +1,12 @@
 package com.tobus.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -471,5 +478,129 @@ class DynamicIslandMorphTest {
         composeRule.runOnIdle { isPickerMorph = false }
         composeRule.waitForIdle()
         assertTrue("Trailing island must restore after LinePicker morph ends", trailingInteractive)
+    }
+
+    @Test
+    fun switchingFromInspectorCardToPicker_morphsHeightWithSpringInsteadOfSnapping() {
+        var isPicker by mutableStateOf(false)
+        var lastSize = IntSize.Zero
+
+        composeRule.setContent {
+            DynamicIslandMorphContainer(
+                isExpanded = true,
+                keepExpandedContentMounted = true,
+                accentTint = null,
+                isLightBasemap = false,
+                maxAvailableHeight = 800.dp,
+                maxExpandedHeightFraction = if (isPicker) 0.98f else 0.78f,
+                followsKeyboard = isPicker,
+                onCollapseSettled = {},
+                dockContent = {
+                    Box(Modifier.fillMaxWidth().height(60.dp))
+                },
+                expandedContent = {
+                    AnimatedContent(
+                        targetState = isPicker,
+                        transitionSpec = {
+                            fadeIn(tween(150, delayMillis = 15))
+                                .togetherWith(fadeOut(tween(90)))
+                                .using(SizeTransform(clip = false) { _, _ -> snap() })
+                        },
+                        label = "inspector_to_picker_test",
+                    ) { pickerOpen ->
+                        Box(Modifier.fillMaxWidth().height(if (pickerOpen) 520.dp else 160.dp))
+                    }
+                },
+                modifier = Modifier.onSizeChanged { lastSize = it },
+            )
+        }
+
+        composeRule.waitForIdle()
+        val inspectorHeight = lastSize.height
+        assertTrue("Expected initial inspector height > 0", inspectorHeight > 0)
+
+        composeRule.mainClock.autoAdvance = false
+        val sampledHeights = mutableListOf<Int>()
+        composeRule.runOnIdle {
+            isPicker = true
+        }
+        repeat(8) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            sampledHeights.add(lastSize.height)
+        }
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        val settledPickerHeight = lastSize.height
+        assertTrue(
+            "Expected settled picker height ($settledPickerHeight) >> inspector height ($inspectorHeight)",
+            settledPickerHeight > inspectorHeight + 400,
+        )
+
+        val intermediateSamples = sampledHeights.filter {
+            it > inspectorHeight + 30 && it < settledPickerHeight - 80
+        }
+        assertTrue(
+            "Expected smooth intermediate morph frames between $inspectorHeight and $settledPickerHeight, but sampled=$sampledHeights",
+            intermediateSamples.isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun keyboardResizeWhilePickerOpen_tracksHeightInSameFrameWithoutSpringLag() {
+        var keyboardPx by mutableStateOf(0)
+        var maxAvailHeight by mutableStateOf(800.dp)
+        var pickerHeight by mutableStateOf(520.dp)
+        var lastSize = IntSize.Zero
+
+        composeRule.setContent {
+            DynamicIslandMorphContainer(
+                isExpanded = true,
+                keepExpandedContentMounted = true,
+                accentTint = null,
+                isLightBasemap = false,
+                maxAvailableHeight = maxAvailHeight,
+                maxExpandedHeightFraction = 0.98f,
+                followsKeyboard = true,
+                keyboardHeightPx = keyboardPx,
+                onCollapseSettled = {},
+                dockContent = {
+                    Box(Modifier.fillMaxWidth().height(60.dp))
+                },
+                expandedContent = {
+                    Box(Modifier.fillMaxWidth().height(pickerHeight))
+                },
+                modifier = Modifier.onSizeChanged { lastSize = it },
+            )
+        }
+
+        composeRule.waitForIdle()
+        val restingHeight = lastSize.height
+        assertTrue("Expected resting picker height > 1000px", restingHeight > 1000)
+
+        composeRule.mainClock.autoAdvance = false
+        val frames = mutableListOf<Int>()
+        composeRule.runOnIdle {
+            keyboardPx = 300
+            maxAvailHeight = 600.dp
+            pickerHeight = 320.dp
+        }
+        repeat(4) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            frames.add(lastSize.height)
+        }
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        val settledHeight = lastSize.height
+
+        assertTrue("Expected keyboard-shortened height ($settledHeight) < resting ($restingHeight)", settledHeight < restingHeight - 400)
+        val intermediateFrames = frames.filter { it > settledHeight + 2 && it < restingHeight - 2 }
+        assertTrue(
+            "Expected keyboard resize to track height directly without spring lag (frames=$frames, resting=$restingHeight, settled=$settledHeight)",
+            intermediateFrames.isEmpty() && frames.any { kotlin.math.abs(it - settledHeight) <= 2 },
+        )
     }
 }

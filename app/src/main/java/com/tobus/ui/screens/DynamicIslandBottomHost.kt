@@ -320,7 +320,8 @@ internal fun CompactDynamicIslandDockAndInspector(
 
     val maxCardScrollHeight = (maxAvailableHeight * 0.43f).coerceIn(190.dp, 332.dp)
     val isLinePickerRendered = renderedTarget is MapInspectorTarget.LinePicker
-    val imeBottomDp = if (isExpanded || isLinePickerRendered) with(density) { WindowInsets.ime.getBottom(this).toDp() } else 0.dp
+    val imeBottomPx = if (isExpanded || isLinePickerRendered) WindowInsets.ime.getBottom(density) else 0
+    val imeBottomDp = with(density) { imeBottomPx.toDp() }
     val statusTopDp = if (isLinePickerRendered) with(density) { WindowInsets.statusBars.getTop(this).toDp() } else 0.dp
     val navBottomDp = if (isExpanded || isLinePickerRendered) with(density) { WindowInsets.navigationBars.getBottom(this).toDp() } else 0.dp
     val imeExtraLiftDp = if (isExpanded || isLinePickerRendered) (imeBottomDp - navBottomDp).coerceAtLeast(0.dp) else 0.dp
@@ -360,6 +361,7 @@ internal fun CompactDynamicIslandDockAndInspector(
             maxAvailableHeight = effectiveMaxAvailableHeight,
             maxExpandedHeightFraction = effectiveHeightFraction,
             followsKeyboard = isLinePickerRendered,
+            keyboardHeightPx = if (isLinePickerRendered) imeBottomPx else 0,
             useNeutralCollapsedExpressiveTone = true,
             trailingIslandWidth = dockHeight,
             trailingIslandGap = DetachedSettingsIslandGap,

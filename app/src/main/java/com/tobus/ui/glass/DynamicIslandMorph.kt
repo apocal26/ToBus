@@ -105,7 +105,16 @@ private data class DynamicIslandTargetSize(
     val heightPx: Int,
     val isExpanded: Boolean,
     val followsKeyboard: Boolean = false,
-)
+    val keyboardHeightPx: Int = 0,
+) {
+    // Only snap height changes driven by keyboard movement, not content transitions (e.g. Bus/Stop -> LinePicker)
+    // where AnimatedContent reports the previous card's height on frame 1 before switching to the picker's height.
+    fun isKeyboardResizeFrom(previous: DynamicIslandTargetSize?): Boolean =
+        previous != null &&
+            previous.followsKeyboard &&
+            followsKeyboard &&
+            previous.keyboardHeightPx != keyboardHeightPx
+}
 
 private val IslandOpenSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 405f)
 private val IslandCloseSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 385f)
@@ -167,6 +176,7 @@ fun DynamicIslandMorphContainer(
     expandedMaxWidth: Dp = 560.dp,
     maxExpandedHeightFraction: Float = 0.78f,
     followsKeyboard: Boolean = false,
+    keyboardHeightPx: Int = 0,
     horizontalAnchor: Alignment.Horizontal = Alignment.CenterHorizontally,
     hideShellWhenCollapsed: Boolean = false,
     animateInitialExpand: Boolean = false,
@@ -374,7 +384,7 @@ fun DynamicIslandMorphContainer(
                 val desiredH = target.heightPx.toFloat()
                 val reduced = latestIsReducedMotion
                 val previous = lastTargetHolder.applied
-                if (previous != null && previous.followsKeyboard && target.followsKeyboard) {
+                if (target.isKeyboardResizeFrom(previous)) {
                     // The layout is already at the new height (see below): only what is left of a running spring goes on
                     val left = heightAnim.targetValue - heightAnim.value
                     val velocity = heightAnim.velocity
@@ -1396,9 +1406,9 @@ fun DynamicIslandMorphContainer(
                     val placeable = measurable.measure(innerStableConstraints)
                     val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
                     val next = lastTargetHolder.target
-                    val follows = next?.followsKeyboard == true && lastTargetHolder.applied?.followsKeyboard == true
+                    val follows = next != null && next.isKeyboardResizeFrom(lastTargetHolder.applied)
                     // The keyboard lifts the sheet at once: a height that chased it with a spring pushed the search off screen
-                    val height = if (follows && next != null) {
+                    val height = if (follows) {
                         next.heightPx + heightAnim.value - heightAnim.targetValue
                     } else {
                         heightAnim.value
@@ -1591,6 +1601,7 @@ fun DynamicIslandMorphContainer(
                     heightPx = desiredH,
                     isExpanded = isExpanded,
                     followsKeyboard = isExpanded && followsKeyboard,
+                    keyboardHeightPx = if (isExpanded && followsKeyboard) keyboardHeightPx else 0,
                 )
                 if (lastTargetHolder.target != nextTarget) {
                     lastTargetHolder.target = nextTarget
