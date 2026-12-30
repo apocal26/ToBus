@@ -51,7 +51,8 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
         schedulePeriodicUpdates(appContext, interval)
 
-        val pendingResult = goAsync()
+        // Null when the update does not come from a broadcast
+        val pendingResult: PendingResult? = goAsync()
         val square = isSquareVariant
         widgetScope.launch {
             try {
@@ -105,7 +106,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             } catch (e: Exception) {
                 Log.w(TAG, "Map widget onUpdate failed: ${e.message}")
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }
@@ -122,7 +123,8 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         val interval = prefs.currentSettings().refreshInterval
         schedulePeriodicUpdates(appContext, interval)
 
-        val pendingResult = goAsync()
+        // Null when the update does not come from a broadcast
+        val pendingResult: PendingResult? = goAsync()
         val square = isSquareVariant
         widgetScope.launch {
             try {
@@ -155,7 +157,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             } catch (e: Exception) {
                 Log.w(TAG, "Map widget options changed failed: ${e.message}")
             } finally {
-                pendingResult.finish()
+                pendingResult?.finish()
             }
         }
     }
@@ -178,7 +180,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
                 schedulePeriodicUpdates(appContext, interval)
                 val isPackageReplaced = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
-                val pendingResult = goAsync()
+                val pendingResult: PendingResult? = goAsync()
                 widgetScope.launch {
                     try {
                         withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
@@ -197,7 +199,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     } catch (e: Exception) {
                         Log.w(TAG, "Widget boot/upgrade refresh failed: ${e.message}")
                     } finally {
-                        pendingResult.finish()
+                        pendingResult?.finish()
                     }
                 }
             }
@@ -243,7 +245,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         internal const val WIDGET_NETWORK_TIMEOUT_MS = 6_500L
         internal const val WIDGET_RENDER_TIMEOUT_MS = 4_500L
 
-        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        internal val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         internal val widgetRefreshMutex = Mutex()
         @Volatile
         internal var hasCompletedAutoRefresh: Boolean = false
