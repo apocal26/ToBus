@@ -107,6 +107,14 @@ class BrainstormFeaturesCoreTest {
         val reordered = prefs.reorderFavoriteLines(listOf("5B", "12"))
         assertEquals(listOf("5B", "12", "55"), reordered)
         assertEquals(listOf("5B", "12", "55"), prefs.currentFavoriteLines())
+
+        // At the limit a new line is refused: it used to push the last favourite out in silence
+        (60..68).forEach { prefs.toggleFavoriteLine(it.toString()) }
+        val full = prefs.currentFavoriteLines()
+        assertEquals(ToBusPreferences.MAX_FAVORITE_LINES, full.size)
+        assertEquals(full to false, prefs.toggleFavoriteLine("14"))
+        assertEquals(full, prefs.currentFavoriteLines())
+        full.forEach { prefs.toggleFavoriteLine(it) }
     }
 
     // -------------------------------------------------------------------------

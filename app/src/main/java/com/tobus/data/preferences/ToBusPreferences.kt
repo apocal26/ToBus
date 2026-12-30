@@ -374,6 +374,10 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    /**
+     * Adds or removes a favourite; the second value says whether it was added. With [MAX_FAVORITE_LINES] already saved nothing
+     * changes: the new line used to push out the last one, and a favourite disappeared without a word.
+     */
     fun toggleFavoriteLine(lineCode: String): Pair<List<String>, Boolean> {
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return _favoriteLines.value to false
@@ -387,10 +391,8 @@ class ToBusPreferences private constructor(context: Context) {
                 current.removeAt(idx)
                 added = false
             } else {
+                if (current.size >= MAX_FAVORITE_LINES) return _favoriteLines.value to false
                 current.add(0, cleaned)
-                if (current.size > MAX_FAVORITE_LINES) {
-                    current.subList(MAX_FAVORITE_LINES, current.size).clear()
-                }
                 added = true
             }
             saveFavoriteLines(current)
