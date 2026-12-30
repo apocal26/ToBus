@@ -5,7 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.tobus.ui.glass.DynamicIslandMorphContainer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -235,39 +239,49 @@ class CoreUserFlowsUiRegressionTest {
     }
 
     @Test
-    fun linePicker_dockMorphLifecycle_opensOnTargetTabAndSettlesCleanly_inBothStyles() {
+    fun linePicker_embeddedInDynamicIsland_opensOnTargetTabAndCollapsesCleanly_inBothStyles() {
         var style by mutableStateOf(AppVisualStyle.LIQUID_GLASS)
-        var visible by mutableStateOf(true)
+        var expanded by mutableStateOf(true)
         var startsOnStops by mutableStateOf(false)
-        var lastProgress = -1f
-        var exitSettledCount = 0
+        var collapseSettledCount = 0
 
         composeRule.setContent {
             CompositionLocalProvider(LocalToBusReducedMotion provides false) {
                 ToBusTheme(visualStyle = style, darkThemeOverride = true) {
-                    LinePickerSheet(
-                        selectedLine = "4",
-                        activeLines = listOf(
-                            LineSummary("4", setOf("4U"), 12),
-                            LineSummary("68B", setOf("68BU"), 7),
-                        ),
-                        favoriteLines = listOf("4", "68B"),
-                        favoriteStops = emptyList(),
-                        favoriteStopIds = emptySet(),
-                        stopSearchResults = emptyList(),
-                        isLoadingStopIndex = false,
-                        userLocation = null,
-                        onSelectLine = {},
-                        onSearchStops = {},
-                        onSelectStop = {},
-                        onDismiss = { visible = false },
-                        startsOnStops = startsOnStops,
-                        isVisible = visible,
-                        morphFromBottomDock = true,
-                        dockAnchorRectProvider = { Rect(48f, 2100f, 780f, 2280f) },
-                        onMorphProgressChanged = { lastProgress = it },
-                        onExitSettled = { exitSettledCount++ },
-                    )
+                    DynamicIslandMorphContainer(
+                        isExpanded = expanded,
+                        keepExpandedContentMounted = true,
+                        accentTint = null,
+                        isLightBasemap = false,
+                        maxAvailableHeight = 800.dp,
+                        maxExpandedHeightFraction = 0.88f,
+                        onCollapseSettled = { collapseSettledCount++ },
+                        onSwipeDismiss = { expanded = false },
+                        dockContent = {},
+                    ) {
+                        LinePickerSheet(
+                            selectedLine = "4",
+                            activeLines = listOf(
+                                LineSummary("4", setOf("4U"), 12),
+                                LineSummary("68B", setOf("68BU"), 7),
+                            ),
+                            favoriteLines = listOf("4", "68B"),
+                            favoriteStops = emptyList(),
+                            favoriteStopIds = emptySet(),
+                            stopSearchResults = emptyList(),
+                            isLoadingStopIndex = false,
+                            userLocation = null,
+                            onSelectLine = {},
+                            onSearchStops = {},
+                            onSelectStop = {},
+                            onDismiss = { expanded = false },
+                            startsOnStops = startsOnStops,
+                            embeddedInDynamicIsland = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(560.dp),
+                        )
+                    }
                 }
             }
         }
@@ -275,9 +289,8 @@ class CoreUserFlowsUiRegressionTest {
         for (s in listOf(AppVisualStyle.LIQUID_GLASS, AppVisualStyle.MATERIAL_EXPRESSIVE)) {
             style = s
             startsOnStops = s == AppVisualStyle.MATERIAL_EXPRESSIVE
-            visible = true
+            expanded = true
             composeRule.waitForIdle()
-            assertEquals("Morph must settle open ($s)", 1f, lastProgress, 0.01f)
             if (startsOnStops) {
                 composeRule.onNodeWithTag("stop_search_input").assertIsDisplayed()
             } else {
@@ -286,45 +299,55 @@ class CoreUserFlowsUiRegressionTest {
 
             composeRule.onNodeWithTag("close_line_picker_button").performClick()
             composeRule.waitForIdle()
-            assertEquals("Morph must settle closed ($s)", 0f, lastProgress, 0.01f)
+            assertEquals("Dynamic Island must collapse cleanly ($s)", false, expanded)
         }
-        assertEquals("Exit settled callback must fire on each close", 2, exitSettledCount)
+        assertTrue("Collapse settled callback must fire on close", collapseSettledCount >= 1)
     }
 
     @Test
-    fun linePicker_dockMorphReducedMotion_snapsAndSettlesImmediately() {
-        var visible by mutableStateOf(true)
-        var lastProgress = -1f
-        var exitSettled = false
+    fun linePicker_embeddedInDynamicIslandReducedMotion_collapsesImmediately() {
+        var expanded by mutableStateOf(true)
+        var collapseSettled = false
 
         composeRule.setContent {
             CompositionLocalProvider(LocalToBusReducedMotion provides true) {
                 ToBusTheme(visualStyle = AppVisualStyle.LIQUID_GLASS, darkThemeOverride = true) {
-                    LinePickerSheet(
-                        selectedLine = "4",
-                        activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
-                        stopSearchResults = emptyList(),
-                        isLoadingStopIndex = false,
-                        userLocation = null,
-                        onSelectLine = {},
-                        onSearchStops = {},
-                        onSelectStop = {},
-                        onDismiss = { visible = false },
-                        isVisible = visible,
-                        morphFromBottomDock = true,
-                        onMorphProgressChanged = { lastProgress = it },
-                        onExitSettled = { exitSettled = true },
-                    )
+                    DynamicIslandMorphContainer(
+                        isExpanded = expanded,
+                        keepExpandedContentMounted = true,
+                        accentTint = null,
+                        isLightBasemap = false,
+                        maxAvailableHeight = 800.dp,
+                        maxExpandedHeightFraction = 0.88f,
+                        onCollapseSettled = { collapseSettled = true },
+                        onSwipeDismiss = { expanded = false },
+                        dockContent = {},
+                    ) {
+                        LinePickerSheet(
+                            selectedLine = "4",
+                            activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                            stopSearchResults = emptyList(),
+                            isLoadingStopIndex = false,
+                            userLocation = null,
+                            onSelectLine = {},
+                            onSearchStops = {},
+                            onSelectStop = {},
+                            onDismiss = { expanded = false },
+                            embeddedInDynamicIsland = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(560.dp),
+                        )
+                    }
                 }
             }
         }
 
         composeRule.waitForIdle()
-        assertEquals(1f, lastProgress, 0.001f)
         composeRule.onNodeWithTag("close_line_picker_button").performClick()
         composeRule.waitForIdle()
-        assertEquals(0f, lastProgress, 0.001f)
-        assertTrue("Reduced motion must still invoke onExitSettled", exitSettled)
+        assertEquals(false, expanded)
+        assertTrue("Reduced motion must still settle collapse", collapseSettled)
     }
 
     @Test

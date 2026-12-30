@@ -155,6 +155,7 @@ fun DynamicIslandMorphContainer(
     expandedCornerRadius: Dp = 24.dp,
     expandedHorizontalPadding: Dp = 16.dp,
     expandedMaxWidth: Dp = 560.dp,
+    maxExpandedHeightFraction: Float = 0.78f,
     horizontalAnchor: Alignment.Horizontal = Alignment.CenterHorizontally,
     hideShellWhenCollapsed: Boolean = false,
     animateInitialExpand: Boolean = false,
@@ -209,7 +210,7 @@ fun DynamicIslandMorphContainer(
         val expandedWidthPx = (maxContainerWidthPx - horizPadPx * 2)
             .coerceAtMost(expandedMaxWidthPx)
             .coerceAtLeast(dockWidthPx)
-        val maxExpandedHeightPx = with(density) { (maxAvailableHeight * 0.78f).roundToPx() }
+        val maxExpandedHeightPx = with(density) { (maxAvailableHeight * maxExpandedHeightFraction).roundToPx() }
             .coerceAtLeast(dockHeightPx)
         val hasTrailingIsland = trailingIslandContent != null && trailingIslandWidth > 0.dp
         val trailingWidthPx = remember(density, trailingIslandWidth) { with(density) { trailingIslandWidth.toPx() } }

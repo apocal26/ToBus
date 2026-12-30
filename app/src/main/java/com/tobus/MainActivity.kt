@@ -42,8 +42,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +55,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -72,7 +77,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,7 +84,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -354,9 +357,7 @@ private fun ToBusApp(
     }
     // The search action of the map opens the same sheet on its second tab
     var opensPickerOnStops by rememberSaveable { mutableStateOf(false) }
-    var isClosingPickerToInspector by remember { mutableStateOf(false) }
-    val dockPillAnchorHolder = remember { object { var rect: Rect? = null } }
-    val pickerMorphProgressState = remember { mutableFloatStateOf(0f) }
+    val keyboardController = LocalSoftwareKeyboardController.current
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
     var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
@@ -739,7 +740,6 @@ private fun ToBusApp(
     val openLinePicker = remember(viewModel, rootView) {
         {
             performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
-            isClosingPickerToInspector = false
             viewModel.setLinePickerOpen(true)
             showLinePicker = true
             opensPickerOnStops = false
@@ -749,8 +749,9 @@ private fun ToBusApp(
         openLinePicker()
         opensPickerOnStops = true
     }
-    val closeLinePicker = remember(viewModel, rootView) {
+    val closeLinePicker = remember(viewModel, rootView, keyboardController) {
         {
+            keyboardController?.hide()
             performLightHaptic(rootView, LightHapticKind.SHEET_CLOSE)
             showLinePicker = false
             viewModel.setLinePickerOpen(false)
@@ -759,9 +760,11 @@ private fun ToBusApp(
     val refreshLive = remember(viewModel) { { viewModel.refreshLiveData() } }
     val refreshStopArrivals = remember(viewModel) { { viewModel.refreshSelectedStopArrivals(silent = false) } }
     val ensureWidgetPreviewRendered = remember(viewModel) { { viewModel.regenerateWidgetPreview(force = true) } }
-    val selectSearchedStop = remember(viewModel) {
+    val selectSearchedStop = remember(viewModel, keyboardController) {
         { entry: com.tobus.data.model.StopSearchEntry ->
-            isClosingPickerToInspector = true
+            keyboardController?.hide()
+            showLinePicker = false
+            viewModel.setLinePickerOpen(false)
             currentTab = AppDestination.MAP
             viewModel.openSearchedStop(entry)
         }
@@ -816,8 +819,12 @@ private fun ToBusApp(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavigationRail = maxWidth >= 680.dp && maxHeight >= 480.dp
             val availableHeight = maxHeight
+            val isDockLinePickerHost = !useNavigationRail &&
+                currentTab == AppDestination.MAP &&
+                uiState.settings.hasSelectedLine
+            val isDockLinePickerActive = isDockLinePickerHost && showLinePicker
             val isInspectingMapPopup = currentTab == AppDestination.MAP &&
-                (uiState.selectedVehicle != null || uiState.selectedStop != null)
+                (uiState.selectedVehicle != null || uiState.selectedStop != null || isDockLinePickerActive)
             val bottomClearance by animateDpAsState(
                 targetValue = if (useNavigationRail || isInspectingMapPopup) 0.dp else 70.dp,
                 animationSpec = tween(durationMillis = 220),
@@ -1200,10 +1207,30 @@ private fun ToBusApp(
                             .hiddenFromTalkBack(isCoveredByScreen),
                     )
                 } else {
-                    // Unified Dynamic Island Two-Island Dock <-> Map Pop-up Inspector on Smartphone
-                    val isMorphingPickerFromDock = !useNavigationRail &&
-                        currentTab == AppDestination.MAP &&
-                        uiState.settings.hasSelectedLine
+                    // Unified Dynamic Island Two-Island Dock <-> Bus/Stop Inspector & Line/Stop Picker on Smartphone
+                    AnimatedVisibility(
+                        visible = isDockLinePickerActive,
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(180)),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(150)),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        val isExpScrim = ToBusThemeTokens.isExpressive
+                        val scrimCol = if (isExpScrim) {
+                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f)
+                        } else {
+                            Color(0x6605070D)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(scrimCol)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = closeLinePicker,
+                                ),
+                        )
+                    }
                     CompactDynamicIslandDockAndInspector(
                         uiState = uiState,
                         fleetSnapshot = mapFleetSnapshot,
@@ -1225,24 +1252,25 @@ private fun ToBusApp(
                         onQuickAlertLineClick = setQuickAlert,
                         onOpenLineTimetable = setTimetable,
                         onCloseStop = clearSelectedStop,
-                        isPickerMorphActive = isMorphingPickerFromDock && showLinePicker,
-                        shellAlphaMultiplier = {
-                            if (isMorphingPickerFromDock) {
-                                // Seamless frame-0 hand-off: as soon as the expanding LinePicker capsule
-                                // takes over the exact pill rectangle, hide the underlying dock pill cleanly.
-                                (1f - (pickerMorphProgressState.floatValue / 0.06f)).coerceIn(0f, 1f)
-                            } else {
-                                1f
-                            }
-                        },
-                        onCollapsedPillBoundsChanged = { bounds ->
-                            if (currentTab == AppDestination.MAP) {
-                                dockPillAnchorHolder.rect = bounds
-                            }
+                        isLinePickerOpen = isDockLinePickerActive,
+                        opensPickerOnStops = opensPickerOnStops,
+                        onCloseLinePicker = closeLinePicker,
+                        linePickerContent = { startsOnStops, embeddedHeight ->
+                            LinePickerHost(
+                                viewModel = viewModel,
+                                isInitialSetup = false,
+                                startsOnStops = startsOnStops,
+                                onSelectStop = selectSearchedStop,
+                                onDismiss = closeLinePicker,
+                                embeddedInDynamicIsland = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(embeddedHeight),
+                            )
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .hiddenFromTalkBack(isCoveredByScreen)
+                            .hiddenFromTalkBack(isCoveredByScreen && !isDockLinePickerActive)
                             .navigationBarsPadding()
                             .windowInsetsPadding(
                                 WindowInsets.displayCutout.union(WindowInsets.navigationBars)
@@ -1296,14 +1324,8 @@ private fun ToBusApp(
             ToBusAppOverlays(
                 uiState = uiState,
                 viewModel = viewModel,
-                showLinePicker = showLinePicker,
+                showLinePicker = showLinePicker && !isDockLinePickerHost,
                 opensPickerOnStops = opensPickerOnStops,
-                morphLinePickerFromDock = !useNavigationRail &&
-                    currentTab == AppDestination.MAP &&
-                    uiState.settings.hasSelectedLine,
-                dockAnchorRectProvider = { dockPillAnchorHolder.rect },
-                isClosingPickerToInspector = isClosingPickerToInspector,
-                onPickerMorphProgressChanged = { pickerMorphProgressState.floatValue = it },
                 pendingPinMapPreviewSize = pendingPinMapPreviewSize,
                 onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
                 showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,

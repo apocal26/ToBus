@@ -171,10 +171,6 @@ internal fun ToBusAppOverlays(
     viewModel: ToBusViewModel,
     showLinePicker: Boolean,
     opensPickerOnStops: Boolean = false,
-    morphLinePickerFromDock: Boolean = false,
-    dockAnchorRectProvider: (() -> Rect?)? = null,
-    isClosingPickerToInspector: Boolean = false,
-    onPickerMorphProgressChanged: ((Float) -> Unit)? = null,
     pendingPinMapPreviewSize: WidgetPreviewSize?,
     onDismissPinMapWidget: () -> Unit,
     showPinStopWidgetConfigurator: Boolean = false,
@@ -209,26 +205,16 @@ internal fun ToBusAppOverlays(
         fadeOut(animationSpec = tween(durationMillis = 115)) +
             slideOutVertically(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)) { it / 10 }
     }
-    var keepLinePickerMounted by remember { mutableStateOf(showLinePicker) }
-    if (showLinePicker) {
-        keepLinePickerMounted = true
-    }
-    if (keepLinePickerMounted) {
+    AnimatedVisibility(
+        visible = showLinePicker,
+        enter = sheetEnter,
+        exit = sheetExit,
+        modifier = Modifier.fillMaxSize(),
+    ) {
         LinePickerHost(
             viewModel = viewModel,
-            isVisible = showLinePicker,
             isInitialSetup = !uiState.settings.hasSelectedLine,
             startsOnStops = opensPickerOnStops,
-            morphFromBottomDock = morphLinePickerFromDock,
-            dockAnchorRectProvider = dockAnchorRectProvider,
-            isClosingToInspector = isClosingPickerToInspector,
-            onMorphProgressChanged = onPickerMorphProgressChanged,
-            onExitSettled = {
-                if (!showLinePicker) {
-                    keepLinePickerMounted = false
-                    onPickerMorphProgressChanged?.invoke(0f)
-                }
-            },
             onSelectStop = onSelectSearchedStop,
             onDismiss = onCloseLinePicker,
         )
@@ -517,18 +503,14 @@ internal fun ToBusAppOverlays(
 }
 
 @Composable
-private fun LinePickerHost(
+internal fun LinePickerHost(
     viewModel: ToBusViewModel,
-    isVisible: Boolean,
     isInitialSetup: Boolean,
     startsOnStops: Boolean,
-    morphFromBottomDock: Boolean,
-    dockAnchorRectProvider: (() -> Rect?)?,
-    isClosingToInspector: Boolean,
-    onMorphProgressChanged: ((Float) -> Unit)?,
-    onExitSettled: () -> Unit,
     onSelectStop: (com.tobus.data.model.StopSearchEntry) -> Unit,
     onDismiss: () -> Unit,
+    embeddedInDynamicIsland: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -588,12 +570,8 @@ private fun LinePickerHost(
         onDismiss = onDismiss,
         isInitialSetup = isInitialSetup,
         startsOnStops = startsOnStops,
-        isVisible = isVisible,
-        morphFromBottomDock = morphFromBottomDock,
-        dockAnchorRectProvider = dockAnchorRectProvider,
-        isClosingToInspector = isClosingToInspector,
-        onMorphProgressChanged = onMorphProgressChanged,
-        onExitSettled = onExitSettled,
+        embeddedInDynamicIsland = embeddedInDynamicIsland,
+        modifier = modifier,
     )
 }
 

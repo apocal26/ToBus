@@ -681,6 +681,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                 Color(palette.primaryArgb)
             }
         }
+        is MapInspectorTarget.LinePicker -> null
     }
     val wideScrollMax = (maxViewportHeight - 238.dp).coerceIn(110.dp, 344.dp)
     val wideTimetableHeight = (maxViewportHeight - 208.dp).coerceIn(300.dp, 540.dp)
@@ -746,7 +747,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                     onDismissTimetable()
                     onSelectStop(null)
                 }
-                MapInspectorTarget.None -> Unit
+                is MapInspectorTarget.LinePicker, MapInspectorTarget.None -> Unit
             }
         },
         dockContent = null,
@@ -762,6 +763,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                         is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
                         is MapInspectorTarget.StopTimetable ->
                             "timetable_${target.request.stop.stopId}_${target.request.lineCode}"
+                        is MapInspectorTarget.LinePicker -> "line_picker"
                     }
                 },
                 transitionSpec = {
@@ -806,7 +808,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                 label = "wide_inspector_card_transition",
             ) { target ->
                 when (target) {
-                    MapInspectorTarget.None -> Unit
+                    MapInspectorTarget.None, is MapInspectorTarget.LinePicker -> Unit
 
                     is MapInspectorTarget.Bus -> {
                         val bus = target.vehicle

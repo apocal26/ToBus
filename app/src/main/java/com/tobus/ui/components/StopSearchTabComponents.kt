@@ -149,6 +149,7 @@ internal fun StopSearchTabContent(
     onDismiss: () -> Unit,
     isTabletWide: Boolean = false,
     isImeVisible: Boolean = false,
+    embeddedInDynamicIsland: Boolean = false,
     onRequestUserLocation: (() -> Unit)? = null,
     precomputedHubs: List<StopHubUiModel>? = null,
     modifier: Modifier = Modifier,
@@ -238,7 +239,11 @@ internal fun StopSearchTabContent(
 
     val horizontalPad = if (isTabletWide) 24.dp else 20.dp
     val filterBottomSpacer = if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp
-    val phoneListBottomPad = if (isImeVisible) 10.dp else 22.dp + navigationBarHeight()
+    val phoneListBottomPad = when {
+        embeddedInDynamicIsland -> 12.dp
+        isImeVisible -> 10.dp
+        else -> 22.dp + navigationBarHeight()
+    }
 
     Column(modifier = modifier) {
         // 1. Sleek Quick-Filter Chip Rail (including 1-tap GPS activation when location is off)
@@ -362,12 +367,12 @@ internal fun StopSearchTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .sinkBelowSheet()
+                        .then(if (embeddedInDynamicIsland) Modifier else Modifier.sinkBelowSheet())
                         .testTag("stop_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(
                         top = 2.dp,
-                        bottom = phoneListBottomPad + SheetListSink,
+                        bottom = if (embeddedInDynamicIsland) phoneListBottomPad else phoneListBottomPad + SheetListSink,
                     ),
                 ) {
                     // Discovery Home: Recent searched stops strip

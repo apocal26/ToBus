@@ -13,7 +13,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -88,6 +93,10 @@ internal sealed interface MapInspectorTarget {
         val stop: TransitStop,
         val request: StopLineTimetableRequest,
     ) : MapInspectorTarget
+
+    data class LinePicker(
+        val startsOnStops: Boolean,
+    ) : MapInspectorTarget
 }
 
 /**
@@ -116,6 +125,10 @@ internal fun CompactDynamicIslandDockAndInspector(
     onQuickAlertLineClick: (QuickOneShotAlertRequest) -> Unit,
     onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
     onCloseStop: () -> Unit,
+    isLinePickerOpen: Boolean = false,
+    opensPickerOnStops: Boolean = false,
+    onCloseLinePicker: () -> Unit = {},
+    linePickerContent: (@Composable (startsOnStops: Boolean, embeddedHeight: Dp) -> Unit)? = null,
     isPickerMorphActive: Boolean = false,
     shellAlphaMultiplier: () -> Float = { 1f },
     shellScaleMultiplier: () -> Float = { 1f },
@@ -137,11 +150,13 @@ internal fun CompactDynamicIslandDockAndInspector(
         }
     }
 
-    val selBus = if (isMapTabActive) uiState.selectedVehicle else null
-    val selStop = if (isMapTabActive) uiState.selectedStop else null
-    val isExpanded = selBus != null || selStop != null
+    val isLinePickerActive = isMapTabActive && isLinePickerOpen && linePickerContent != null
+    val selBus = if (isMapTabActive && !isLinePickerActive) uiState.selectedVehicle else null
+    val selStop = if (isMapTabActive && !isLinePickerActive) uiState.selectedStop else null
+    val isExpanded = isLinePickerActive || selBus != null || selStop != null
 
     val liveTarget: MapInspectorTarget = when {
+        isLinePickerActive -> MapInspectorTarget.LinePicker(startsOnStops = opensPickerOnStops)
         selBus != null -> {
             val isExternal = uiState.focusedExternalVehicle?.vehicleId == selBus.vehicleId &&
                 uiState.lineVehicles.none { it.vehicleId == selBus.vehicleId }
@@ -293,9 +308,25 @@ internal fun CompactDynamicIslandDockAndInspector(
                 Color(palette.primaryArgb)
             }
         }
+        is MapInspectorTarget.LinePicker -> null
     }
 
     val maxCardScrollHeight = (maxAvailableHeight * 0.43f).coerceIn(190.dp, 332.dp)
+    val isLinePickerRendered = renderedTarget is MapInspectorTarget.LinePicker
+    val imeBottomDp = if (isLinePickerRendered) with(density) { WindowInsets.ime.getBottom(this).toDp() } else 0.dp
+    val statusTopDp = if (isLinePickerRendered) with(density) { WindowInsets.statusBars.getTop(this).toDp() } else 0.dp
+    val navBottomDp = if (isLinePickerRendered) with(density) { WindowInsets.navigationBars.getBottom(this).toDp() } else 0.dp
+    val imeExtraLiftDp = if (isLinePickerRendered) (imeBottomDp - navBottomDp).coerceAtLeast(0.dp) else 0.dp
+    val isImeOpenForPicker = imeExtraLiftDp > 24.dp
+    val usablePickerVerticalDp = (maxAvailableHeight - statusTopDp - maxOf(imeBottomDp, navBottomDp) - 20.dp)
+        .coerceAtLeast(240.dp)
+    val linePickerEmbeddedHeight = if (isImeOpenForPicker) {
+        (usablePickerVerticalDp - 24.dp).coerceIn(220.dp, 680.dp)
+    } else {
+        (usablePickerVerticalDp * 0.90f - 20.dp).coerceIn(240.dp, 680.dp)
+    }
+    val effectiveMaxAvailableHeight = if (isLinePickerRendered) usablePickerVerticalDp else maxAvailableHeight
+    val effectiveHeightFraction = if (isLinePickerRendered) (if (isImeOpenForPicker) 0.98f else 0.92f) else 0.78f
     val oneShotRules = remember(uiState.stopArrivalAlertRules) {
         uiState.stopArrivalAlertRules.filter { it.isOneShot }
     }
@@ -320,7 +351,8 @@ internal fun CompactDynamicIslandDockAndInspector(
             dockWidth = dockWidth,
             dockHeight = dockHeight,
             dockCornerRadius = dockHeight / 2f,
-            maxAvailableHeight = maxAvailableHeight,
+            maxAvailableHeight = effectiveMaxAvailableHeight,
+            maxExpandedHeightFraction = effectiveHeightFraction,
             useNeutralCollapsedExpressiveTone = true,
             trailingIslandWidth = dockHeight,
             trailingIslandGap = DetachedSettingsIslandGap,
@@ -354,6 +386,7 @@ internal fun CompactDynamicIslandDockAndInspector(
                 when (renderedTarget) {
                     is MapInspectorTarget.Bus -> onCloseBus()
                     is MapInspectorTarget.Stop, is MapInspectorTarget.StopTimetable -> onCloseStop()
+                    is MapInspectorTarget.LinePicker -> onCloseLinePicker()
                     MapInspectorTarget.None -> Unit
                 }
             },
@@ -420,6 +453,7 @@ internal fun CompactDynamicIslandDockAndInspector(
                             is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
                             is MapInspectorTarget.StopTimetable ->
                                 "timetable_${target.request.stop.stopId}_${target.request.lineCode}"
+                            is MapInspectorTarget.LinePicker -> "line_picker"
                         }
                     },
                     transitionSpec = {
@@ -445,6 +479,10 @@ internal fun CompactDynamicIslandDockAndInspector(
                 ) { target ->
                     when (target) {
                         MapInspectorTarget.None -> Unit
+
+                        is MapInspectorTarget.LinePicker -> {
+                            linePickerContent?.invoke(target.startsOnStops, linePickerEmbeddedHeight)
+                        }
 
                         is MapInspectorTarget.Bus -> {
                             val bus = target.vehicle
@@ -557,7 +595,9 @@ internal fun CompactDynamicIslandDockAndInspector(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = imeExtraLiftDp),
         )
     }
 }
