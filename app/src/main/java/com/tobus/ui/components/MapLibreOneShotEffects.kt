@@ -1,9 +1,11 @@
 package com.tobus.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +31,42 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
 private const val ONE_SHOT_JNI_THROTTLE_NS = 32_000_000L
+
+/**
+ * Pause before tracing a newly chosen line: lets the loading card fade-out (260 ms), sheet close,
+ * and the start of the camera flight clear the map, and skips intermediate lines during rapid swipes.
+ */
+internal const val ROUTE_TRACE_SETTLE_DELAY_MS = 320L
+internal const val ROUTE_TRACE_DURATION_MS = 920
+internal const val ROUTE_TRACE_FINISH_MS = 220
+
+/** Symmetric ease-in-out so the stroke launches gently from the first stop and sweeps visibly instead of burning 78% in the first half. */
+internal val ROUTE_TRACE_EASING = CubicBezierEasing(0.42f, 0.0f, 0.58f, 1.0f)
+
+internal suspend fun runRouteTraceReveal(
+    settleDelayMs: Long = ROUTE_TRACE_SETTLE_DELAY_MS,
+    onRevealStarted: () -> Unit,
+    onOpacityFactor: (Float) -> Unit,
+    onTraceShare: (Float?) -> Unit,
+    animateTrace: suspend (onStep: (Float) -> Unit) -> Unit,
+    animateFinish: suspend (onStep: (Float) -> Unit) -> Unit,
+) {
+    try {
+        onOpacityFactor(0f)
+        onTraceShare(null)
+        if (settleDelayMs > 0L) {
+            delay(settleDelayMs)
+        }
+        onRevealStarted()
+        onTraceShare(0f)
+        animateTrace(onTraceShare)
+        animateFinish(onOpacityFactor)
+    } finally {
+        // Whatever interrupts it, the line on the map is whole
+        onOpacityFactor(1f)
+        onTraceShare(null)
+    }
+}
 
 /**
  * Installs a dedicated zero-idle-cost CircleLayer for one-shot tap feedback ripples.
@@ -315,32 +353,42 @@ internal fun MapRouteRevealEffect(
             return@LaunchedEffect
         }
 
+        if (canTrace) {
+            isPreZeroed = true
+            var lastPushNs = 0L
+            try {
+                runRouteTraceReveal(
+                    onRevealStarted = { lastRevealedSignature = routeSignature },
+                    onOpacityFactor = ::applyOpacityFactor,
+                    onTraceShare = ::trace,
+                    animateTrace = { onStep ->
+                        val reveal = Animatable(0f)
+                        reveal.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = ROUTE_TRACE_DURATION_MS, easing = ROUTE_TRACE_EASING),
+                        ) { onStep(value) }
+                    },
+                    animateFinish = { onStep ->
+                        // Edge, glow and light come up under and over the traced line
+                        val finish = Animatable(0f)
+                        finish.animateTo(1f, tween(durationMillis = ROUTE_TRACE_FINISH_MS)) {
+                            val nowNs = System.nanoTime()
+                            if (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS || value >= 0.999f) {
+                                lastPushNs = nowNs
+                                onStep(value)
+                            }
+                        }
+                    },
+                )
+            } finally {
+                isPreZeroed = false
+            }
+            return@LaunchedEffect
+        }
         lastRevealedSignature = routeSignature
         isPreZeroed = true
         val reveal = Animatable(0f)
         var lastPushNs = 0L
-        if (canTrace) {
-            try {
-                applyOpacityFactor(0f)
-                trace(0f)
-                reveal.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing)) { trace(value) }
-                // Edge, glow and light come up under and over the traced line
-                val finish = Animatable(0f)
-                finish.animateTo(1f, tween(durationMillis = 180)) {
-                    val nowNs = System.nanoTime()
-                    if (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS) {
-                        lastPushNs = nowNs
-                        applyOpacityFactor(value)
-                    }
-                }
-            } finally {
-                // Whatever interrupts it, the line on the map is whole
-                isPreZeroed = false
-                applyOpacityFactor(1f)
-                trace(null)
-            }
-            return@LaunchedEffect
-        }
         try {
             applyOpacityFactor(0f)
             reveal.animateTo(
