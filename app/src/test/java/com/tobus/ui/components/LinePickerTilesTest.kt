@@ -56,6 +56,7 @@ class LinePickerTilesTest {
         assertEquals("8 linee in servizio", runningLinesLabel(8, isRest = false))
         // None running, or nobody knows: no claim
         assertEquals(null, runningLinesLabel(0, isRest = false))
+        assertEquals(null, runningLinesLabel(1, isRest = false, areCountsUnavailable = true))
     }
 
     @Test

@@ -1759,6 +1759,7 @@ fun LinePickerSheet(
                                             isRest = !isEditingLines && favoriteTiles.any { favorite ->
                                                 (favorite.runningCount ?: 0) > 0 && section.tiles.any { it.category == favorite.category }
                                             },
+                                            areCountsUnavailable = areCountsUnavailable,
                                         ),
                                         isFavorites = false,
                                         modifier = Modifier

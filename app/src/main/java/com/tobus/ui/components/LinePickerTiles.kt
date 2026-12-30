@@ -744,9 +744,12 @@ internal fun LineGroupHeader(
     }
 }
 
-/** How many lines of a group are running. [isRest] when others of the same kind are above, among the favourites. */
-internal fun runningLinesLabel(count: Int, isRest: Boolean): String? = when {
-    count <= 0 -> null
+/**
+ * How many lines of a group are running. [isRest] when others of the same kind are above, among the favourites.
+ * Nothing when the city counts are missing: with GTT's feed down it said "1 line running" for the trams (30/12), only the open one.
+ */
+internal fun runningLinesLabel(count: Int, isRest: Boolean, areCountsUnavailable: Boolean = false): String? = when {
+    count <= 0 || areCountsUnavailable -> null
     count == 1 && isRest -> tr("un'altra linea in servizio", "one more line running")
     count == 1 -> tr("1 linea in servizio", "1 line running")
     isRest -> tr("altre $count linee in servizio", "$count more lines running")
