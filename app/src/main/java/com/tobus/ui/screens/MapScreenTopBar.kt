@@ -707,11 +707,12 @@ Column(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            chipRow(false, true, false, PaddingValues(end = 6.dp), true, Modifier.weight(1f))
+            // The margin is inside the list: it cuts at its edge, and a pressed pill grows past it
+            chipRow(false, true, false, PaddingValues(start = 16.dp, end = 6.dp), true, Modifier.weight(1f))
             actionButtons()
         }
         if (uiState.favoriteStops.isNotEmpty()) {
