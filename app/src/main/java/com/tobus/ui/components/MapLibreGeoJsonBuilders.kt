@@ -6,6 +6,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
@@ -124,6 +125,10 @@ internal fun buildExternalRouteFeatureCollection(
     return FeatureCollection.fromFeatures(features)
 }
 
+/** The stations of the metro, when it is the line drawn. */
+internal fun metroStationIds(selectedLine: String, routePatterns: List<RoutePattern>): Set<String> =
+    if (isTurinMetroLine(selectedLine)) routePatterns.flatMapTo(HashSet()) { p -> p.stops.map { it.stopId } } else emptySet()
+
 internal fun buildStopsFeatureCollection(
     stops: List<TransitStop>,
     routePatterns: List<RoutePattern> = emptyList(),
@@ -132,6 +137,7 @@ internal fun buildStopsFeatureCollection(
     colorByDirection: Boolean,
     highlightedDirectionId: Int? = null,
     dimAll: Boolean = false,
+    metroStationIds: Set<String> = emptySet(),
 ): FeatureCollection {
     if (stops.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
     val terminusIds = routePatterns
@@ -150,6 +156,7 @@ internal fun buildStopsFeatureCollection(
             .thenBy { !(dimAll || (highlightedDirectionId != null && it.directionId != highlightedDirectionId)) },
     )
 
+    val named = HashSet<String>()
     val features = orderedStops.map { stop ->
         val feature = Feature.fromGeometry(Point.fromLngLat(stop.lon, stop.lat))
         val dir = if (colorByDirection) stop.directionId else 0
@@ -163,7 +170,11 @@ internal fun buildStopsFeatureCollection(
         feature.addBooleanProperty("isSelected", isSelected)
         feature.addBooleanProperty("isTerminus", isTerminus)
         feature.addBooleanProperty("dimmed", dimmed)
-        feature.addStringProperty("label", shortTurinPlaceName(stop.name))
+        val label = shortTurinPlaceName(stop.name)
+        feature.addStringProperty("label", label)
+        // On the metro line every stop is a station: "Metro" before each name would say nothing
+        // Named once, though it is there once for each direction
+        if (stop.stopId in metroStationIds && named.add(stop.stopId)) feature.addStringProperty("station", label.removePrefix("Metro ").trim())
         feature
     }
     return FeatureCollection.fromFeatures(features)

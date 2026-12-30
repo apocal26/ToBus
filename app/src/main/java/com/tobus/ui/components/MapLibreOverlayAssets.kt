@@ -15,6 +15,27 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 
+private const val STATION_NAMES_FROM_ZOOM = 13.0f
+
+/**
+ * A metro station is on the map twice: OpenStreetMap puts its sign at one place, GTT its stop a little further on. With the metro
+ * line drawn only the stop stays, with the name the sign was giving; on every other line the sign says where the metro is.
+ */
+internal fun showStopsOnStyle(style: Style, isVisible: Boolean, isMetroDrawn: Boolean) {
+    val stops = PropertyFactory.visibility(if (isVisible) Property.VISIBLE else Property.NONE)
+    for (id in STOP_LAYERS) style.getLayer(id)?.setProperties(stops)
+    style.getLayer(MapLibreTransitIds.METRO_STATIONS_LAYER)
+        ?.setProperties(PropertyFactory.visibility(if (isMetroDrawn) Property.NONE else Property.VISIBLE))
+}
+
+private val STOP_LAYERS = listOf(
+    MapLibreTransitIds.STOPS_HALO_LAYER,
+    MapLibreTransitIds.STOPS_DOT_LAYER,
+    MapLibreTransitIds.STOPS_FAV_STAR_LAYER,
+    MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER,
+    MapLibreTransitIds.STOPS_STATION_NAMES_LAYER,
+)
+
 internal object MapLibreTransitIds {
     const val CURATED_LANDMARKS_SOURCE = "tobus-curated-landmarks-source"
     const val CURATED_LANDMARKS_PRIMARY_LAYER = "tobus-curated-landmarks-primary"
@@ -50,6 +71,7 @@ internal object MapLibreTransitIds {
     const val STOPS_DOT_LAYER = "tobus-stops-dot"
     const val STOPS_FAV_STAR_LAYER = "tobus-stops-fav-star"
     const val STOPS_SELECTED_LABEL_LAYER = "tobus-stops-selected-label"
+    const val STOPS_STATION_NAMES_LAYER = "tobus-stops-station-names"
     const val STOPS_MIN_ML_ZOOM = 10.8f
 
     const val USER_SOURCE = "tobus-user-source"
@@ -748,6 +770,34 @@ internal fun installTransitLayers(
                     PropertyFactory.textAllowOverlap(true),
                     PropertyFactory.textIgnorePlacement(true),
                 ),
+        )
+    }
+
+    if (style.getLayer(MapLibreTransitIds.STOPS_STATION_NAMES_LAYER) == null) {
+        style.addLayer(
+            SymbolLayer(MapLibreTransitIds.STOPS_STATION_NAMES_LAYER, MapLibreTransitIds.STOPS_SOURCE)
+                .withFilter(Expression.all(Expression.has("station"), Expression.not(isStopSelected)))
+                .withProperties(
+                    PropertyFactory.textField(Expression.get("station")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(11.5f),
+                    PropertyFactory.textMaxWidth(8.5f),
+                    PropertyFactory.textVariableAnchor(
+                        arrayOf(
+                            Property.TEXT_ANCHOR_BOTTOM,
+                            Property.TEXT_ANCHOR_TOP,
+                            Property.TEXT_ANCHOR_LEFT,
+                            Property.TEXT_ANCHOR_RIGHT,
+                        ),
+                    ),
+                    PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
+                    PropertyFactory.textRadialOffset(1.05f),
+                    PropertyFactory.textColor(if (isDarkBasemap) "#E6EEF8" else "#1F2C3D"),
+                    PropertyFactory.textHaloColor(
+                        if (isDarkBasemap) "rgba(8, 11, 16, 0.92)" else "rgba(255, 255, 255, 0.94)",
+                    ),
+                    PropertyFactory.textHaloWidth(1.8f),
+                ).apply { minZoom = STATION_NAMES_FROM_ZOOM },
         )
     }
 

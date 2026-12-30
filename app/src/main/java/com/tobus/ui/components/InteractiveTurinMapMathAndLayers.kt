@@ -529,6 +529,7 @@ internal fun MapLayerAndBusMotionEffects(
     activeExternalBus: BusVehicle?,
     focusedExternalRoutePatterns: List<RoutePattern>,
     visibleStops: List<TransitStop>,
+    metroStationIds: Set<String>,
     favoriteStopIds: Set<String>,
     selectedStop: TransitStop?,
     selectedStopId: String?,
@@ -702,6 +703,7 @@ internal fun MapLayerAndBusMotionEffects(
         activeStyle,
         styleReadyTick,
         visibleStops,
+        metroStationIds,
         routePatterns,
         favoriteStopIds,
         selectedStopId,
@@ -739,17 +741,10 @@ internal fun MapLayerAndBusMotionEffects(
                     colorByDirection = colorByDirection,
                     highlightedDirectionId = highlightedMainDirectionId,
                     dimAll = hasExternalRouteFocus,
+                    metroStationIds = metroStationIds,
                 ),
             )
-            val vis = if (showStopsOnMap || selectedStopId != null) {
-                Property.VISIBLE
-            } else {
-                Property.NONE
-            }
-            style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-            style.getLayer(MapLibreTransitIds.STOPS_DOT_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-            style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-            style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            showStopsOnStyle(style, showStopsOnMap || selectedStopId != null, isMetroDrawn = showStopsOnMap && metroStationIds.isNotEmpty())
         }
     }
 

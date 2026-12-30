@@ -215,6 +215,25 @@ class TurinVectorStyleAndOverlayTest {
         assertTrue(f3428.getBooleanProperty("isTerminus"))
     }
 
+    /** 30/12/2026: with the metro selected each station was drawn twice, by us and by the background map. */
+    @Test
+    fun metroStops_carryTheStationNameOnlyOnTheMetroLine() {
+        val paradiso = com.tobus.data.model.TransitStop("8211", "8211", "METRO PARADISO", 45.0790, 7.5910, directionId = 0, sequence = 1)
+        val pattern = com.tobus.data.model.RoutePattern(id = "m", name = "m", directionId = 0, segments = emptyList(), stops = listOf(paradiso))
+        fun station(line: String) = com.tobus.ui.components.buildStopsFeatureCollection(
+            stops = pattern.stops + paradiso.copy(directionId = 1),
+            routePatterns = listOf(pattern),
+            favoriteStopIds = emptySet(),
+            selectedStopId = null,
+            colorByDirection = true,
+            metroStationIds = com.tobus.ui.components.metroStationIds(line, listOf(pattern)),
+        ).features().orEmpty().filter { it.hasProperty("station") }.map { it.getStringProperty("station") }
+
+        assertEquals("one name for the two directions", listOf("Paradiso"), station("METRO"))
+        assertEquals(emptyList<String>(), station("33"))
+        assertTrue("until our stations are there, the background keeps its own", com.tobus.ui.components.metroStationIds("METRO", emptyList()).isEmpty())
+    }
+
     @Test
     fun buildStopsMarksBothStartAndEndTerminiAndPreservesRenderHierarchyOrder() {
         val stopStart = com.tobus.data.model.TransitStop(

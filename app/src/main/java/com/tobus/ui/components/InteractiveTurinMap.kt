@@ -323,6 +323,8 @@ fun InteractiveTurinMap(
     val latestShowStopsOnMap by rememberUpdatedState(showStopsOnMap)
     val latestShowDepotsOnMap by rememberUpdatedState(showDepotsOnMap)
     val latestFocusedDirectionFilter by rememberUpdatedState(focusedDirectionFilter)
+    val metroStations = remember(selectedLine, routePatterns) { metroStationIds(selectedLine, routePatterns) }
+    val latestMetroStationIds by rememberUpdatedState(metroStations)
     val latestVisibleStops by rememberUpdatedState(visibleStops)
     val latestTerminusStopIds by rememberUpdatedState(terminusStopIds)
     val latestOnCameraChange by rememberUpdatedState(onCameraChange)
@@ -798,17 +800,10 @@ fun InteractiveTurinMap(
                             colorByDirection = colorByDirAtLoad,
                             highlightedDirectionId = highlightedDirAtLoad,
                             dimAll = hasExtFocusAtLoad,
+                            metroStationIds = latestMetroStationIds,
                         ),
                     )
-                    val stopsVis = if (showStopsAtLoad || selStopIdAtLoad != null) {
-                        Property.VISIBLE
-                    } else {
-                        Property.NONE
-                    }
-                    style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-                    style.getLayer(MapLibreTransitIds.STOPS_DOT_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-                    style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-                    style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
+                    showStopsOnStyle(style, showStopsAtLoad || selStopIdAtLoad != null, isMetroDrawn = showStopsAtLoad && latestMetroStationIds.isNotEmpty())
 
                     style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE)?.setGeoJson(
                         if (userLocAtLoad != null) {
@@ -1026,6 +1021,7 @@ fun InteractiveTurinMap(
         activeExternalBus = activeExternalBus,
         focusedExternalRoutePatterns = focusedExternalRoutePatterns,
         visibleStops = visibleStops,
+        metroStationIds = metroStations,
         favoriteStopIds = favoriteStopIds,
         selectedStop = selectedStop,
         selectedStopId = selectedStopId,
