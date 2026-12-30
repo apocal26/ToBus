@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -231,6 +232,99 @@ class CoreUserFlowsUiRegressionTest {
             composeRule.waitForIdle()
             assertEquals("Line selection callback must fire with 18 ($s)", "18", pickedLine)
         }
+    }
+
+    @Test
+    fun linePicker_dockMorphLifecycle_opensOnTargetTabAndSettlesCleanly_inBothStyles() {
+        var style by mutableStateOf(AppVisualStyle.LIQUID_GLASS)
+        var visible by mutableStateOf(true)
+        var startsOnStops by mutableStateOf(false)
+        var lastProgress = -1f
+        var exitSettledCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides false) {
+                ToBusTheme(visualStyle = style, darkThemeOverride = true) {
+                    LinePickerSheet(
+                        selectedLine = "4",
+                        activeLines = listOf(
+                            LineSummary("4", setOf("4U"), 12),
+                            LineSummary("68B", setOf("68BU"), 7),
+                        ),
+                        favoriteLines = listOf("4", "68B"),
+                        favoriteStops = emptyList(),
+                        favoriteStopIds = emptySet(),
+                        stopSearchResults = emptyList(),
+                        isLoadingStopIndex = false,
+                        userLocation = null,
+                        onSelectLine = {},
+                        onSearchStops = {},
+                        onSelectStop = {},
+                        onDismiss = { visible = false },
+                        startsOnStops = startsOnStops,
+                        isVisible = visible,
+                        morphFromBottomDock = true,
+                        dockAnchorRectProvider = { Rect(48f, 2100f, 780f, 2280f) },
+                        onMorphProgressChanged = { lastProgress = it },
+                        onExitSettled = { exitSettledCount++ },
+                    )
+                }
+            }
+        }
+
+        for (s in listOf(AppVisualStyle.LIQUID_GLASS, AppVisualStyle.MATERIAL_EXPRESSIVE)) {
+            style = s
+            startsOnStops = s == AppVisualStyle.MATERIAL_EXPRESSIVE
+            visible = true
+            composeRule.waitForIdle()
+            assertEquals("Morph must settle open ($s)", 1f, lastProgress, 0.01f)
+            if (startsOnStops) {
+                composeRule.onNodeWithTag("stop_search_input").assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithTag("line_search_input").assertIsDisplayed()
+            }
+
+            composeRule.onNodeWithTag("close_line_picker_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Morph must settle closed ($s)", 0f, lastProgress, 0.01f)
+        }
+        assertEquals("Exit settled callback must fire on each close", 2, exitSettledCount)
+    }
+
+    @Test
+    fun linePicker_dockMorphReducedMotion_snapsAndSettlesImmediately() {
+        var visible by mutableStateOf(true)
+        var lastProgress = -1f
+        var exitSettled = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.LIQUID_GLASS, darkThemeOverride = true) {
+                    LinePickerSheet(
+                        selectedLine = "4",
+                        activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                        stopSearchResults = emptyList(),
+                        isLoadingStopIndex = false,
+                        userLocation = null,
+                        onSelectLine = {},
+                        onSearchStops = {},
+                        onSelectStop = {},
+                        onDismiss = { visible = false },
+                        isVisible = visible,
+                        morphFromBottomDock = true,
+                        onMorphProgressChanged = { lastProgress = it },
+                        onExitSettled = { exitSettled = true },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1f, lastProgress, 0.001f)
+        composeRule.onNodeWithTag("close_line_picker_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0f, lastProgress, 0.001f)
+        assertTrue("Reduced motion must still invoke onExitSettled", exitSettled)
     }
 
     @Test

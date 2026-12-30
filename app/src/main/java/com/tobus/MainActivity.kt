@@ -72,6 +72,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -350,8 +352,11 @@ private fun ToBusApp(
                 pendingArrivalAlertTarget == null,
         )
     }
-    // The search chip of the map opens the same sheet on its second tab
+    // The search action of the map opens the same sheet on its second tab
     var opensPickerOnStops by rememberSaveable { mutableStateOf(false) }
+    var isClosingPickerToInspector by remember { mutableStateOf(false) }
+    val dockPillAnchorHolder = remember { object { var rect: Rect? = null } }
+    val pickerMorphProgressState = remember { mutableFloatStateOf(0f) }
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
     var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
@@ -734,6 +739,7 @@ private fun ToBusApp(
     val openLinePicker = remember(viewModel, rootView) {
         {
             performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
+            isClosingPickerToInspector = false
             viewModel.setLinePickerOpen(true)
             showLinePicker = true
             opensPickerOnStops = false
@@ -755,6 +761,7 @@ private fun ToBusApp(
     val ensureWidgetPreviewRendered = remember(viewModel) { { viewModel.regenerateWidgetPreview(force = true) } }
     val selectSearchedStop = remember(viewModel) {
         { entry: com.tobus.data.model.StopSearchEntry ->
+            isClosingPickerToInspector = true
             currentTab = AppDestination.MAP
             viewModel.openSearchedStop(entry)
         }
@@ -1194,6 +1201,9 @@ private fun ToBusApp(
                     )
                 } else {
                     // Unified Dynamic Island Two-Island Dock <-> Map Pop-up Inspector on Smartphone
+                    val isMorphingPickerFromDock = !useNavigationRail &&
+                        currentTab == AppDestination.MAP &&
+                        uiState.settings.hasSelectedLine
                     CompactDynamicIslandDockAndInspector(
                         uiState = uiState,
                         fleetSnapshot = mapFleetSnapshot,
@@ -1215,6 +1225,20 @@ private fun ToBusApp(
                         onQuickAlertLineClick = setQuickAlert,
                         onOpenLineTimetable = setTimetable,
                         onCloseStop = clearSelectedStop,
+                        isPickerMorphActive = isMorphingPickerFromDock &&
+                            (showLinePicker || pickerMorphProgressState.floatValue > 0.02f),
+                        shellAlphaMultiplier = {
+                            if (isMorphingPickerFromDock) {
+                                (1f - (pickerMorphProgressState.floatValue / 0.22f)).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                        },
+                        onCollapsedPillBoundsChanged = { bounds ->
+                            if (currentTab == AppDestination.MAP) {
+                                dockPillAnchorHolder.rect = bounds
+                            }
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .hiddenFromTalkBack(isCoveredByScreen)
@@ -1273,6 +1297,12 @@ private fun ToBusApp(
                 viewModel = viewModel,
                 showLinePicker = showLinePicker,
                 opensPickerOnStops = opensPickerOnStops,
+                morphLinePickerFromDock = !useNavigationRail &&
+                    currentTab == AppDestination.MAP &&
+                    uiState.settings.hasSelectedLine,
+                dockAnchorRectProvider = { dockPillAnchorHolder.rect },
+                isClosingPickerToInspector = isClosingPickerToInspector,
+                onPickerMorphProgressChanged = { pickerMorphProgressState.floatValue = it },
                 pendingPinMapPreviewSize = pendingPinMapPreviewSize,
                 onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
                 showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,

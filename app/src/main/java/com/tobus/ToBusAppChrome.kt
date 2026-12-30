@@ -75,6 +75,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -170,6 +171,10 @@ internal fun ToBusAppOverlays(
     viewModel: ToBusViewModel,
     showLinePicker: Boolean,
     opensPickerOnStops: Boolean = false,
+    morphLinePickerFromDock: Boolean = false,
+    dockAnchorRectProvider: (() -> Rect?)? = null,
+    isClosingPickerToInspector: Boolean = false,
+    onPickerMorphProgressChanged: ((Float) -> Unit)? = null,
     pendingPinMapPreviewSize: WidgetPreviewSize?,
     onDismissPinMapWidget: () -> Unit,
     showPinStopWidgetConfigurator: Boolean = false,
@@ -204,16 +209,26 @@ internal fun ToBusAppOverlays(
         fadeOut(animationSpec = tween(durationMillis = 115)) +
             slideOutVertically(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)) { it / 10 }
     }
-    AnimatedVisibility(
-        visible = showLinePicker,
-        enter = sheetEnter,
-        exit = sheetExit,
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    var keepLinePickerMounted by remember { mutableStateOf(showLinePicker) }
+    if (showLinePicker) {
+        keepLinePickerMounted = true
+    }
+    if (keepLinePickerMounted) {
         LinePickerHost(
             viewModel = viewModel,
+            isVisible = showLinePicker,
             isInitialSetup = !uiState.settings.hasSelectedLine,
             startsOnStops = opensPickerOnStops,
+            morphFromBottomDock = morphLinePickerFromDock,
+            dockAnchorRectProvider = dockAnchorRectProvider,
+            isClosingToInspector = isClosingPickerToInspector,
+            onMorphProgressChanged = onPickerMorphProgressChanged,
+            onExitSettled = {
+                if (!showLinePicker) {
+                    keepLinePickerMounted = false
+                    onPickerMorphProgressChanged?.invoke(0f)
+                }
+            },
             onSelectStop = onSelectSearchedStop,
             onDismiss = onCloseLinePicker,
         )
@@ -504,8 +519,14 @@ internal fun ToBusAppOverlays(
 @Composable
 private fun LinePickerHost(
     viewModel: ToBusViewModel,
+    isVisible: Boolean,
     isInitialSetup: Boolean,
     startsOnStops: Boolean,
+    morphFromBottomDock: Boolean,
+    dockAnchorRectProvider: (() -> Rect?)?,
+    isClosingToInspector: Boolean,
+    onMorphProgressChanged: ((Float) -> Unit)?,
+    onExitSettled: () -> Unit,
     onSelectStop: (com.tobus.data.model.StopSearchEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -567,6 +588,12 @@ private fun LinePickerHost(
         onDismiss = onDismiss,
         isInitialSetup = isInitialSetup,
         startsOnStops = startsOnStops,
+        isVisible = isVisible,
+        morphFromBottomDock = morphFromBottomDock,
+        dockAnchorRectProvider = dockAnchorRectProvider,
+        isClosingToInspector = isClosingToInspector,
+        onMorphProgressChanged = onMorphProgressChanged,
+        onExitSettled = onExitSettled,
     )
 }
 
