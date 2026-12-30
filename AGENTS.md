@@ -38,6 +38,7 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 - Elementi di importanza diversa non hanno tutti lo stesso aspetto: prima ciò che la persona usa ogni giorno, poi il resto, più piccolo.
 - Il materiale è quello dello stile: vetro in `LIQUID_GLASS`, superfici tonali piatte in `MATERIAL_EXPRESSIVE`. Niente rilievi inventati per una sola schermata, e cose dello stesso tipo (tram e bus) hanno la stessa superficie. Si muove un elemento alla volta.
 - Un gesto nascosto (tenere premuto) è solo una scorciatoia: la stessa azione deve avere un pulsante visibile. Un limite raggiunto si dice, non si applica in silenzio. Un numero senza parola accanto non si capisce.
+- Pop-up in basso e tastiera: l'altezza segue la tastiera nello stesso fotogramma (`followsKeyboard`), mai con una molla, e niente si chiude mentre sale. Un'entrata parte dopo il primo fotogramma del contenuto nuovo, o non si vede.
 - Le finestre con la maniglia non hanno la X (`LocalClosesFromHandle`, `sheetHandleClose`); schermate intere ed editor sì.
 - Ogni testo passa da `tr("italiano", "English")`. Il nome di una linea passa da `lineDisplayName`.
 - Molle, vetro, Dynamic Island e aptica non si tolgono. A schermo fermo niente deve ridisegnare.
