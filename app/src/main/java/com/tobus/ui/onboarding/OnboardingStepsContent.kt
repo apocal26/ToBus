@@ -213,12 +213,21 @@ internal fun OnboardingWelcomeStepContent(
                     onFeatureCardPulse(secondaryAccent)
                 },
             )
+            val config = LocalConfiguration.current
+            val isWideScreen = config.screenWidthDp >= 680 && config.screenHeightDp >= 480
             WelcomeFeatureHighlightRow(
                 index = 2,
                 icon = Icons.Rounded.Search,
                 accent = liveEmerald,
                 title = tr("Cerca una linea o una fermata", "Search a line or a stop"),
-                subtitle = tr("Per numero o per nome, in alto sulla mappa", "By number or name, at the top of the map"),
+                subtitle = if (isWideScreen) {
+                    tr("Per numero o per nome, in alto sulla mappa", "By number or name, at the top of the map")
+                } else {
+                    tr(
+                        "In basso: tocca o scorri la linea, o usa la lente per le fermate",
+                        "At the bottom: tap or swipe the line, or use the search icon for stops",
+                    )
+                },
                 isReducedMotion = isReducedMotion,
                 onClick = {
                     haptics.playFeatureCardPop(2)

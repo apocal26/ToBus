@@ -125,6 +125,88 @@ class PolishContrastAndMotionRegressionTest {
             "GlassCard surfaceContainerLowest must be visibly lighter than GlassBand surfaceContainerLow",
             lightScheme.surfaceContainerLowest.luminance() > lightScheme.surfaceContainerLow.luminance(),
         )
+
+        // All 4 RouteColorPalettes in Light & Dark Expressive for the two-island bottom dock
+        for (palette in RouteColorPalette.entries) {
+            for (isDark in listOf(false, true)) {
+                val scheme = buildFallbackExpressiveScheme(palette, isDark = isDark)
+                assertTrue(
+                    "Bottom dock neutral pill contrast must be >= 4.5:1 ($palette dark=$isDark)",
+                    contrastRatio(scheme.onSurface, scheme.surfaceContainerHigh) >= 4.5,
+                )
+                assertTrue(
+                    "Bottom dock search/settings tonal contrast must be >= 4.5:1 ($palette dark=$isDark)",
+                    contrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 4.5,
+                )
+                assertTrue(
+                    "Bottom dock active settings/line badge contrast must be >= 4.5:1 ($palette dark=$isDark)",
+                    contrastRatio(scheme.onPrimary, scheme.primary) >= 4.5,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun compactBottomDock_meetsTouchTargetsAndTalkBackSemantics_inBothStyles() {
+        var isMapTab by mutableStateOf(true)
+        var style by mutableStateOf(AppVisualStyle.LIQUID_GLASS)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = style, darkThemeOverride = true) {
+                    CompactDynamicIslandDockAndInspector(
+                        uiState = ToBusUiState(
+                            settings = com.tobus.data.model.UserWidgetSettings(selectedLine = "68B"),
+                            favoriteLines = listOf("68B", "4"),
+                        ),
+                        fleetSnapshot = com.tobus.ui.screens.MapFleetSnapshot(
+                            summary = com.tobus.ui.screens.LineFleetSummary(activeReliableCount = 8),
+                        ),
+                        isMapTabActive = isMapTab,
+                        isLightBasemap = false,
+                        isFollowingSelectedBus = false,
+                        showSourceCount = false,
+                        maxAvailableHeight = 800.dp,
+                        onSelectDestination = { isMapTab = it == AppDestination.MAP },
+                        onOpenLinePicker = {},
+                        onOpenStopSearch = {},
+                        onRecenterBus = {},
+                        onCloseBus = {},
+                        onSwitchToLine = {},
+                        onToggleFavoriteStop = {},
+                        onRefreshStopArrivals = {},
+                        onFocusArrivalBus = { _, _ -> },
+                        onQuickAlertLineClick = {},
+                        onCloseStop = {},
+                    )
+                }
+            }
+        }
+
+        for (s in listOf(AppVisualStyle.LIQUID_GLASS, AppVisualStyle.MATERIAL_EXPRESSIVE)) {
+            style = s
+            isMapTab = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("open_line_picker_pill")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertContentDescriptionContains("68+", substring = true)
+            composeRule.onNodeWithTag("dock_stop_search_button")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_${AppDestination.MAP.route}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("open_line_picker_pill").assertIsDisplayed()
+        }
     }
 
     @Test

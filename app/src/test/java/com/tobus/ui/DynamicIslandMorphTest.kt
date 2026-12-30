@@ -3,6 +3,7 @@ package com.tobus.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,8 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
@@ -410,5 +413,63 @@ class DynamicIslandMorphTest {
         assertEquals("Downward flick on tablet card must dismiss again", 2, dismissCount)
         assertFalse("Tablet card must collapse after downward flick", isExpanded)
         assertTrue("Tablet card should settle cleanly after downward flick", settled)
+    }
+
+    @Test
+    fun trailingDetachedIsland_tucksOnExpandAndPickerMorphAndRestoresOnCollapse() {
+        var isExpanded by mutableStateOf(false)
+        var isPickerMorph by mutableStateOf(false)
+        var trailingInteractive = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                DynamicIslandMorphContainer(
+                    isExpanded = isExpanded,
+                    keepExpandedContentMounted = isExpanded,
+                    accentTint = null,
+                    isLightBasemap = false,
+                    maxAvailableHeight = 800.dp,
+                    onCollapseSettled = {},
+                    dockWidth = 260.dp,
+                    trailingIslandWidth = 58.dp,
+                    trailingIslandGap = 10.dp,
+                    isTrailingIslandTucked = isPickerMorph,
+                    trailingIslandContent = { interactive ->
+                        trailingInteractive = interactive
+                        Box(Modifier.size(58.dp).testTag("detached_trailing_island"))
+                    },
+                    dockContent = {
+                        Box(Modifier.fillMaxWidth().height(60.dp).testTag("primary_dock_island"))
+                    },
+                    expandedContent = {
+                        Box(Modifier.fillMaxWidth().height(260.dp).testTag("expanded_inspector_body"))
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("primary_dock_island").assertIsDisplayed()
+        composeRule.onNodeWithTag("detached_trailing_island").assertIsDisplayed()
+        assertTrue("Trailing island must be interactive when collapsed", trailingInteractive)
+
+        // Expanding into inspector tucks trailing island
+        composeRule.runOnIdle { isExpanded = true }
+        composeRule.waitForIdle()
+        assertFalse("Trailing island must not be interactive while inspector is expanded", trailingInteractive)
+
+        // Collapsing back restores trailing island
+        composeRule.runOnIdle { isExpanded = false }
+        composeRule.waitForIdle()
+        assertTrue("Trailing island must restore after inspector collapse", trailingInteractive)
+
+        // Picker morph also tucks trailing island and restores cleanly
+        composeRule.runOnIdle { isPickerMorph = true }
+        composeRule.waitForIdle()
+        assertFalse("Trailing island must tuck during LinePicker morph", trailingInteractive)
+
+        composeRule.runOnIdle { isPickerMorph = false }
+        composeRule.waitForIdle()
+        assertTrue("Trailing island must restore after LinePicker morph ends", trailingInteractive)
     }
 }

@@ -75,6 +75,14 @@ class LargeTextLabelsTest {
         assertSettingsReturnLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f, screenWidthDp = 360)
 
     @Test
+    fun `map two-island dock fits cleanly at 360dp with 1_3x text in Liquid Glass`() =
+        assertMapTwoIslandDockFits(AppVisualStyle.LIQUID_GLASS, fontScale = 1.3f)
+
+    @Test
+    fun `map two-island dock fits cleanly at 360dp with 1_3x text in Expressive`() =
+        assertMapTwoIslandDockFits(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.3f)
+
+    @Test
     fun `map two-island dock fits cleanly at 360dp with 1_4x text in Liquid Glass`() =
         assertMapTwoIslandDockFits(AppVisualStyle.LIQUID_GLASS, fontScale = 1.4f)
 
