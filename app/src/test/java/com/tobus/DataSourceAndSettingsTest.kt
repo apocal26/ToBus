@@ -5,6 +5,7 @@ import com.tobus.data.model.DataSourceStatus
 import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.UserWidgetSettings
+import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.GttVehicleMergeEngine
 import org.junit.Assert.assertEquals
@@ -232,5 +233,38 @@ class DataSourceAndSettingsTest {
                 dataSourceMode = DataSourceMode.GTT_OFFICIAL,
             ),
         )
+    }
+
+    /** GTT's whole position feed on 30/12/2026 at 23:37, with trams on the road: one bus of line 67, last heard 4 minutes before. */
+    @Test
+    fun aFeedLeftWithOneBusIsNotACountOfTheCity() {
+        val feed = (
+            "0a0d0a03322e30100018938fd6d90612560a0439353330224e0a260a09323837313436343255120832333a32383a30301a08" +
+                "323032363132333020002a03363755120f0d02fa334215c6a7f6401d0000004128a88dd6d906420d0a053935333055120439" +
+                "353330"
+            ).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val vehicles = GtfsRtProtobufParser.parseFeedMessage(feed, "GTT Ufficiale", 1_798_670_227_000L).allVehicles
+        assertEquals(listOf("67"), vehicles.map { it.lineCode })
+
+        fun isEmpty(gtt: Int, busOne: Int, trips: Int, mode: DataSourceMode = DataSourceMode.AUTO) =
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf("gtt_official" to gtt, "busone_proxy" to busOne, "gtt_trip_updates" to trips).map { (id, count) ->
+                    DataSourceStatus(id = id, name = id, isOnline = true, latencyMs = 30L, itemCount = count, detail = "$count")
+                },
+                dataSourceMode = mode,
+            )
+
+        assertTrue(isEmpty(gtt = vehicles.size, busOne = vehicles.size, trips = 95))
+        assertTrue(isEmpty(gtt = vehicles.size, busOne = 0, trips = 95))
+        assertTrue(isEmpty(gtt = vehicles.size, busOne = 0, trips = 95, mode = DataSourceMode.GTT_OFFICIAL))
+
+        // One of the two still sees the city: its counts are good
+        assertFalse(isEmpty(gtt = vehicles.size, busOne = 118, trips = 95))
+        // Lowest share of vehicles in 4820 recorded reads, and BusOne's longer list of trips late in the evening
+        assertFalse(isEmpty(gtt = 219, busOne = 219, trips = 361))
+        assertFalse(isEmpty(gtt = 117, busOne = 118, trips = 316))
+        // Deep night: few vehicles for few trips, or no trips published at all
+        assertFalse(isEmpty(gtt = 1, busOne = 1, trips = 3))
+        assertFalse(isEmpty(gtt = 1, busOne = 1, trips = 0))
     }
 }

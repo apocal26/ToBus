@@ -25,6 +25,8 @@ internal object GttVehicleMergeEngine {
     const val MATO_UNCORROBORATED_MAX_GPS_AGE_SECONDS = 120L
     const val VERIFIED_DROPOUT_GRACE_MS = 55_000L
     private const val MOVING_BEATS_STUCK_MAX_LAG_SECONDS = 30L
+    private const val MIN_TRIPS_TO_JUDGE_COUNTS = 20
+    private const val MIN_TRIPS_PER_LEFTOVER_VEHICLE = 20
     private const val SAME_LINE_CORROBORATION_MAX_DIST_METERS = 1_200.0
     private const val RETAINED_CORROBORATION_MAX_DIST_METERS = 500.0
     internal const val RETAINED_TRIP_UPDATE_MAX_AGE_SECONDS = 180L
@@ -1036,7 +1038,7 @@ internal object GttVehicleMergeEngine {
 
     /**
      * Returns `true` ONLY when there is positive, corroborated proof that citywide line counts
-     * are missing strictly because GTT/BusOne upstream `VehiclePositions` feeds returned empty
+     * are missing strictly because GTT/BusOne upstream `VehiclePositions` feeds returned empty, or nearly so
      * (never masking app, network, or parsing failures, user-locked MaTO mode, or 0-service night hours).
      */
     fun isGlobalLineCountsUpstreamEmpty(
@@ -1056,7 +1058,14 @@ internal object GttVehicleMergeEngine {
             DataSourceMode.MATO_LIVE -> return false
         }
         if (requiredGlobalFeeds.isEmpty()) return false
-        if (!requiredGlobalFeeds.all { it.isOnline && it.itemCount == 0 }) return false
+        if (!requiredGlobalFeeds.all { it.isOnline }) return false
+        val vehicles = requiredGlobalFeeds.maxOf { it.itemCount }
+        if (vehicles > 0) {
+            // A blackout can leave one vehicle behind: on 30/12 GTT sent a single bus of line 67, and the picker listed every other
+            // line as "with no vehicles now" while line 4 had trams. Healthy feeds never fell below 0.6 vehicles per trip in 4820 reads.
+            val trips = sourceStatuses.firstOrNull { it.id == "gtt_trip_updates" && it.isOnline }?.itemCount ?: 0
+            return trips >= MIN_TRIPS_TO_JUDGE_COUNTS && vehicles * MIN_TRIPS_PER_LEFTOVER_VEHICLE <= trips
+        }
 
         val tripUpdatesAlive = sourceStatuses.any {
             it.id == "gtt_trip_updates" && it.isOnline && it.itemCount > 0
