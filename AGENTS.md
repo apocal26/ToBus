@@ -32,7 +32,7 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 
 ## Interfaccia
 
-- Due stili, `LIQUID_GLASS` e `MATERIAL_EXPRESSIVE`: ogni modifica va fatta e guardata in entrambi, chiaro e scuro, con testo grande.
+- Due stili, `LIQUID_GLASS` e `MATERIAL_EXPRESSIVE`: ogni modifica a grafica, vetro, mappa o animazioni va **obbligatoriamente installata e guardata davvero sull'emulatore** (`../ToBus-Tools`: `./tobus emulatore accendi`, `installa`, `aspetto`, `foto` o registrazione schermo, aprendo le immagini/video con i propri occhi — mai fidarsi solo del codice o dei test) in entrambi gli stili, chiaro e scuro, con testo grande.
 - Ogni testo passa da `tr("italiano", "English")`. Il nome di una linea passa da `lineDisplayName`.
 - Molle, vetro, Dynamic Island e aptica non si tolgono. A schermo fermo niente deve ridisegnare.
 
