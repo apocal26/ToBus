@@ -177,7 +177,7 @@ Serve JDK 21. A ogni tag `v*` GitHub Actions esegue i test, compila gli APK firm
 | Documento | Contenuto |
 |:--|:--|
 | [`DATA_SOURCES.md`](docs/DATA_SOURCES.md) | Fonti, endpoint e regole sui dati |
-| [`DEVIAZIONI.md`](docs/DEVIAZIONI.md) | Percorso stimato delle deviazioni (in prova, non ancora attivo) |
+| [`DEVIAZIONI.md`](docs/DEVIAZIONI.md) | Come vengono disegnate le deviazioni, regole e misure |
 | [`MANUAL_TEST.md`](docs/MANUAL_TEST.md) | Controlli da fare sul telefono |
 
 </details>

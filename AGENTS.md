@@ -40,6 +40,6 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 
 - `main`, i tag `v*` e i workflow di rilascio: pubblicano agli utenti. Mai force push.
 - `config/sources.json`: spegne le fonti e mostra avvisi a tutti.
-- `DetourFeed.IS_ON`, che resta `false`. Vedi `docs/DEVIAZIONI.md`.
+- `DetourFeed.IS_ON`: accende le deviazioni disegnate per tutti. Vedi `docs/DEVIAZIONI.md`.
 - Firma, segreti, `applicationId`, controlli di sicurezza dell'updater, nuove dipendenze.
 - Il formato di preferiti, avvisi, widget e backup già salvati, e la chiave interna `"GTT Ufficiale"`.

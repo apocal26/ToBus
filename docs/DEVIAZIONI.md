@@ -2,7 +2,7 @@
 
 GTT annuncia le deviazioni solo a parole. ToBus ne disegna il percorso guardando **dove passano davvero i mezzi**. È una stima, e l'app lo scrive sempre.
 
-> **Stato: spenta per tutti** (`DetourFeed.IS_ON = false`) finché non è stata verificata in giorni feriali. Per provarla: menu di debug, "Deviazioni disegnate (in prova)".
+> **Stato: attiva dalla 1.2.0** (`DetourFeed.IS_ON = true`), dopo le prove del 27, 28 e 29/12/2026 su tutta la rete.
 
 ## Come funziona
 
@@ -73,7 +73,7 @@ Di norma **niente**. Ogni esecuzione si vede nella scheda *Actions* del reposito
 - **Un'esecuzione rossa ogni tanto** non è un problema: resta il file precedente. L'errore è scritto nella pagina dell'esecuzione. Se fallisce per più di due giorni le deviazioni spariscono dall'app, e basta.
 - **GitHub sospende i controlli dopo 60 giorni senza attività nel repository.** I commit del controllo dovrebbero contare come attività, ma non è garantito: se si ferma, *Actions › Detours › Enable workflow*.
 - **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency". L'app si aggiorna entro mezz'ora, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
-- **Accendere la funzione per tutti:** `IS_ON = true` in `DetourFeed.kt` e una nuova versione dell'app.
+- **Spegnere la funzione in una nuova versione:** `IS_ON = false` in `DetourFeed.kt`. Il resto dell'app non se ne accorge.
 
 Provare sul PC:
 

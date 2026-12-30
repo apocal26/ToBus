@@ -2,6 +2,12 @@
 
 Nella 1.2.0 ToBus è più fedele a ciò che succede davvero in strada: i passaggi alle fermate non spariscono né raddoppiano, le fermate sospese o spostate sono segnalate ovunque (scheda fermata, avvisi, notifiche e widget) e i dati si aggiornano da soli appena torna la connessione. L'interfaccia introduce il nuovo effetto vetro con controlli trascinabili, nuove miniature e widget più leggibili, mantenendo intatti tutti i dati della 1.1.0.
 
+## Deviazioni disegnate sulla mappa
+
+- **Vedi dove passa davvero la linea deviata:** GTT annuncia le deviazioni a parole; ToBus ne ricava la strada dalle posizioni dei mezzi e la disegna con un bordo rosso e le frecce nel senso di marcia. Il tratto lasciato diventa grigio.
+- **Le fermate, senza promesse:** ✕ saltata, ✓ servita per ora (lo scrive GTT), ? il mezzo passa da lì ma la fermata non è confermata. La scheda della fermata lo dice a parole.
+- **Solo con prove:** almeno tre mezzi diversi, un avviso GTT in vigore, una strada che corrisponde alle vie nominate nell'avviso. Appena un mezzo torna sul percorso normale il disegno sparisce. È sempre indicato come "percorso stimato". <!-- 9b33856, 55cd3a5, 1a6bd8b, 1c5a882 -->
+
 ## Dati più affidabili
 
 - **Arrivi e direzioni più precisi alle fermate:** le fermate sono cercate e lette tramite il numero sulla palina (evitando scambi come quello tra la fermata 1220 e Porta Nuova), i mezzi fermi al capolinea o appena partiti non vengono più annunciati erroneamente, e sulle linee che percorrono la stessa via nei due sensi le corse non si confondono più. <!-- 766d708, d1523ba, 5d2a857, 7b28cbf, 02fa224, a34f4d7, 596e923, 76e974c, 42732ba, 337492b, fb833e3 -->
