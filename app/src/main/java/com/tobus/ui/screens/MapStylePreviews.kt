@@ -13,16 +13,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -35,9 +40,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.MapStyle
@@ -45,6 +56,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 
@@ -59,9 +71,9 @@ private val LINE_61 = floatArrayOf(
 )
 
 /**
- * A small real map for each style, above the selector and in line with its four options. The pictures are in the app, so
- * nothing is downloaded; streets are from OpenStreetMap, the photo from Regione Piemonte, both named in the credits.
- * Choosing one lifts it, and its line draws itself behind the vehicle that runs along it.
+ * The map styles, each a small real map with its name below. The pictures are in the app, so nothing is downloaded; streets are
+ * from OpenStreetMap, the photo from Regione Piemonte, both named in the credits. Choosing one lifts it, and its line draws
+ * itself behind the vehicle that runs along it. A bar with the same four names used to repeat the choice right below.
  */
 @Composable
 internal fun MapStylePreviews(
@@ -70,19 +82,50 @@ internal fun MapStylePreviews(
     onSelect: (MapStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        // Screen readers get the four options from the selector below: here they would hear them twice
-        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp).clearAndSetSemantics { testTag = "map_style_previews" },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    // Four names side by side do not fit with large text
+    val columns = if (LocalDensity.current.fontScale >= 1.25f) 2 else 4
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("map_style_previews"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (style in MapStyle.entries) {
-            MapStylePreview(
-                style = style,
-                isSelected = style == selected,
-                lineColor = Color(palette.lineArgb(0, style.isDark)),
-                onClick = { onSelect(style) },
-                modifier = Modifier.weight(1f),
-            )
+        for (row in MapStyle.entries.chunked(columns)) {
+            Row(modifier = Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (style in row) {
+                    val isSelected = style == selected
+                    val interaction = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics(mergeDescendants = true) {
+                                role = Role.RadioButton
+                                this.selected = isSelected
+                            }
+                            .glassInteractive(
+                                interactionSource = interaction,
+                                hapticKind = LightHapticKind.TAP_SOFT,
+                                onClick = { onSelect(style) },
+                            )
+                            .testTag("map_style_${style.ordinal}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        MapStylePreview(
+                            style = style,
+                            isSelected = isSelected,
+                            lineColor = Color(palette.lineArgb(0, style.isDark)),
+                        )
+                        Text(
+                            text = style.labelIt,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (isSelected) TextPrimary else TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -92,8 +135,6 @@ private fun MapStylePreview(
     style: MapStyle,
     isSelected: Boolean,
     lineColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier,
 ) {
     val still = LocalToBusReducedMotion.current
     val accent = ToBusThemeTokens.primaryAccent
@@ -118,7 +159,8 @@ private fun MapStylePreview(
 
     val shape = RoundedCornerShape(16.dp)
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
             .padding(vertical = 5.dp)
             .height(64.dp)
             .graphicsLayer {
@@ -128,11 +170,6 @@ private fun MapStylePreview(
                 translationY = -2.dp.toPx() * lift
                 alpha = 0.86f + 0.14f * lift.coerceIn(0f, 1f)
             }
-            .glassInteractive(
-                interactionSource = remember { MutableInteractionSource() },
-                hapticKind = LightHapticKind.TAP_SOFT,
-                onClick = onClick,
-            )
             .clip(shape)
             .border(
                 width = if (isSelected) 2.dp else 1.dp,

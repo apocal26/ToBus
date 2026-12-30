@@ -74,7 +74,6 @@ import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
@@ -498,16 +497,6 @@ internal fun MapSettingsSection(
                 selected = effectiveMapStyle,
                 palette = settings.routeColorPalette,
                 onSelect = onSelectMapStyle,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            val styles = MapStyle.entries
-            SlidingGlassSegmentedControl(
-                items = styles,
-                selectedIndex = styles.indexOf(effectiveMapStyle),
-                labelProvider = { it.labelIt },
-                onSelect = { _, item -> onSelectMapStyle(item) },
-                tagPrefix = "map_style",
-                alwaysHapticOnTap = settings.autoMapStyle,
             )
 
             Spacer(modifier = Modifier.height(14.dp))

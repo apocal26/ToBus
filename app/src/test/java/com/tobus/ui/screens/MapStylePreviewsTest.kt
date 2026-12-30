@@ -32,9 +32,9 @@ class MapStylePreviewsTest {
         compose.setContent {
             ToBusTheme(visualStyle = look) { MapStylePreviews(MapStyle.DARK, RouteColorPalette.TURIN_GOLD, { chosen += it }) }
         }
-        // By position: for screen readers, and so for tests, the row is a single picture without options
+        // Touching the picture, not its name
         for (i in MapStyle.entries.indices) {
-            compose.onNodeWithTag("map_style_previews").performTouchInput { click(Offset(width * (i + 0.5f) / 4f, height / 2f)) }
+            compose.onNodeWithTag("map_style_$i").performTouchInput { click(Offset(width / 2f, height * 0.4f)) }
         }
         compose.waitForIdle()
         assertEquals(MapStyle.entries.toList(), chosen)
