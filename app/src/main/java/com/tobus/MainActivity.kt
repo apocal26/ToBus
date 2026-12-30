@@ -48,10 +48,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Settings
@@ -126,6 +133,7 @@ import com.tobus.ui.components.PostCrashAlertBanner
 import com.tobus.ui.components.clearMapLibreSpriteCaches
 import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
 import com.tobus.ui.screens.QuickOneShotAlertRequest
+import com.tobus.ui.screens.rememberMapFleetSnapshot
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.widget.BusMapWidgetProvider
@@ -941,9 +949,18 @@ private fun ToBusApp(
                     }
                 }
 
+            val mapFleetSnapshot = rememberMapFleetSnapshot(
+                uiState = uiState,
+                enabled = currentTab == AppDestination.MAP || !isLowRamDevice,
+            )
+            val showSourceCount = remember(isForegroundActive, currentTab) {
+                ToBusPreferences.getInstance(appContext).isVehicleSourcesShown()
+            }
+
             val renderMapScreen: @Composable (Boolean) -> Unit = { mapForegroundActive ->
                 MapScreen(
                     uiState = uiState,
+                    fleetSnapshot = mapFleetSnapshot,
                     longRunningAlerts = longRunningAlerts,
                     pollProgressFlow = viewModel.pollProgress,
                     isForegroundActive = mapForegroundActive,
@@ -1176,14 +1193,19 @@ private fun ToBusApp(
                             .hiddenFromTalkBack(isCoveredByScreen),
                     )
                 } else {
-                    // Unified Dynamic Island Morphing Pill <-> Map Pop-up Dock on Smartphone
+                    // Unified Dynamic Island Two-Island Dock <-> Map Pop-up Inspector on Smartphone
                     CompactDynamicIslandDockAndInspector(
                         uiState = uiState,
+                        fleetSnapshot = mapFleetSnapshot,
                         longRunningAlerts = longRunningAlerts,
                         isMapTabActive = currentTab == AppDestination.MAP,
                         isLightBasemap = isLightMapVisible,
                         isFollowingSelectedBus = isFollowingSelectedBus,
+                        showSourceCount = showSourceCount,
                         maxAvailableHeight = availableHeight,
+                        onSelectDestination = { currentTab = it },
+                        onOpenLinePicker = openLinePicker,
+                        onOpenStopSearch = openStopSearch,
                         onRecenterBus = viewModel::selectVehicle,
                         onCloseBus = clearSelectedVehicle,
                         onSwitchToLine = viewModel::selectLine,
@@ -1193,17 +1215,14 @@ private fun ToBusApp(
                         onQuickAlertLineClick = setQuickAlert,
                         onOpenLineTimetable = setTimetable,
                         onCloseStop = clearSelectedStop,
-                        dockContent = { isDockInteractive ->
-                            FloatingGlassBottomBarContent(
-                                selected = currentTab,
-                                onSelect = { currentTab = it },
-                                enabled = isDockInteractive,
-                            )
-                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .hiddenFromTalkBack(isCoveredByScreen)
                             .navigationBarsPadding()
+                            .windowInsetsPadding(
+                                WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                                    .only(WindowInsetsSides.Horizontal),
+                            )
                             .padding(bottom = 14.dp),
                     )
                 }

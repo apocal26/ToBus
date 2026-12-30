@@ -80,7 +80,7 @@ import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun MapScreen(
+internal fun MapScreen(
     uiState: ToBusUiState,
     pollProgressFlow: StateFlow<Float>,
     isForegroundActive: Boolean,
@@ -89,6 +89,7 @@ fun MapScreen(
     showStartupOverlay: Boolean = false,
     isMapReady: Boolean = true,
     bottomNavClearance: Dp,
+    fleetSnapshot: MapFleetSnapshot? = null,
     onCameraChange: (CameraState) -> Unit,
     onViewportSizeChange: (Int, Int) -> Unit,
     onCameraFlyConsumed: (Long) -> Unit = {},
@@ -244,70 +245,14 @@ fun MapScreen(
         }
     }
 
-    val spatialByVehicleId = remember(uiState.lineVehicles, uiState.routePatterns, uiState.depotZones) {
-        uiState.lineVehicles.associate { bus ->
-            bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-        }
-    }
-    val healthBucketMillis = (uiState.nowMillis / 5_000L) * 5_000L
-    val healthByVehicleId = remember(
-        uiState.lineVehicles,
-        spatialByVehicleId,
-        healthBucketMillis,
-        uiState.terminusHeldVehicleIds,
-    ) {
-        uiState.lineVehicles.associate { bus ->
-            val spatial = spatialByVehicleId[bus.vehicleId]
-                ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-            bus.vehicleId to GttFleetAnalyzer.assessWithSpatial(
-                bus = bus,
-                spatial = spatial,
-                nowMillis = healthBucketMillis,
-                wasAtTerminus = bus.vehicleId in uiState.terminusHeldVehicleIds,
-            )
-        }
-    }
-    val stickyDirectionByVehicleId = remember {
-        mutableMapOf<String, Triple<String, String?, Int>>()
-    }
-    val resolvedDirectionById = remember(uiState.lineVehicles, uiState.routePatterns) {
-        val activeIds = uiState.lineVehicles.mapTo(HashSet(uiState.lineVehicles.size)) { it.vehicleId }
-        stickyDirectionByVehicleId.keys.retainAll(activeIds)
-        uiState.lineVehicles.associate { bus ->
-            val tripKey = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
-            val prevEntry = stickyDirectionByVehicleId[bus.vehicleId]
-            val prevDir = if (
-                prevEntry != null &&
-                prevEntry.first.equals(bus.lineCode, ignoreCase = true) &&
-                (tripKey == null || prevEntry.second == null || prevEntry.second == tripKey)
-            ) {
-                prevEntry.third
-            } else {
-                null
-            }
-            val resolved = GttFleetAnalyzer.resolveDirectionId(
-                bus = bus,
-                routePatterns = uiState.routePatterns,
-                previousDirectionId = prevDir,
-            )
-            if (resolved != null) {
-                stickyDirectionByVehicleId[bus.vehicleId] = Triple(bus.lineCode, tripKey, resolved)
-            }
-            bus.vehicleId to resolved
-        }
-    }
-    val activeReliableCount = remember(healthByVehicleId) {
-        healthByVehicleId.values.count { it.isReliableLive }
-    }
-    val depotCount = remember(healthByVehicleId) {
-        healthByVehicleId.values.count { it.isInDepot }
-    }
-    val offRouteCount = remember(healthByVehicleId) {
-        healthByVehicleId.values.count { !it.isInDepot && !it.showBlockedWarningOnMap && it.isOffRoute }
-    }
-    val staleOrStuckCount = remember(healthByVehicleId) {
-        healthByVehicleId.values.count { !it.isInDepot && it.showBlockedWarningOnMap }
-    }
+    val resolvedSnapshot = fleetSnapshot ?: rememberMapFleetSnapshot(uiState)
+    val spatialByVehicleId = resolvedSnapshot.spatialByVehicleId
+    val healthByVehicleId = resolvedSnapshot.healthByVehicleId
+    val resolvedDirectionById = resolvedSnapshot.resolvedDirectionById
+    val activeReliableCount = resolvedSnapshot.summary.activeReliableCount
+    val depotCount = resolvedSnapshot.summary.depotCount
+    val offRouteCount = resolvedSnapshot.summary.offRouteCount
+    val staleOrStuckCount = resolvedSnapshot.summary.staleOrStuckCount
     var focusedDirectionFilter by remember(uiState.settings.selectedLine, uiState.settings.showRouteLine) { mutableStateOf<Int?>(null) }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     val directionTermini = remember(uiState.routePatterns) {

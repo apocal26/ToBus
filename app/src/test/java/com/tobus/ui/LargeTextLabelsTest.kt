@@ -1,12 +1,14 @@
 package com.tobus.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,13 +17,19 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tobus.AppDestination
-import com.tobus.FloatingGlassBottomBarContent
+import com.tobus.SettingsReturnToMapPillContent
+import com.tobus.computeSettingsReturnPillWidth
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.UserWidgetSettings
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.screens.AppVisualStylePickerSection
+import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
+import com.tobus.ui.screens.LineFleetSummary
+import com.tobus.ui.screens.MapFleetSnapshot
 import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.viewmodel.ToBusUiState
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,31 +58,87 @@ class LargeTextLabelsTest {
 
     @Test
     fun `bottom bar label does not touch its pill in Liquid Glass`() =
-        assertSettingsLabelHasRoom(AppVisualStyle.LIQUID_GLASS)
+        assertSettingsReturnLabelHasRoom(AppVisualStyle.LIQUID_GLASS)
 
     @Test
     fun `bottom bar label does not touch its pill in Expressive`() =
-        assertSettingsLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE)
+        assertSettingsReturnLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE)
 
     /** Seen on 26/12/2026: the last letter was cut on a 411 dp phone. */
     @Test
     @Config(qualifiers = "w411dp-h914dp-xxhdpi")
     fun `bottom bar label fits its pill with very large text`() =
-        assertSettingsLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f)
+        assertSettingsReturnLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f, screenWidthDp = 411)
 
     @Test
     fun `bottom bar label fits its pill with very large text on a narrow phone`() =
-        assertSettingsLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f)
+        assertSettingsReturnLabelHasRoom(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.5f, screenWidthDp = 360)
 
-    private fun assertSettingsLabelHasRoom(style: AppVisualStyle, fontScale: Float = 1.3f) {
+    @Test
+    fun `map two-island dock fits cleanly at 360dp with 1_4x text in Liquid Glass`() =
+        assertMapTwoIslandDockFits(AppVisualStyle.LIQUID_GLASS, fontScale = 1.4f)
+
+    @Test
+    fun `map two-island dock fits cleanly at 360dp with 1_4x text in Expressive`() =
+        assertMapTwoIslandDockFits(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.4f)
+
+    private fun assertMapTwoIslandDockFits(style: AppVisualStyle, fontScale: Float) {
         setLargeTextContent(style, fontScale) {
-            FloatingGlassBottomBarContent(selected = AppDestination.WIDGET, onSelect = {})
+            Box(Modifier.width(360.dp)) {
+                CompactDynamicIslandDockAndInspector(
+                    uiState = ToBusUiState(
+                        settings = UserWidgetSettings(selectedLine = "68B"),
+                        favoriteLines = listOf("68B", "4", "15"),
+                        isLoadingFeed = false,
+                    ),
+                    fleetSnapshot = MapFleetSnapshot(summary = LineFleetSummary(activeReliableCount = 12)),
+                    isMapTabActive = true,
+                    isLightBasemap = false,
+                    isFollowingSelectedBus = false,
+                    showSourceCount = false,
+                    maxAvailableHeight = 640.dp,
+                    onSelectDestination = {},
+                    onOpenLinePicker = {},
+                    onOpenStopSearch = {},
+                    onRecenterBus = {},
+                    onCloseBus = {},
+                    onSwitchToLine = {},
+                    onToggleFavoriteStop = {},
+                    onRefreshStopArrivals = {},
+                    onFocusArrivalBus = { _, _ -> },
+                    onQuickAlertLineClick = {},
+                    onCloseStop = {},
+                )
+            }
         }
-        val pill = composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}", useUnmergedTree = true)
+        val linePill = composeRule.onNodeWithTag("open_line_picker_pill", useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        val searchBtn = composeRule.onNodeWithTag("dock_stop_search_button", useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        val settingsBtn = composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}", useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Search button must sit to the right of line zone", searchBtn.left >= linePill.right - 2.dp)
+        assertTrue("Detached settings circle must be physically separated from search button", settingsBtn.left > searchBtn.right)
+        assertTrue("Settings circle must fit within 360dp screen", settingsBtn.right <= 360.dp)
+    }
+
+    private fun assertSettingsReturnLabelHasRoom(
+        style: AppVisualStyle,
+        fontScale: Float = 1.3f,
+        screenWidthDp: Int = 360,
+    ) {
+        setLargeTextContent(style, fontScale) {
+            val pillWidth = computeSettingsReturnPillWidth(fontScale, screenWidthDp.dp)
+            Box(Modifier.width(pillWidth).height(60.dp)) {
+                SettingsReturnToMapPillContent(onReturnToMap = {})
+            }
+        }
+        val pill = composeRule.onNodeWithTag("nav_${AppDestination.MAP.route}", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        val label = composeRule.onNodeWithText("Impostazioni", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val label = composeRule.onNodeWithText("Mappa", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val room = pill.right - label.right
         assertTrue("room after the label: $room", room >= 6.dp)
+        assertNotEllipsized("Mappa")
     }
 
     @Test

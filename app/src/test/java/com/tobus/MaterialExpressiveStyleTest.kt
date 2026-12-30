@@ -487,9 +487,10 @@ class MaterialExpressiveStyleTest {
                             onCheckedChange = { switchChecked = it },
                             modifier = Modifier.testTag("rtl_expressive_switch"),
                         )
-                        FloatingGlassBottomBarContent(
-                            selected = selectedDest,
-                            onSelect = { selectedDest = it },
+                        DetachedSettingsIslandButton(
+                            isSelected = selectedDest == AppDestination.WIDGET,
+                            isLightBasemap = false,
+                            onClick = { selectedDest = AppDestination.WIDGET },
                         )
                     }
                 }
@@ -1478,9 +1479,8 @@ class MaterialExpressiveStyleTest {
                             maxAvailableHeight = 600.dp,
                             onCollapseSettled = {},
                             dockContent = {
-                                FloatingGlassBottomBarContent(
-                                    selected = AppDestination.MAP,
-                                    onSelect = {},
+                                SettingsReturnToMapPillContent(
+                                    onReturnToMap = {},
                                 )
                             },
                             expandedContent = {},

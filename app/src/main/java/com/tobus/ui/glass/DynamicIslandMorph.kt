@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,13 +55,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
@@ -158,11 +162,21 @@ fun DynamicIslandMorphContainer(
     expandedSurfaceTopOverride: Color? = null,
     expandedSurfaceBottomOverride: Color? = null,
     expandedBorderOverride: Color? = null,
+    useNeutralCollapsedExpressiveTone: Boolean = false,
+    trailingIslandWidth: Dp = 0.dp,
+    trailingIslandGap: Dp = 0.dp,
+    isTrailingIslandTucked: Boolean = false,
+    externalSwipeOffsetPx: () -> Float = { 0f },
+    shellAlphaMultiplier: () -> Float = { 1f },
+    onCollapsedBoundsChanged: ((Rect) -> Unit)? = null,
     onSwipeDismiss: (() -> Unit)? = null,
+    trailingIslandContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
     dockContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
     expandedContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val rtlSign = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -173,6 +187,7 @@ fun DynamicIslandMorphContainer(
     val latestOnCollapseSettled by rememberUpdatedState(onCollapseSettled)
     val latestHideShellWhenCollapsed by rememberUpdatedState(hideShellWhenCollapsed)
     val latestAllowEndEdgeDismiss by rememberUpdatedState(allowEndEdgeDismiss)
+    val latestOnCollapsedBoundsChanged by rememberUpdatedState(onCollapsedBoundsChanged)
 
     val outerAlignment = when (horizontalAnchor) {
         Alignment.End -> Alignment.BottomEnd
@@ -194,6 +209,17 @@ fun DynamicIslandMorphContainer(
             .coerceAtLeast(dockWidthPx)
         val maxExpandedHeightPx = with(density) { (maxAvailableHeight * 0.78f).roundToPx() }
             .coerceAtLeast(dockHeightPx)
+        val hasTrailingIsland = trailingIslandContent != null && trailingIslandWidth > 0.dp
+        val trailingWidthPx = remember(density, trailingIslandWidth) { with(density) { trailingIslandWidth.toPx() } }
+        val trailingGapPx = remember(density, trailingIslandGap) { with(density) { trailingIslandGap.toPx() } }
+        val collapsedPairOffsetPx = if (hasTrailingIsland) {
+            -((trailingWidthPx + trailingGapPx) * 0.5f)
+        } else {
+            0f
+        }
+        val trailingTuckSlidePx = remember(density) { with(density) { 14.dp.toPx() } }
+        val isTrailingVisible = hasTrailingIsland && !isExpanded && !isTrailingIslandTucked
+        val trailingRevealAnim = remember { Animatable(if (isTrailingVisible) 1f else 0f) }
 
         val widthAnim = remember { Animatable(dockWidthPx.toFloat()) }
         val heightAnim = remember { Animatable(dockHeightPx.toFloat()) }
@@ -546,8 +572,33 @@ fun DynamicIslandMorphContainer(
         )
         val shapeCache = remember { HashMap<Int, RoundedCornerShape>(16) }
 
+        LaunchedEffect(isTrailingVisible, isReducedMotion, isExpressive) {
+            if (!hasTrailingIsland) {
+                trailingRevealAnim.snapTo(0f)
+            } else if (isReducedMotion) {
+                trailingRevealAnim.snapTo(if (isTrailingVisible) 1f else 0f)
+            } else if (isTrailingVisible) {
+                if (trailingRevealAnim.value < 0.05f) {
+                    kotlinx.coroutines.delay(35L)
+                }
+                trailingRevealAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
+                )
+            } else {
+                trailingRevealAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                )
+            }
+        }
+
         val expressiveDockChrome = expressiveMapControlChrome(
-            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            tone = if (useNeutralCollapsedExpressiveTone) {
+                ExpressiveMapChromeTone.NEUTRAL
+            } else {
+                ExpressiveMapChromeTone.PRIMARY_TONAL
+            },
             isLightBasemap = isLightBasemap,
             shadowElevationOverride = 11.dp,
         )
@@ -1040,6 +1091,29 @@ fun DynamicIslandMorphContainer(
             )
         }
 
+        // Optional detached trailing island (e.g., Settings circle) placed behind the main shell so it
+        // smoothly tucks under the right edge when the Dynamic Island expands and springs back out on collapse.
+        if (hasTrailingIsland) {
+            Box(
+                modifier = Modifier
+                    .height(dockHeight)
+                    .graphicsLayer {
+                        val curW = widthAnim.value
+                        val tuck = trailingRevealAnim.value.coerceIn(0f, 1f)
+                        val baseOffsetX = (curW + trailingGapPx) * 0.5f
+                        val inwardSlide = (1f - tuck) * trailingTuckSlidePx
+                        translationX = rtlSign * (baseOffsetX - inwardSlide)
+                        val s = 0.58f + 0.42f * tuck
+                        scaleX = s
+                        scaleY = s
+                        alpha = tuck
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                trailingIslandContent(isTrailingVisible)
+            }
+        }
+
         // Outer animated shell: Box receives exact animated (currentW, currentH) from the .layout
         // modifier on the inner Layout, so shadow, clip, border, background and hit-testing always match
         // the morphing pill while dock/expanded subtrees keep CONSTANT constraints (zero re-measure!).
@@ -1072,13 +1146,27 @@ fun DynamicIslandMorphContainer(
                     }
                     val dismissFrac = maxOf(downFrac, rightFrac)
 
-                    alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
+                    val widthRange = (expandedWidthPx - dockWidthPx).toFloat()
+                    val expandFrac = when {
+                        !hasTrailingIsland -> 1f
+                        widthRange > 1f -> ((widthAnim.value - dockWidthPx) / widthRange).coerceIn(0f, 1f)
+                        isExpanded -> 1f
+                        else -> 0f
+                    }
+                    val pairShiftX = if (hasTrailingIsland) {
+                        rtlSign * collapsedPairOffsetPx * (1f - expandFrac)
+                    } else {
+                        0f
+                    }
+                    val swipeNudgeX = if (!isExpanded) externalSwipeOffsetPx() else 0f
+
+                    alpha = (shellAlphaAnim.value * shellAlphaMultiplier()).coerceIn(0f, 1f)
                     shadowElevation = if (isExpressive) expressiveShadowPx else glassShadowPx
                     shape = shellShape
                     clip = true
 
+                    translationX = pairShiftX + swipeNudgeX + tx
                     if (abs(tx) > 0.01f || abs(ty) > 0.01f) {
-                        translationX = tx
                         translationY = ty
                         transformOrigin = when (horizontalAnchor) {
                             Alignment.End -> TransformOrigin(0.84f, 0.88f)
@@ -1117,6 +1205,17 @@ fun DynamicIslandMorphContainer(
                         }
                     }
                 }
+                .then(
+                    if (onCollapsedBoundsChanged != null) {
+                        Modifier.onGloballyPositioned { coords ->
+                            if (!latestIsExpanded && coords.isAttached) {
+                                latestOnCollapsedBoundsChanged?.invoke(coords.boundsInWindow())
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(if (isRealGlass()) Modifier.realGlass({ cornerRadiusState.value }, veil = Color(if (isExpanded) 0xC010141F else 0x9410141F), blur = if (isExpanded) 14.dp else 6.dp, edge = 20.dp, bend = 30.dp, isOverPages = true) else Modifier)
                 .drawBehind {
                     val crPx = cornerRadiusState.value.toPx().coerceAtLeast(0f)

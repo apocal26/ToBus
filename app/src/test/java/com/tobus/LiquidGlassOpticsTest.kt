@@ -412,9 +412,10 @@ class LiquidGlassOpticsTest {
                             modifier = Modifier.testTag("lg_bus_pill"),
                         )
 
-                        FloatingGlassBottomBarContent(
-                            selected = selectedDest,
-                            onSelect = { selectedDest = it },
+                        DetachedSettingsIslandButton(
+                            isSelected = selectedDest == AppDestination.WIDGET,
+                            isLightBasemap = isLightBasemap,
+                            onClick = { selectedDest = AppDestination.WIDGET },
                         )
 
                         GlassNavigationRail(

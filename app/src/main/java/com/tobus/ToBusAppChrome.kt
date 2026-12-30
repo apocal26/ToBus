@@ -80,6 +80,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -675,209 +679,327 @@ private fun WidgetStopConfiguratorHost(
 private val NavSliderShape = RoundedCornerShape(999.dp)
 private val NavRailShape = RoundedCornerShape(28.dp)
 private val NavRailSliderShape = RoundedCornerShape(20.dp)
-private val NavSliderBrush = Brush.verticalGradient(
-    colors = listOf(GlassSliderTop, GlassSliderMid, GlassSliderBottom),
-)
 private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
     topAlpha = 0.45f,
     midAlpha = 0.16f,
     bottomAlpha = 0.25f,
 )
 
-/** Widens with the system text size, or "Impostazioni" would touch the edge of its pill, as far as the screen allows. */
-internal fun computeBottomBarWidth(fontScale: Float, screenWidth: Dp): Dp =
-    (284f + (fontScale - 1f).coerceAtLeast(0f) * 200f).dp.coerceAtMost((screenWidth - 24.dp).coerceIn(284.dp, 384.dp))
+internal val DetachedSettingsIslandSize: Dp = 58.dp
+internal val DetachedSettingsIslandGap: Dp = 10.dp
 
+/** Main line-selector island width on compact screens, leaving exact room for the detached Settings circle. */
+internal fun computeMapLineDockWidth(availableWidth: Dp): Dp {
+    val rowWidth = (availableWidth - 32.dp).coerceIn(240.dp, 440.dp)
+    return (rowWidth - DetachedSettingsIslandSize - DetachedSettingsIslandGap).coerceAtLeast(172.dp)
+}
+
+/** Compact return-to-map island width on Settings, widening smoothly with font scale so "Mappa" never crowds. */
+internal fun computeSettingsReturnPillWidth(fontScale: Float, availableWidth: Dp): Dp {
+    val maxForPair = (availableWidth - 32.dp - DetachedSettingsIslandSize - DetachedSettingsIslandGap)
+        .coerceAtLeast(144.dp)
+    return (144f + (fontScale - 1f).coerceAtLeast(0f) * 90f).dp.coerceIn(144.dp, maxForPair)
+}
+
+/**
+ * Compact return-to-map pill displayed inside the primary Dynamic Island while on Settings.
+ * Paired beside the active [DetachedSettingsIslandButton], eliminating the cramped 12-letter "Impostazioni" tab.
+ */
 @Composable
-internal fun FloatingGlassBottomBarContent(
-    selected: AppDestination,
-    onSelect: (AppDestination) -> Unit,
+internal fun SettingsReturnToMapPillContent(
+    onReturnToMap: () -> Unit,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val entries = AppDestination.entries
-    val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val isExpressive = ToBusThemeTokens.isExpressive
+    val view = LocalView.current
+    val interaction = remember { MutableInteractionSource() }
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val mapLabel = AppDestination.MAP.localizedLabel()
+    val backToMapA11y = tr("Torna alla mappa", "Back to map")
+
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .clip(NavSliderShape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.liquidGlassSpecularPress(
+                        interactionSource = interaction,
+                        tint = primaryAccent,
+                        pressAlpha = 0.20f,
+                    )
+                },
+            )
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                selected = false
+                contentDescription = backToMapA11y
+            }
+            .then(
+                if (enabled) {
+                    Modifier.selectable(
+                        selected = false,
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = true,
+                        role = Role.Tab,
+                    ) {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onReturnToMap()
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 18.dp)
+            .testTag("nav_${AppDestination.MAP.route}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = ToBusIcons.MapRounded,
+            contentDescription = null,
+            tint = if (isExpressive) MaterialTheme.colorScheme.primary else primaryAccent,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = mapLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = TextPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Detached circular Settings island beside the primary bottom Dynamic Island.
+ * Physically separated from the line pill so horizontal favorite-line swipes can never open Settings.
+ */
+@Composable
+internal fun DetachedSettingsIslandButton(
+    isSelected: Boolean,
+    isLightBasemap: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
+    val view = LocalView.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
 
-    val density = LocalDensity.current
-    val targetWidth = computeBottomBarWidth(density.fontScale, LocalConfiguration.current.screenWidthDp.dp)
-    // Very large text on a narrow phone: the bar cannot widen enough, so the chosen label keeps the size of the other one
-    val isTight = density.fontScale >= 1.4f && targetWidth < 360.dp
+    val gearRotation by animateFloatAsState(
+        targetValue = if (isSelected) 45f else 0f,
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.defaultSpatial()
+            else -> LiquidGlassMotion.silkySpatial()
+        },
+        label = "detached_settings_gear_rot",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = when {
+            isReducedMotion -> 1f
+            pressed -> if (isExpressive) 0.90f else 0.94f
+            else -> 1f
+        },
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.fastSpatial()
+            else -> LiquidGlassMotion.silkyFast()
+        },
+        label = "detached_settings_scale",
+    )
+    val settingsLabel = AppDestination.WIDGET.localizedLabel()
 
-    BoxWithConstraints(
+    if (isExpressive) {
+        val cornerDp by androidx.compose.animation.core.animateDpAsState(
+            targetValue = when {
+                pressed -> 15.dp
+                isSelected -> 18.dp
+                else -> DetachedSettingsIslandSize / 2f
+            },
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+            label = "detached_settings_exp_corner",
+        )
+        val chrome = expressiveMapControlChrome(
+            tone = if (isSelected) {
+                ExpressiveMapChromeTone.PRIMARY_SOLID
+            } else {
+                ExpressiveMapChromeTone.PRIMARY_TONAL
+            },
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 11.dp,
+        )
+        val fill by animateColorAsState(
+            targetValue = chrome.containerColor,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastEffects(),
+            label = "detached_settings_exp_fill",
+        )
+        val borderColor by animateColorAsState(
+            targetValue = chrome.borderColor,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastEffects(),
+            label = "detached_settings_exp_border",
+        )
+        val iconTint by animateColorAsState(
+            targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastEffects(),
+            label = "detached_settings_exp_tint",
+        )
+        val shape = RoundedCornerShape(cornerDp)
+        Surface(
+            modifier = modifier
+                .size(DetachedSettingsIslandSize)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .semantics(mergeDescendants = true) {
+                    role = Role.Tab
+                    selected = isSelected
+                    contentDescription = settingsLabel
+                }
+                .selectable(
+                    selected = isSelected,
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Tab,
+                ) {
+                    if (!isSelected) {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    }
+                    onClick()
+                }
+                .testTag("nav_${AppDestination.WIDGET.route}"),
+            shape = shape,
+            color = fill,
+            shadowElevation = chrome.shadowElevation,
+            border = BorderStroke(chrome.borderWidth, borderColor),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer { rotationZ = gearRotation },
+                )
+            }
+        }
+        return
+    }
+
+    val realGlassNow = isRealGlass()
+    val fallbackFill by animateColorAsState(
+        targetValue = if (isLightBasemap) {
+            com.tobus.ui.theme.OverlayPillLightMapFill
+        } else {
+            Color(0xFB10131C)
+        },
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
+        label = "detached_settings_glass_fill",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isSelected) primaryAccent else TextPrimary.copy(alpha = 0.90f),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
+        label = "detached_settings_glass_tint",
+    )
+    val activeAccentWash = remember(primaryAccent) {
+        Brush.verticalGradient(
+            colors = listOf(
+                primaryAccent.copy(alpha = 0.26f),
+                primaryAccent.copy(alpha = 0.08f),
+                Color.Transparent,
+            ),
+        )
+    }
+    val activeRimBrush = remember(primaryAccent) {
+        liquidGlassTintedRimBrush(
+            accent = primaryAccent,
+            topWhiteAlpha = 0.68f,
+            midAccentAlpha = 0.36f,
+            bottomAccentAlpha = 0.56f,
+        )
+    }
+    val circleShape = RoundedCornerShape(999.dp)
+    Surface(
         modifier = modifier
-            .width(targetWidth)
-            .height(60.dp)
-            .padding(5.dp),
+            .size(DetachedSettingsIslandSize)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                selected = isSelected
+                contentDescription = settingsLabel
+            }
+            .selectable(
+                selected = isSelected,
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Tab,
+            ) {
+                if (!isSelected) {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                }
+                onClick()
+            }
+            .testTag("nav_${AppDestination.WIDGET.route}"),
+        shape = circleShape,
+        color = if (realGlassNow) Color.Transparent else fallbackFill,
+        shadowElevation = LiquidGlassElevation.DockCollapsed,
+        border = when {
+            isSelected -> BorderStroke(1.35.dp, activeRimBrush)
+            realGlassNow -> null
+            else -> BorderStroke(1.2.dp, NavGlassRimBrush)
+        },
     ) {
-        val isReducedMotion = LocalToBusReducedMotion.current
-        val slotW = maxWidth / entries.size
-        val slotWidthPx = with(density) { slotW.toPx() }
-        val drop = rememberSlidingDrop(selectedIdx, entries.size)
-        val sliderAccentBrush = if (isExpressive) {
-            null
-        } else {
-            remember(primaryAccent) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        primaryAccent.copy(alpha = 0.24f),
-                        GlassSliderMid,
-                        GlassSliderBottom,
-                    ),
-                )
-            }
-        }
-        val sliderBorderBrush = if (isExpressive) {
-            null
-        } else {
-            remember(primaryAccent) {
-                liquidGlassTintedRimBrush(
-                    accent = primaryAccent,
-                    topWhiteAlpha = 0.68f,
-                    midAccentAlpha = 0.36f,
-                    bottomAccentAlpha = 0.56f,
-                )
-            }
-        }
-
-        // Sliding indicator: bold solid primary pill in Expressive (Vibrant Floating Toolbar), refracted glass pill in Glass
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .slidingDrop(
-                    state = drop,
-                    fills = if (isExpressive) {
-                        listOf(SolidColor(colorScheme.primary))
-                    } else {
-                        listOf(sliderAccentBrush!!, LiquidGlassBrushes.PillSpecularSheenBrush)
-                    },
-                    rim = sliderBorderBrush,
-                    rimWidth = 1.35.dp,
-                    stepPx = slotWidthPx,
-                    isLiquid = !isExpressive,
-                ),
-        )
-
-        val view = LocalView.current
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .dragsTheDrop(drop, slotWidthPx, enabled = enabled) { onSelect(entries[it]) },
-        ) {
-            entries.forEachIndexed { index, dest ->
-                // Follows the drop while a finger drags it; the choice itself is [selected]
-                val isSelected = index == drop.shownIndex
-                val label = dest.localizedLabel()
-                val interaction = remember { MutableInteractionSource() }
-                val pressed by interaction.collectIsPressedAsState()
-                val iconWiggle = remember(dest) { Animatable(0f) }
-                LaunchedEffect(isSelected, isExpressive, isReducedMotion) {
-                    if (isSelected && isExpressive && !isReducedMotion) {
-                        iconWiggle.snapTo(-14f)
-                        iconWiggle.animateTo(0f, animationSpec = ExpressiveMotion.fastSpatial())
-                    } else {
-                        iconWiggle.snapTo(0f)
-                    }
-                }
-                val itemScaleState = animateFloatAsState(
-                    targetValue = when {
-                        pressed -> if (isExpressive) 0.88f else 0.94f
-                        isSelected -> if (isExpressive) 1.06f else 1.02f
-                        else -> 1f
-                    },
-                    animationSpec = when {
-                        isReducedMotion -> snap()
-                        isExpressive -> ExpressiveMotion.fastSpatial()
-                        else -> LiquidGlassMotion.silkyFast()
-                    },
-                    label = "bottom_nav_item_scale",
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = when {
-                        isExpressive && isSelected -> colorScheme.onPrimary
-                        isExpressive -> colorScheme.onPrimaryContainer
-                        isSelected -> primaryAccent
-                        else -> TextSubtitle
-                    },
-                    animationSpec = when {
-                        isReducedMotion -> snap()
-                        isExpressive -> ExpressiveMotion.fastEffects()
-                        else -> liquidGlassEffectsSpec()
-                    },
-                    label = "bottom_nav_icon_${dest.route}",
-                )
-                val labelColor by animateColorAsState(
-                    targetValue = when {
-                        isExpressive && isSelected -> colorScheme.onPrimary
-                        isExpressive -> colorScheme.onPrimaryContainer
-                        isSelected -> TextPrimary
-                        else -> TextSubtitle
-                    },
-                    animationSpec = when {
-                        isReducedMotion -> snap()
-                        isExpressive -> ExpressiveMotion.fastEffects()
-                        else -> liquidGlassEffectsSpec()
-                    },
-                    label = "bottom_nav_label_${dest.route}",
-                )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            val s = itemScaleState.value
-                            scaleX = s
-                            scaleY = s
-                        }
-                        .then(
-                            if (isExpressive) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .clip(NavSliderShape)
-                                    .liquidGlassSpecularPress(
-                                        interactionSource = interaction,
-                                        tint = if (isSelected) primaryAccent else Color.White,
-                                        pressAlpha = 0.18f,
-                                    )
-                            },
+                .then(
+                    if (realGlassNow) {
+                        Modifier.realGlass(
+                            corner = { DetachedSettingsIslandSize / 2f },
+                            veil = Color(0x9410141F),
+                            blur = 6.dp,
+                            edge = 20.dp,
+                            bend = 30.dp,
+                            isOverPages = true,
                         )
-                        .testTag("nav_${dest.route}")
-                        .selectable(
-                            selected = dest == selected,
-                            interactionSource = interaction,
-                            indication = null,
-                            enabled = enabled,
-                            role = Role.Tab,
-                        ) {
-                            if (dest != selected) {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            }
-                            onSelect(dest)
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier
-                            .size(if (isExpressive && isSelected) 22.dp else 19.dp)
-                            .graphicsLayer { rotationZ = iconWiggle.value },
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        style = if (isSelected && !isTight) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    } else {
+                        Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                    },
+                )
+                .then(if (isSelected) Modifier.background(activeAccentWash) else Modifier)
+                .liquidGlassSpecularPress(
+                    interactionSource = interaction,
+                    tint = if (isSelected) primaryAccent else Color.White,
+                    pressAlpha = 0.22f,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isSelected) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = gearRotation },
+            )
         }
     }
 }

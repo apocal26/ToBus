@@ -25,7 +25,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.tobus.AppDestination
-import com.tobus.FloatingGlassBottomBarContent
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.RouteColorPalette
@@ -38,9 +37,12 @@ import com.tobus.ui.components.UpdateAvailableBanner
 import com.tobus.ui.glass.GlassBottomSheetDialog
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.screens.ActiveBusDirectionGlassPill
+import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
 import com.tobus.ui.screens.GlassTimePickerDialog
+import com.tobus.ui.screens.MapFleetSnapshot
 import com.tobus.ui.screens.QuickOneShotAlertDialog
 import com.tobus.ui.screens.SelectedBusInspectorCard
+import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.ui.theme.GlassTextBody
 import com.tobus.ui.theme.GlassTextHero
 import com.tobus.ui.theme.GlassTextSubtitle
@@ -342,9 +344,25 @@ class PolishContrastAndMotionRegressionTest {
             CompositionLocalProvider(LocalToBusReducedMotion provides false) {
                 ToBusTheme(visualStyle = AppVisualStyle.LIQUID_GLASS) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        FloatingGlassBottomBarContent(
-                            selected = selected,
-                            onSelect = { selected = it },
+                        CompactDynamicIslandDockAndInspector(
+                            uiState = ToBusUiState(),
+                            fleetSnapshot = MapFleetSnapshot(),
+                            isMapTabActive = selected == AppDestination.MAP,
+                            isLightBasemap = false,
+                            isFollowingSelectedBus = false,
+                            showSourceCount = false,
+                            maxAvailableHeight = 800.dp,
+                            onSelectDestination = { selected = it },
+                            onOpenLinePicker = {},
+                            onOpenStopSearch = {},
+                            onRecenterBus = {},
+                            onCloseBus = {},
+                            onSwitchToLine = {},
+                            onToggleFavoriteStop = {},
+                            onRefreshStopArrivals = {},
+                            onFocusArrivalBus = { _, _ -> },
+                            onQuickAlertLineClick = {},
+                            onCloseStop = {},
                         )
                         GlassBottomSheetDialog(
                             onDismissRequest = { dismissed++ },
