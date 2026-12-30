@@ -149,6 +149,8 @@ La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovar
 
 Posizioni e orari dipendono dalle fonti esterne e possono essere in ritardo, incompleti o temporaneamente non disponibili. L'app è fornita così com'è, a scopo informativo.
 
+Quanto è precisa: circa 6.000 passaggi di mezzi con GPS, alle fermate controllate dal 27 al 30 dicembre 2026, confrontati con ciò che l'app scriveva. 96 su 100 erano annunciati in diretta nei 12 minuti prima. Quando ne mancano 3 o meno lo scarto mediano è di 1,1 minuti, contando i mezzi visti passare; più il mezzo è lontano, più la previsione è incerta.
+
 Per segnalare un problema, proporre un'idea o, se rappresenti una delle fonti dati, chiedere modifiche o la rimozione di un endpoint, [**apri una Issue**](https://github.com/apocal26/ToBus/issues/new/choose).
 
 </details>
