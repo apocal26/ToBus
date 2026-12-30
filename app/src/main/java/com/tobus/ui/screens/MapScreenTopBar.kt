@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,15 +57,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.ServiceAlertCategory
@@ -144,6 +159,8 @@ internal fun MapScreenTopBar(
     pollProgressFlow: StateFlow<Float>,
     isForegroundActive: Boolean,
     isLightBasemap: Boolean,
+    isWideScreen: Boolean = false,
+    isInspectingCard: Boolean = false,
     activeReliableCount: Int,
     depotCount: Int,
     offRouteCount: Int,
@@ -176,37 +193,10 @@ internal fun MapScreenTopBar(
             staleOrStuckCount = staleOrStuckCount,
         )
     }
-Column(
-    modifier = modifier
-        .fillMaxWidth()
-        .statusBarsPadding()
-        // Keep top-bar controls clear of side camera cutouts and 3-button nav bars in landscape.
-        .windowInsetsPadding(
-            WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
-        )
-        .padding(vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        MapLineSelectorPill(
-            uiState = uiState,
-            fleetSummary = fleetSummary,
-            isLightBasemap = isLightBasemap,
-            showSourceCount = showSourceCount,
-            visibleOutage = uiState.gttDataOutage?.takeUnless { uiState.isGttOutageDismissed },
-            onOpenLinePicker = onOpenLinePicker,
-            onSelectLine = onSelectLine,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+    val hasTwoDirections = directionTermini.size >= 2 && uiState.settings.showRouteLine
+    val showInspectorLineBadge = !isWideScreen && isInspectingCard && uiState.settings.hasSelectedLine
 
-        Spacer(modifier = Modifier.width(8.dp))
-
+    val actionButtons: @Composable () -> Unit = {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -250,14 +240,17 @@ Column(
         }
     }
 
-    // Unobtrusive Direction Filter + Favorite Stops micro-pills bar
-    val hasTwoDirections = directionTermini.size >= 2 && uiState.settings.showRouteLine
-    run {
+    val chipRow: @Composable (
+        showStopSearchChip: Boolean,
+        contentPadding: PaddingValues,
+        enableTrailingFade: Boolean,
+        rowModifier: Modifier,
+    ) -> Unit = { showStopSearchChip, contentPadding, enableTrailingFade, rowModifier ->
         val chipBarListState = rememberLazyListState()
-        // When route patterns finish loading after startup, direction_filter_chip is prepended at
-        // index 0 ahead of favorite stops; keep scroll anchored at index 0 unless the user scrolled right.
-        LaunchedEffect(hasTwoDirections, uiState.settings.selectedLine) {
-            if (hasTwoDirections &&
+        // When route patterns finish loading or the inspector line badge appears at index 0,
+        // keep scroll anchored at index 0 unless the user intentionally scrolled right.
+        LaunchedEffect(showInspectorLineBadge, hasTwoDirections, uiState.settings.selectedLine) {
+            if ((showInspectorLineBadge || hasTwoDirections) &&
                 chipBarListState.firstVisibleItemIndex <= 1 &&
                 chipBarListState.firstVisibleItemScrollOffset == 0
             ) {
@@ -279,17 +272,66 @@ Column(
         val neutralPillFillBrush = remember {
             Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color.Transparent))
         }
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val canScrollForward by remember(chipBarListState, enableTrailingFade) {
+            derivedStateOf { enableTrailingFade && chipBarListState.canScrollForward }
+        }
+        val fadeModifier = if (canScrollForward) {
+            Modifier
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithCache {
+                    val fadePx = 22.dp.toPx()
+                    val brush = if (isRtl) {
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            startX = 0f,
+                            endX = fadePx,
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startX = (size.width - fadePx).coerceAtLeast(0f),
+                            endX = size.width,
+                        )
+                    }
+                    onDrawWithContent {
+                        drawContent()
+                        if (size.width > fadePx) {
+                            drawRect(
+                                brush = brush,
+                                topLeft = if (isRtl) Offset.Zero else Offset(size.width - fadePx, 0f),
+                                size = Size(fadePx, size.height),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                }
+        } else {
+            Modifier
+        }
         LazyRow(
             state = chipBarListState,
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = rowModifier
+                .then(fadeModifier)
                 .testTag("favorite_stops_bar"),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            item(key = "stop_search_chip") {
-                StopSearchChip(isLightBasemap = isLightBasemap, rim = neutralPillRim, fill = neutralPillFillBrush, onClick = onOpenStopSearch)
+            if (showInspectorLineBadge) {
+                item(key = "inspector_active_line_badge") {
+                    InspectorActiveLineBadge(
+                        lineCode = uiState.settings.selectedLine,
+                        isLightBasemap = isLightBasemap,
+                        onClick = onOpenLinePicker,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            if (showStopSearchChip) {
+                item(key = "stop_search_chip") {
+                    StopSearchChip(isLightBasemap = isLightBasemap, rim = neutralPillRim, fill = neutralPillFillBrush, onClick = onOpenStopSearch)
+                }
             }
             if (hasTwoDirections) {
                 item(key = "direction_filter_chip") {
@@ -383,6 +425,7 @@ Column(
                     }
                     Surface(
                         modifier = Modifier
+                            .animateItem()
                             .height(if (isExpressiveChips) 36.dp else 32.dp)
                             .glassInteractive(
                                 interactionSource = dirInteraction,
@@ -619,6 +662,54 @@ Column(
         }
     }
 
+Column(
+    modifier = modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+        // Keep top-bar controls clear of side camera cutouts and 3-button nav bars in landscape.
+        .windowInsetsPadding(
+            WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
+        )
+        .padding(vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    if (isWideScreen) {
+        // Tablet / Open Foldable: preserve wide-screen two-row header (line pill + actions, then stop search + chips)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            MapLineSelectorPill(
+                uiState = uiState,
+                fleetSummary = fleetSummary,
+                isLightBasemap = isLightBasemap,
+                showSourceCount = showSourceCount,
+                visibleOutage = uiState.gttDataOutage?.takeUnless { uiState.isGttOutageDismissed },
+                onOpenLinePicker = onOpenLinePicker,
+                onSelectLine = onSelectLine,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            actionButtons()
+        }
+        chipRow(true, PaddingValues(horizontal = 16.dp), false, Modifier.fillMaxWidth())
+    } else {
+        // Smartphone Compact: single lightweight balanced row (direction/fav chips on left, actions on right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chipRow(false, PaddingValues(end = 6.dp), true, Modifier.weight(1f))
+            actionButtons()
+        }
+    }
+
     val pendingUpdate = uiState.availableUpdate
     val showUpdateBanner = pendingUpdate != null &&
         !showMapHint &&
@@ -690,6 +781,113 @@ Column(
         }
     }
 }
+}
+
+/**
+ * Subtle active-line context badge shown at top-left on compact phones ONLY while a Stop/Bus
+ * inspector card has expanded over the bottom line pill, so multi-line stops never lose context.
+ */
+@Composable
+private fun InspectorActiveLineBadge(
+    lineCode: String,
+    isLightBasemap: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+    val displayCode = remember(lineCode) { lineDisplayName(lineCode) }
+    val interaction = remember { MutableInteractionSource() }
+    val description = tr(
+        "Linea attiva $displayCode, tocca per cambiare",
+        "Active line $displayCode, tap to change",
+    )
+
+    if (isExpressive) {
+        val chrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_SOLID,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 7.dp,
+        )
+        Surface(
+            modifier = modifier
+                .height(36.dp)
+                .defaultMinSize(minWidth = 40.dp)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = description
+                }
+                .glassInteractive(
+                    interactionSource = interaction,
+                    hapticKind = LightHapticKind.SHEET_OPEN,
+                    onClick = onClick,
+                )
+                .testTag("inspector_active_line_badge"),
+            shape = RoundedCornerShape(18.dp),
+            color = chrome.containerColor,
+            shadowElevation = chrome.shadowElevation,
+            border = BorderStroke(chrome.borderWidth, chrome.borderColor),
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = displayCode,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        return
+    }
+
+    val rim = remember(primaryAccent) {
+        liquidGlassTintedRimBrush(
+            accent = primaryAccent,
+            topWhiteAlpha = 0.64f,
+            midAccentAlpha = 0.42f,
+            bottomAccentAlpha = 0.72f,
+        )
+    }
+    Surface(
+        modifier = modifier
+            .height(32.dp)
+            .defaultMinSize(minWidth = 38.dp)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = description
+            }
+            .glassInteractive(
+                interactionSource = interaction,
+                hapticKind = LightHapticKind.SHEET_OPEN,
+                onClick = onClick,
+            )
+            .testTag("inspector_active_line_badge"),
+        shape = RoundedCornerShape(999.dp),
+        color = primaryAccent,
+        shadowElevation = LiquidGlassElevation.MapChip,
+        border = BorderStroke(1.dp, rim),
+    ) {
+        Box(
+            modifier = Modifier
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                .liquidGlassSpecularPress(interactionSource = interaction, tint = Color.White)
+                .padding(horizontal = 11.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = displayCode,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = onPrimaryAccent,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }
 
 /** The search of stops had no sign of its own on the map: it was one more tab behind the name of the line. */

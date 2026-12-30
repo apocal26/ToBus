@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import com.tobus.AppDestination
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
@@ -25,10 +26,14 @@ import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.model.WidgetStopConfig
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.WidgetStopConfigurator
+import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
+import com.tobus.ui.screens.LineFleetSummary
+import com.tobus.ui.screens.MapFleetSnapshot
 import com.tobus.ui.screens.MapScreenTopBar
 import com.tobus.ui.screens.SelectedBusInspectorCard
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.viewmodel.ToBusUiState
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -67,6 +72,7 @@ class BrainstormFeaturesUiTest {
                     pollProgressFlow = pollFlow,
                     isForegroundActive = true,
                     isLightBasemap = false,
+                    isWideScreen = true,
                     activeReliableCount = 3,
                     depotCount = 0,
                     offRouteCount = 0,
@@ -103,6 +109,67 @@ class BrainstormFeaturesUiTest {
         composeRule.onNodeWithTag("open_line_picker_pill").performClick()
         composeRule.waitForIdle()
         assertEquals(1, pickerOpenedCount)
+    }
+
+    @Test
+    fun compactBottomDock_horizontalSwipeCyclesFavoritesWithoutOpeningPickerOrSettings() {
+        val selectedLines = mutableListOf<String>()
+        var pickerOpenedCount = 0
+        var stopSearchOpenedCount = 0
+        var settingsOpenedCount = 0
+
+        val state = ToBusUiState(
+            settings = com.tobus.data.model.UserWidgetSettings(selectedLine = "12"),
+            favoriteLines = listOf("12", "55", "5B"),
+        )
+
+        composeRule.setContent {
+            ToBusTheme {
+                CompactDynamicIslandDockAndInspector(
+                    uiState = state,
+                    fleetSnapshot = MapFleetSnapshot(summary = LineFleetSummary(activeReliableCount = 3)),
+                    isMapTabActive = true,
+                    isLightBasemap = false,
+                    isFollowingSelectedBus = false,
+                    showSourceCount = false,
+                    maxAvailableHeight = 800.dp,
+                    onSelectDestination = { if (it == AppDestination.WIDGET) settingsOpenedCount++ },
+                    onOpenLinePicker = { pickerOpenedCount++ },
+                    onOpenStopSearch = { stopSearchOpenedCount++ },
+                    onRecenterBus = {},
+                    onCloseBus = {},
+                    onSwitchToLine = { selectedLines += it },
+                    onToggleFavoriteStop = {},
+                    onRefreshStopArrivals = {},
+                    onFocusArrivalBus = { _, _ -> },
+                    onQuickAlertLineClick = {},
+                    onCloseStop = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("favorite_lines_swipe_dots", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("open_line_picker_pill").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("55"), selectedLines)
+        assertEquals(0, pickerOpenedCount)
+        assertEquals(0, settingsOpenedCount)
+
+        composeRule.onNodeWithTag("open_line_picker_pill").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("55", "5B"), selectedLines)
+
+        composeRule.onNodeWithTag("dock_stop_search_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, stopSearchOpenedCount)
+
+        composeRule.onNodeWithTag("open_line_picker_pill").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, pickerOpenedCount)
+
+        composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, settingsOpenedCount)
     }
 
     @Test

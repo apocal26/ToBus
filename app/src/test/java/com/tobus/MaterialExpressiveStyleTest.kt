@@ -1442,6 +1442,7 @@ class MaterialExpressiveStyleTest {
                             pollProgressFlow = pollProgress,
                             isForegroundActive = true,
                             isLightBasemap = false,
+                            isWideScreen = true,
                             activeReliableCount = 4,
                             depotCount = 0,
                             offRouteCount = 0,

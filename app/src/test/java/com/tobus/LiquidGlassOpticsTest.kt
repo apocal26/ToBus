@@ -361,6 +361,7 @@ class LiquidGlassOpticsTest {
                             pollProgressFlow = pollFlow,
                             isForegroundActive = true,
                             isLightBasemap = isLightBasemap,
+                            isWideScreen = true,
                             activeReliableCount = 6,
                             depotCount = 0,
                             offRouteCount = 0,

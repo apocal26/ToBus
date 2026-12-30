@@ -253,7 +253,9 @@ internal fun MapScreen(
     val depotCount = resolvedSnapshot.summary.depotCount
     val offRouteCount = resolvedSnapshot.summary.offRouteCount
     val staleOrStuckCount = resolvedSnapshot.summary.staleOrStuckCount
-    var focusedDirectionFilter by remember(uiState.settings.selectedLine, uiState.settings.showRouteLine) { mutableStateOf<Int?>(null) }
+    var focusedDirectionFilter by rememberSaveable(uiState.settings.selectedLine, uiState.settings.showRouteLine) {
+        mutableStateOf<Int?>(null)
+    }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     val directionTermini = remember(uiState.routePatterns) {
         uiState.routePatterns
@@ -475,9 +477,9 @@ internal fun MapScreen(
                 .height(
                     when {
                         isExpressive && isWideScreen -> 120.dp
-                        isExpressive -> 154.dp
+                        isExpressive -> 112.dp
                         isWideScreen -> 104.dp
-                        else -> 124.dp
+                        else -> 96.dp
                     },
                 )
                 .align(Alignment.TopCenter)
@@ -522,6 +524,8 @@ internal fun MapScreen(
             pollProgressFlow = pollProgressFlow,
             isForegroundActive = isForegroundActive,
             isLightBasemap = isLightBasemap,
+            isWideScreen = isWideScreen,
+            isInspectingCard = hasOpenCard,
             activeReliableCount = activeReliableCount,
             depotCount = depotCount,
             offRouteCount = offRouteCount,
@@ -774,7 +778,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 96.dp),
+                    .padding(bottom = 98.dp),
             ) {
                 ActiveBusChipsBar(
                     sortedVehicles = sortedVehicles,
@@ -798,7 +802,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 148.dp),
+                    .padding(bottom = 152.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (bottomToastSlot != null) {
@@ -857,8 +861,8 @@ internal fun MapScreen(
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     .padding(
-                        start = 6.dp,
-                        bottom = (bottomNavClearance - 11.dp).coerceAtLeast(7.dp),
+                        start = 16.dp,
+                        bottom = (bottomNavClearance - 8.dp).coerceAtLeast(7.dp),
                     ),
             ) {
                 MapAttributionBadge(

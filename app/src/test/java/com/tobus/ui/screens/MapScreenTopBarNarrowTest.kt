@@ -3,11 +3,17 @@ package com.tobus.ui.screens
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -73,6 +79,52 @@ class MapScreenTopBarNarrowTest {
         sources = listOf("mato_live" to true, "gtt_official" to true, "busone_proxy" to false),
     )
 
+    @Test
+    fun `compact top bar hides line pill and shows inspector line badge only while inspecting`() {
+        var inspectorBadgeClicks = 0
+        var isInspecting by androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            ToBusTheme(visualStyle = AppVisualStyle.LIQUID_GLASS, darkThemeOverride = true) {
+                Box(Modifier.width(360.dp)) {
+                    MapScreenTopBar(
+                        uiState = ToBusUiState(
+                            settings = UserWidgetSettings(selectedLine = "68B"),
+                            isLoadingFeed = false,
+                        ),
+                        pollProgressFlow = MutableStateFlow(0f),
+                        isForegroundActive = true,
+                        isLightBasemap = false,
+                        isWideScreen = false,
+                        isInspectingCard = isInspecting,
+                        activeReliableCount = 6,
+                        depotCount = 0,
+                        offRouteCount = 0,
+                        staleOrStuckCount = 0,
+                        directionTermini = mapOf(0 to "Cafasso", 1 to "Frejus"),
+                        focusedDirectionFilter = null,
+                        onCycleDirectionFilter = {},
+                        onOpenLinePicker = { inspectorBadgeClicks++ },
+                        onSelectLine = {},
+                        onOpenAlertsDialog = {},
+                        onUserLocationTap = {},
+                        onRefresh = {},
+                        onOpenFavoriteStop = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("open_line_picker_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("stop_search_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("inspector_active_line_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("direction_focus_chip").assertIsDisplayed()
+
+        composeRule.runOnIdle { isInspecting = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspector_active_line_badge").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        org.junit.Assert.assertEquals(1, inspectorBadgeClicks)
+    }
+
     private fun assertStatus(
         style: AppVisualStyle,
         fontScale: Float,
@@ -94,6 +146,7 @@ class MapScreenTopBarNarrowTest {
                             pollProgressFlow = MutableStateFlow(0f),
                             isForegroundActive = true,
                             isLightBasemap = false,
+                            isWideScreen = true,
                             activeReliableCount = 0,
                             depotCount = 0,
                             offRouteCount = 0,
