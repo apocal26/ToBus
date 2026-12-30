@@ -758,6 +758,7 @@ internal fun MapScreen(
             // Smartphone Compact Layout:
             // - Inspector cards morph directly out of FloatingGlassBottomBar (in MainActivity / CompactDynamicIslandDockAndInspector).
             // - Active bus chips float above the dock bar and tuck cleanly down out of the way as the Dynamic Island expands.
+            val hasCompactChipsOrStatus = sortedVehicles.isNotEmpty() || uiState.settings.hasSelectedLine
             val isReducedMotionCompact = LocalToBusReducedMotion.current
             AnimatedVisibility(
                 visible = !isInspectingCard,
@@ -778,7 +779,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 98.dp),
+                    .padding(bottom = 66.dp),
             ) {
                 ActiveBusChipsBar(
                     sortedVehicles = sortedVehicles,
@@ -802,7 +803,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 152.dp),
+                    .padding(bottom = 126.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (bottomToastSlot != null) {
@@ -852,6 +853,13 @@ internal fun MapScreen(
                 }
             }
 
+            // Tuck map attribution directly above the bus chips (or above the dock if no chips) so it
+            // stays 100% legible and tappable without wasting a 24 dp dead band between dock and chips.
+            val attributionBottomPadding = if (hasCompactChipsOrStatus) {
+                (bottomNavClearance + 38.dp).coerceAtLeast(108.dp)
+            } else {
+                (bottomNavClearance - 4.dp).coerceAtLeast(64.dp)
+            }
             AnimatedVisibility(
                 visible = !isInspectingCard && isForegroundActive && !showStartupOverlay,
                 enter = if (isReducedMotionCompact) EnterTransition.None else fadeIn(tween(180, delayMillis = 105)),
@@ -861,8 +869,8 @@ internal fun MapScreen(
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     .padding(
-                        start = 16.dp,
-                        bottom = (bottomNavClearance - 8.dp).coerceAtLeast(7.dp),
+                        start = 12.dp,
+                        bottom = attributionBottomPadding,
                     ),
             ) {
                 MapAttributionBadge(

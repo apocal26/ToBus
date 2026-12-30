@@ -242,15 +242,18 @@ internal fun MapScreenTopBar(
 
     val chipRow: @Composable (
         showStopSearchChip: Boolean,
+        includeControls: Boolean,
+        includeFavoriteStops: Boolean,
         contentPadding: PaddingValues,
         enableTrailingFade: Boolean,
         rowModifier: Modifier,
-    ) -> Unit = { showStopSearchChip, contentPadding, enableTrailingFade, rowModifier ->
+    ) -> Unit = { showStopSearchChip, includeControls, includeFavoriteStops, contentPadding, enableTrailingFade, rowModifier ->
         val chipBarListState = rememberLazyListState()
         // When route patterns finish loading or the inspector line badge appears at index 0,
         // keep scroll anchored at index 0 unless the user intentionally scrolled right.
-        LaunchedEffect(showInspectorLineBadge, hasTwoDirections, uiState.settings.selectedLine) {
-            if ((showInspectorLineBadge || hasTwoDirections) &&
+        LaunchedEffect(includeControls, showInspectorLineBadge, hasTwoDirections, uiState.settings.selectedLine) {
+            if (includeControls &&
+                (showInspectorLineBadge || hasTwoDirections) &&
                 chipBarListState.firstVisibleItemIndex <= 1 &&
                 chipBarListState.firstVisibleItemScrollOffset == 0
             ) {
@@ -313,12 +316,12 @@ internal fun MapScreenTopBar(
             state = chipBarListState,
             modifier = rowModifier
                 .then(fadeModifier)
-                .testTag("favorite_stops_bar"),
+                .then(if (includeFavoriteStops) Modifier.testTag("favorite_stops_bar") else Modifier),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (showInspectorLineBadge) {
+            if (includeControls && showInspectorLineBadge) {
                 item(key = "inspector_active_line_badge") {
                     InspectorActiveLineBadge(
                         lineCode = uiState.settings.selectedLine,
@@ -328,12 +331,12 @@ internal fun MapScreenTopBar(
                     )
                 }
             }
-            if (showStopSearchChip) {
+            if (includeControls && showStopSearchChip) {
                 item(key = "stop_search_chip") {
                     StopSearchChip(isLightBasemap = isLightBasemap, rim = neutralPillRim, fill = neutralPillFillBrush, onClick = onOpenStopSearch)
                 }
             }
-            if (hasTwoDirections) {
+            if (includeControls && hasTwoDirections) {
                 item(key = "direction_filter_chip") {
                     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
                     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
@@ -517,7 +520,8 @@ internal fun MapScreenTopBar(
                 }
             }
 
-            items(uiState.favoriteStops, key = { it.stopId }) { fav ->
+            if (includeFavoriteStops) {
+                items(uiState.favoriteStops, key = { it.stopId }) { fav ->
                 val favPrimary = ToBusThemeTokens.primaryAccent
                 val isSelectedFav = uiState.selectedStop?.stopId.equals(fav.stopId, ignoreCase = true)
                 val favInteraction = remember { MutableInteractionSource() }
@@ -659,6 +663,7 @@ internal fun MapScreenTopBar(
                     }
                 }
             }
+            }
         }
     }
 
@@ -695,9 +700,10 @@ Column(
             Spacer(modifier = Modifier.width(8.dp))
             actionButtons()
         }
-        chipRow(true, PaddingValues(horizontal = 16.dp), false, Modifier.fillMaxWidth())
+        chipRow(true, true, true, PaddingValues(horizontal = 16.dp), false, Modifier.fillMaxWidth())
     } else {
-        // Smartphone Compact: single lightweight balanced row (direction/fav chips on left, actions on right)
+        // Smartphone Compact: Row 1 keeps direction + inspector line badge clean beside the 3 action buttons.
+        // Row 2 appears ONLY when favorite stops exist, giving them the full screen width with zero crowding.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -705,8 +711,11 @@ Column(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            chipRow(false, PaddingValues(end = 6.dp), true, Modifier.weight(1f))
+            chipRow(false, true, false, PaddingValues(end = 6.dp), true, Modifier.weight(1f))
             actionButtons()
+        }
+        if (uiState.favoriteStops.isNotEmpty()) {
+            chipRow(false, false, true, PaddingValues(horizontal = 16.dp), false, Modifier.fillMaxWidth())
         }
     }
 
