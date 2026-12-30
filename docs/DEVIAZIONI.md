@@ -6,7 +6,7 @@ GTT annuncia le deviazioni solo a parole. ToBus ne disegna il percorso guardando
 
 ## Come funziona
 
-1. **Un controllo su GitHub** (`.github/workflows/detours.yml`) parte ogni due ore dalle 6 alle 18, segue per 80 minuti le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni.
+1. **Un controllo su GitHub** (`.github/workflows/detours-watch.yml`) parte ogni due ore dalle 6 alle 18, segue per 80 minuti le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni.
 2. **I mezzi disegnano** (`engine.py`): quando lasciano il percorso normale e lo riprendono più avanti, la strada fatta viene ricostruita sulle vie di OpenStreetMap e sui percorsi delle altre linee GTT.
 3. **L'avviso conferma** (`notices.py`): si pubblica solo ciò che supera tutte le regole qui sotto.
 4. Il risultato è un piccolo file, `detours.json`, nel ramo `detours-data`. **L'app** lo legge al massimo ogni mezz'ora.

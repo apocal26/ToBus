@@ -24,7 +24,7 @@ on:
       - 'chore/**'
     paths:
       - 'tools/detours/**'
-      - '.github/workflows/detours.yml'
+      - '.github/workflows/detours-watch.yml'
 
 permissions:
   contents: write
