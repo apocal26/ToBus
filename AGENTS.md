@@ -17,7 +17,7 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 - Prima la prova, poi la correzione: un test che fallisce, o un caso reale. Se non si riproduce, si segnala e basta.
 - La modifica più piccola che toglie la causa, più un test di regressione. I test non usano la rete.
 - Un test non si indebolisce e non si salta. Se è sbagliato, si dimostra con i dati e si dice.
-- Commit piccoli, in inglese: `fix(data): ...`. Commenti in inglese, sul perché e sul caso reale.
+- **Un commit atomico per ogni modifica o fix indipendente** (insieme al suo test, sempre compilabile e con i test verdi), in inglese: `fix(data): ...`. Mai mescolare interventi non collegati (es. estetica + logica dati, o due fix distinti), così ogni singola modifica si può annullare pulitamente con `git revert` senza intaccare il resto. Commenti in inglese, sul perché e sul caso reale.
 - I difetti dei dati si trovano guardando i dati veri su larga scala: registrare le fonti, aspettare che i mezzi passino, confrontare ciò che l'app avrebbe scritto con ciò che è successo.
 - Se accanto a questa cartella c'è `../ToBus-Tools` (solo sul PC di chi mantiene il progetto), ci sono già gli strumenti per farlo: registrazioni reali, confronto con i passaggi, prove prima e dopo. Puoi usarli liberamente e di tua iniziativa, senza chiedere, ogni volta che aiutano a capire o a scovare un problema. Non sono un obbligo: se c'è un modo migliore, usa quello. Come funzionano è nel suo `AGENTS.md`.
 - Quando quegli strumenti ci sono, chi cambia logica, lettura dei dati o una regola aggiorna nello stesso lavoro anche gli strumenti che la controllano: altrimenti dicono "tutto bene" su una versione dell'app che non esiste più.
