@@ -581,13 +581,21 @@ internal object GttVehicleMergeEngine {
         }
         if (allRaw.isEmpty()) return emptyList()
 
+        // Live MaTO MQTT frames arrive in real time without an explicit timestamp field in their JSON payload;
+        // when GTT/BusOne stay frozen past 6 minutes while MaTO is streaming live, zombie filtering must stay active
+        // so frozen HTTP vehicles cannot resurrect and yank a bus kilometres backwards (line 4 #6035, 30/12/2026).
+        val hasFreshLiveMato = matoVehicles.any { v ->
+            if (v.isMqttRetained || v.sourceName != "MaTO Live" || v.timestampSeconds <= 0L) return@any false
+            val ts = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
+            (nowSec - ts) in -120L..MAX_VEHICLE_ZOMBIE_AGE_SECONDS
+        }
         val explicitTsVehicles = allRaw.filter { it.hasExplicitTimestamp && it.timestampSeconds > 0L }
         val freshExplicitCount = explicitTsVehicles.count { v ->
             val ts = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
             ts > 0L && (nowSec - ts) in -120L..MAX_VEHICLE_ZOMBIE_AGE_SECONDS
         }
         val minRequiredFresh = if (explicitTsVehicles.size >= 25) 3 else 1
-        val hasAnyFreshTelemetry = if (explicitTsVehicles.isNotEmpty()) {
+        val hasAnyFreshTelemetry = hasFreshLiveMato || if (explicitTsVehicles.isNotEmpty()) {
             freshExplicitCount >= minRequiredFresh
         } else {
             allRaw.any { v ->
