@@ -97,8 +97,9 @@ fun Modifier.realGlass(
     val lens = remember { Lens() }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null, androidx.compose.runtime.neverEqualPolicy()) }
     onGloballyPositioned { coordinates = it }.drawBehind {
-        val below = listOfNotNull(MapBackdrop.map) + if (isOverPages) MapBackdrop.pages else emptyList()
-        if (below.isEmpty()) return@drawBehind
+        val mapBackdrop = MapBackdrop.map
+        val pages = if (isOverPages) MapBackdrop.pages else null
+        if (mapBackdrop == null && pages.isNullOrEmpty()) return@drawBehind
         val at = coordinates?.takeIf { it.isAttached }?.positionInWindow() ?: return@drawBehind
         val size = Size(size.width, size.height + sinksBy.toPx())
         if (size.minDimension < 1f || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@drawBehind
@@ -110,7 +111,15 @@ fun Modifier.realGlass(
             lens.blur(blur.toPx())
         }
         glass.record(size = IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-            below.forEach { translate(it.origin.x - at.x, it.origin.y - at.y) { drawLayer(it.layer) } }
+            if (mapBackdrop != null) {
+                translate(mapBackdrop.origin.x - at.x, mapBackdrop.origin.y - at.y) { drawLayer(mapBackdrop.layer) }
+            }
+            if (pages != null) {
+                for (i in 0 until pages.size) {
+                    val page = pages[i]
+                    translate(page.origin.x - at.x, page.origin.y - at.y) { drawLayer(page.layer) }
+                }
+            }
         }
         if (isLens) {
             if (isClipped) clipPath(lens.outline(size, radius)) { drawLayer(glass) } else drawLayer(glass)
@@ -132,16 +141,115 @@ fun Modifier.realGlass(
     }
 }
 
+/**
+ * Reuses the compiled AGSL shader and native blur effect across size/corner animations (e.g. rapid top-pill
+ * line swipes or Dynamic Island morphing) so resizing never recompiles the shader or reallocates the blur.
+ */
+internal class LensEffectCache<S, B, E>(
+    private val createShader: () -> S,
+    private val applyUniforms: (shader: S, width: Float, height: Float, radius: Float, edge: Float, bend: Float, density: Float, veil: Color) -> Unit,
+    private val createBlur: (radius: Float) -> B,
+    private val createBlurOnly: (blur: B) -> E,
+    private val createLensChain: (shader: S, blur: B) -> E,
+) {
+    private var shader: S? = null
+    private var blurRadius = Float.NaN
+    private var cachedBlur: B? = null
+    private var cachedBlurOnly: E? = null
+
+    private var cachedEffect: E? = null
+    private var lastWidth = Float.NaN
+    private var lastHeight = Float.NaN
+    private var lastCorner = Float.NaN
+    private var lastEdge = Float.NaN
+    private var lastBend = Float.NaN
+    private var lastBlur = Float.NaN
+    private var lastDensity = Float.NaN
+    private var lastVeil = Color.Unspecified
+
+    fun blurOnly(radius: Float): E {
+        val b = blur(radius)
+        val existing = cachedBlurOnly
+        if (existing != null) return existing
+        return createBlurOnly(b).also { cachedBlurOnly = it }
+    }
+
+    fun effect(
+        width: Float,
+        height: Float,
+        corner: Float,
+        edge: Float,
+        bend: Float,
+        blur: Float,
+        veil: Color,
+        density: Float,
+    ): E {
+        val existing = cachedEffect
+        if (existing != null &&
+            lastWidth == width &&
+            lastHeight == height &&
+            lastCorner == corner &&
+            lastEdge == edge &&
+            lastBend == bend &&
+            lastBlur == blur &&
+            lastDensity == density &&
+            lastVeil == veil
+        ) {
+            return existing
+        }
+        val minDim = minOf(width, height)
+        val s = shader ?: createShader().also { shader = it }
+        applyUniforms(
+            s,
+            width,
+            height,
+            corner.coerceAtMost(minDim / 2f),
+            edge.coerceAtMost(minDim / 2f),
+            bend,
+            density,
+            veil,
+        )
+        val soft = blur(blur)
+        return createLensChain(s, soft).also {
+            cachedEffect = it
+            lastWidth = width
+            lastHeight = height
+            lastCorner = corner
+            lastEdge = edge
+            lastBend = bend
+            lastBlur = blur
+            lastDensity = density
+            lastVeil = veil
+        }
+    }
+
+    private fun blur(radius: Float): B {
+        val existing = cachedBlur
+        if (existing != null && blurRadius == radius) return existing
+        cachedBlurOnly = null
+        return createBlur(radius).also {
+            blurRadius = radius
+            cachedBlur = it
+        }
+    }
+}
+
 /** Keeps the costly objects of one glass until its shape changes. */
 private class Lens {
-    private var blurred: Pair<Float, androidx.compose.ui.graphics.RenderEffect>? = null
     private var outlined: Triple<Size, Float, Path>? = null
+    private var blurCache: LensEffectCache<Unit, RenderEffect, androidx.compose.ui.graphics.RenderEffect>? = null
+    private var lensCache: LensEffectCache<RuntimeShader, RenderEffect, androidx.compose.ui.graphics.RenderEffect>? = null
 
     @RequiresApi(31)
     fun blur(radius: Float): androidx.compose.ui.graphics.RenderEffect {
-        blurred?.let { if (it.first == radius) return it.second }
-        return RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).asComposeRenderEffect()
-            .also { blurred = radius to it }
+        val cache = blurCache ?: LensEffectCache<Unit, RenderEffect, androidx.compose.ui.graphics.RenderEffect>(
+            createShader = {},
+            applyUniforms = { _, _, _, _, _, _, _, _ -> },
+            createBlur = { r -> RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP) },
+            createBlurOnly = { it.asComposeRenderEffect() },
+            createLensChain = { _, b -> b.asComposeRenderEffect() },
+        ).also { blurCache = it }
+        return cache.blurOnly(radius)
     }
 
     fun outline(size: Size, radius: Float): Path {
@@ -150,24 +258,25 @@ private class Lens {
             .also { outlined = Triple(size, radius, it) }
     }
 
-    private var key: List<Any>? = null
-    private var effect: androidx.compose.ui.graphics.RenderEffect? = null
-
     @RequiresApi(33)
     fun effect(size: Size, corner: Float, edge: Float, bend: Float, blur: Float, veil: Color, density: Float): androidx.compose.ui.graphics.RenderEffect {
-        val newKey = listOf(size, corner, edge, bend, blur, veil)
-        effect?.let { if (key == newKey) return it }
-        val shader = RuntimeShader(LENS).apply {
-            setFloatUniform("size", size.width, size.height)
-            setFloatUniform("radius", corner.coerceAtMost(size.minDimension / 2f))
-            setFloatUniform("edge", edge.coerceAtMost(size.minDimension / 2f))
-            setFloatUniform("bend", bend)
-            setFloatUniform("px", density)
-            setFloatUniform("veil", veil.red, veil.green, veil.blue, veil.alpha)
-        }
-        val soft = RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)
-        return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "map"), soft)
-            .asComposeRenderEffect().also { effect = it; key = newKey }
+        val cache = lensCache ?: LensEffectCache<RuntimeShader, RenderEffect, androidx.compose.ui.graphics.RenderEffect>(
+            createShader = { RuntimeShader(LENS) },
+            applyUniforms = { shader, width, height, radius, e, b, px, v ->
+                shader.setFloatUniform("size", width, height)
+                shader.setFloatUniform("radius", radius)
+                shader.setFloatUniform("edge", e)
+                shader.setFloatUniform("bend", b)
+                shader.setFloatUniform("px", px)
+                shader.setFloatUniform("veil", v.red, v.green, v.blue, v.alpha)
+            },
+            createBlur = { r -> RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP) },
+            createBlurOnly = { it.asComposeRenderEffect() },
+            createLensChain = { shader, soft ->
+                RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "map"), soft).asComposeRenderEffect()
+            },
+        ).also { lensCache = it }
+        return cache.effect(size.width, size.height, corner, edge, bend, blur, veil, density)
     }
 }
 
