@@ -459,6 +459,8 @@ class UiInteractionRegressionTest {
         composeRule.onNodeWithTag("done_reorder_favorites_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("done_reorder_favorites_button").assertDoesNotExist()
+        // Back among the favourites: the list used to stay down where the lines were picked
+        composeRule.onNodeWithTag("line_tile_${favorites.first()}").assertIsDisplayed()
         AppLocale.setTestLocaleOverride(null)
     }
 }

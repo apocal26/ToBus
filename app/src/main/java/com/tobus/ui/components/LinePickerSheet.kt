@@ -503,10 +503,19 @@ fun LinePickerSheet(
     val stopListState = rememberLazyListState()
 
     BackHandler(enabled = !isInitialSetup && !isDismissingByDrag, onBack = latestOnDismiss)
-    BackHandler(enabled = isEditingLines && activeTab == PickerTab.LINES) {
+    val finishScope = rememberCoroutineScope()
+    val isFinishStill = com.tobus.ui.glass.LocalToBusReducedMotion.current
+    val finishEditing: () -> Unit = {
         isEditingLines = false
         reorderingLineCode = null
+        refusedLineCode = null
+        // Back to the favourites just chosen: the list stayed down among the lines to pick from
+        finishScope.launch {
+            withFrameNanos { }
+            if (isFinishStill) linesListState.scrollToItem(0) else linesListState.animateScrollToItem(0)
+        }
     }
+    BackHandler(enabled = isEditingLines && activeTab == PickerTab.LINES, onBack = finishEditing)
 
     // Observe IME visibility via derivedStateOf so per-frame keyboard height changes
     // never recompose the whole sheet while .imePadding() slides smoothly in layout phase.
@@ -1297,9 +1306,7 @@ fun LinePickerSheet(
                     isReducedMotion = isReducedMotion,
                     onDone = {
                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                        isEditingLines = false
-                        reorderingLineCode = null
-                        refusedLineCode = null
+                        finishEditing()
                     },
                 )
 
