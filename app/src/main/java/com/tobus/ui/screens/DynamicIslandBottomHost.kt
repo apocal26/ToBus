@@ -5,6 +5,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -15,10 +17,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
@@ -52,6 +57,7 @@ import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.glass.LocalIslandShellWidthPx
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentEmerald
@@ -318,16 +324,17 @@ internal fun CompactDynamicIslandDockAndInspector(
     val statusTopDp = if (isLinePickerRendered) with(density) { WindowInsets.statusBars.getTop(this).toDp() } else 0.dp
     val navBottomDp = if (isExpanded || isLinePickerRendered) with(density) { WindowInsets.navigationBars.getBottom(this).toDp() } else 0.dp
     val imeExtraLiftDp = if (isExpanded || isLinePickerRendered) (imeBottomDp - navBottomDp).coerceAtLeast(0.dp) else 0.dp
-    val isImeOpenForPicker = imeExtraLiftDp > 24.dp
     val usablePickerVerticalDp = (maxAvailableHeight - statusTopDp - maxOf(imeBottomDp, navBottomDp) - 20.dp)
         .coerceAtLeast(240.dp)
-    val linePickerEmbeddedHeight = if (isImeOpenForPicker) {
-        (usablePickerVerticalDp - 24.dp).coerceIn(220.dp, 680.dp)
-    } else {
-        (usablePickerVerticalDp * 0.90f - 20.dp).coerceIn(240.dp, 680.dp)
-    }
+    // The keyboard first lifts the sheet, then shortens it once it reaches the top: one height for every frame of the way,
+    // because two (closed, open) made it jump when the keyboard passed the threshold.
+    val restingPickerVerticalDp = (maxAvailableHeight - statusTopDp - navBottomDp - 20.dp).coerceAtLeast(240.dp)
+    val linePickerEmbeddedHeight = minOf(
+        (restingPickerVerticalDp * 0.90f - 20.dp).coerceIn(240.dp, 680.dp),
+        (usablePickerVerticalDp - 24.dp).coerceAtLeast(220.dp),
+    )
     val effectiveMaxAvailableHeight = if (isLinePickerRendered) usablePickerVerticalDp else maxAvailableHeight
-    val effectiveHeightFraction = if (isLinePickerRendered) (if (isImeOpenForPicker) 0.98f else 0.92f) else 0.78f
+    val effectiveHeightFraction = if (isLinePickerRendered) 0.98f else 0.78f
     val oneShotRules = remember(uiState.stopArrivalAlertRules) {
         uiState.stopArrivalAlertRules.filter { it.isOneShot }
     }
@@ -338,11 +345,9 @@ internal fun CompactDynamicIslandDockAndInspector(
         contentAlignment = Alignment.BottomCenter,
     ) {
         val dockHeight = computeCompactDockHeight(density.fontScale)
-        val dockWidth = if (isMapTabActive) {
-            computeMapLineDockWidth(maxWidth, density.fontScale)
-        } else {
-            computeSettingsReturnPillWidth(density.fontScale, maxWidth)
-        }
+        val mapDockWidth = computeMapLineDockWidth(maxWidth, density.fontScale)
+        val settingsDockWidth = computeSettingsReturnPillWidth(density.fontScale, maxWidth)
+        val dockWidth = if (isMapTabActive) mapDockWidth else settingsDockWidth
 
         DynamicIslandMorphContainer(
             isExpanded = isExpanded,
@@ -354,6 +359,7 @@ internal fun CompactDynamicIslandDockAndInspector(
             dockCornerRadius = dockHeight / 2f,
             maxAvailableHeight = effectiveMaxAvailableHeight,
             maxExpandedHeightFraction = effectiveHeightFraction,
+            followsKeyboard = isLinePickerRendered,
             useNeutralCollapsedExpressiveTone = true,
             trailingIslandWidth = dockHeight,
             trailingIslandGap = DetachedSettingsIslandGap,
@@ -415,17 +421,31 @@ internal fun CompactDynamicIslandDockAndInspector(
                         if (isReducedMotionDock) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            (fadeIn(tween(145, delayMillis = 55, easing = FastOutSlowInEasing)) +
-                                scaleIn(initialScale = 0.96f, animationSpec = tween(165, delayMillis = 45, easing = FastOutSlowInEasing)))
-                                .togetherWith(fadeOut(tween(70, easing = FastOutSlowInEasing)))
-                                .using(SizeTransform(clip = true) { _, _ -> snap() })
+                            // They overlap a little, or the pill would stay empty for a moment
+                            fadeIn(tween(170, delayMillis = 55, easing = LinearOutSlowInEasing))
+                                .togetherWith(fadeOut(tween(85, easing = LinearEasing)))
+                                .using(SizeTransform(clip = false) { _, _ -> snap() })
                         }
                     },
                     contentAlignment = Alignment.Center,
+                    // Always as wide as the dock: at its own size the content sat to the left for the first frame
+                    modifier = Modifier.fillMaxSize(),
                     label = "compact_dock_mode_morph",
                 ) { onMapTab ->
+                    // Each one keeps its own width and shrinks with the pill: at the width of the other, the line and its
+                    // vehicles were squeezed to "2…" in one frame.
+                    val ownWidth = if (onMapTab) mapDockWidth else settingsDockWidth
+                    val shellWidthPx = LocalIslandShellWidthPx.current
+                    val ownWidthModifier = Modifier
+                        .requiredWidth(ownWidth)
+                        .graphicsLayer {
+                            val scale = ((shellWidthPx?.invoke() ?: size.width) / size.width).coerceIn(0.5f, 1f)
+                            scaleX = scale
+                            scaleY = scale
+                        }
                     if (onMapTab) {
                         LineSelectorPillContent(
+                            modifier = ownWidthModifier,
                             uiState = uiState,
                             fleetSummary = fleetSnapshot.summary,
                             showSourceCount = showSourceCount,
@@ -438,6 +458,7 @@ internal fun CompactDynamicIslandDockAndInspector(
                         )
                     } else {
                         SettingsReturnToMapPillContent(
+                            modifier = ownWidthModifier,
                             enabled = isDockInteractive,
                             interactionSource = dockInteractionSource,
                             onReturnToMap = { onSelectDestination(AppDestination.MAP) },

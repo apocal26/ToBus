@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,10 +97,14 @@ import kotlin.math.roundToInt
  */
 val LocalDynamicIslandHeaderDragModifier = compositionLocalOf<Modifier> { Modifier }
 
+/** Width of the shell at this frame, for what lives in the dock: read it only while drawing. */
+internal val LocalIslandShellWidthPx = staticCompositionLocalOf<(() -> Float)?> { null }
+
 private data class DynamicIslandTargetSize(
     val widthPx: Int,
     val heightPx: Int,
     val isExpanded: Boolean,
+    val followsKeyboard: Boolean = false,
 )
 
 private val IslandOpenSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 405f)
@@ -134,6 +139,9 @@ private class DragSettleJobs {
 
 private class LastIslandTargetHolder {
     var target: DynamicIslandTargetSize? = null
+
+    /** The one the size animations are heading to: it follows [target] one frame later. */
+    var applied: DynamicIslandTargetSize? = null
 }
 
 /**
@@ -158,6 +166,7 @@ fun DynamicIslandMorphContainer(
     expandedHorizontalPadding: Dp = 16.dp,
     expandedMaxWidth: Dp = 560.dp,
     maxExpandedHeightFraction: Float = 0.78f,
+    followsKeyboard: Boolean = false,
     horizontalAnchor: Alignment.Horizontal = Alignment.CenterHorizontally,
     hideShellWhenCollapsed: Boolean = false,
     animateInitialExpand: Boolean = false,
@@ -364,6 +373,23 @@ fun DynamicIslandMorphContainer(
                 val desiredW = target.widthPx.toFloat()
                 val desiredH = target.heightPx.toFloat()
                 val reduced = latestIsReducedMotion
+                val previous = lastTargetHolder.applied
+                if (previous != null && previous.followsKeyboard && target.followsKeyboard) {
+                    // The layout is already at the new height (see below): only what is left of a running spring goes on
+                    val left = heightAnim.targetValue - heightAnim.value
+                    val velocity = heightAnim.velocity
+                    lastTargetHolder.applied = target
+                    sizeAnimJob?.cancel()
+                    heightAnim.snapTo(desiredH - left)
+                    sizeAnimJob = launch {
+                        launch { if (widthAnim.value != desiredW) widthAnim.animateTo(desiredW, IslandResizeSpring) }
+                        // Also when nothing is left: it moves the target that the layout reads
+                        heightAnim.animateTo(desiredH, if (reduced) snap() else IslandResizeSpring, velocity)
+                        sizeSettledTick++
+                    }
+                    return@collect
+                }
+                lastTargetHolder.applied = target
 
                 if (!initialized) {
                     initialized = true
@@ -722,8 +748,10 @@ fun DynamicIslandMorphContainer(
             label = "island_rim_bottom",
         )
 
-        val minWidthFloor = (dockWidthPx * 0.88f).roundToInt().coerceAtLeast(1)
+        // Not a share of dockWidthPx: when the dock changes width the shell jumped there at once, over the island beside it
+        val minWidthFloor = minOf(dockWidthPx, dockHeightPx)
         val minHeightFloor = (dockHeightPx * 0.84f).roundToInt().coerceAtLeast(1)
+        val shellWidthPx = remember { { widthAnim.value } }
         val isShellClickable = !hideShellWhenCollapsed || isExpanded
 
         val createSwipeDragModifier: () -> Modifier = {
@@ -1367,7 +1395,15 @@ fun DynamicIslandMorphContainer(
                 modifier = Modifier.layout { measurable, _ ->
                     val placeable = measurable.measure(innerStableConstraints)
                     val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
-                    val currentH = heightAnim.value.roundToInt().coerceAtLeast(minHeightFloor)
+                    val next = lastTargetHolder.target
+                    val follows = next?.followsKeyboard == true && lastTargetHolder.applied?.followsKeyboard == true
+                    // The keyboard lifts the sheet at once: a height that chased it with a spring pushed the search off screen
+                    val height = if (follows && next != null) {
+                        next.heightPx + heightAnim.value - heightAnim.targetValue
+                    } else {
+                        heightAnim.value
+                    }
+                    val currentH = height.roundToInt().coerceAtLeast(minHeightFloor)
                     layout(currentW, currentH) {
                         placeable.placeRelative(0, 0)
                     }
@@ -1394,7 +1430,7 @@ fun DynamicIslandMorphContainer(
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                 },
                         ) {
-                            dockContent(!isExpanded)
+                            CompositionLocalProvider(LocalIslandShellWidthPx provides shellWidthPx) { dockContent(!isExpanded) }
                         }
                     }
 
@@ -1554,6 +1590,7 @@ fun DynamicIslandMorphContainer(
                     widthPx = desiredW,
                     heightPx = desiredH,
                     isExpanded = isExpanded,
+                    followsKeyboard = isExpanded && followsKeyboard,
                 )
                 if (lastTargetHolder.target != nextTarget) {
                     lastTargetHolder.target = nextTarget

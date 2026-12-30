@@ -520,7 +520,12 @@ fun LinePickerSheet(
         contentAlignment = Alignment.BottomCenter,
     ) {
         val isTabletWide = !embeddedInDynamicIsland && maxWidth >= 740.dp
-        val isTightHeight = maxHeight < 520.dp
+        // In the pop-up of the dock the keyboard shortens the sheet frame by frame: judged without it, or halfway up the tabs
+        // and the favourites closed by themselves and everything below jumped
+        val tightAtRest = remember { booleanArrayOf(maxHeight < 520.dp) }
+        if (!isImeVisible) tightAtRest[0] = maxHeight < 520.dp
+        val isTightHeight = if (embeddedInDynamicIsland) tightAtRest[0] else maxHeight < 520.dp
+        val isTypingLayout = isTightHeight || (isImeVisible && !embeddedInDynamicIsland)
         // A phone on its side: tabs and search on one line, or the headings would take half of the pop-up
         val isHeaderInOneRow = isTabletWide || (embeddedInDynamicIsland && isTightHeight && maxWidth >= 480.dp)
         val horizontalPad = when {
@@ -528,7 +533,7 @@ fun LinePickerSheet(
             isTabletWide -> 24.dp
             else -> 20.dp
         }
-        val isCompactTypingMode = activeTab == PickerTab.STOPS && (isImeVisible || isTightHeight) && !isInitialSetup
+        val isCompactTypingMode = activeTab == PickerTab.STOPS && isTypingLayout && !isInitialSetup
 
         val sheetTopPadding = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp
         val sheetHeightFraction = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f
@@ -1800,7 +1805,7 @@ fun LinePickerSheet(
                     onClearRecentStops = onClearRecentStops,
                     onDismiss = latestOnDismiss,
                     isTabletWide = isTabletWide,
-                    isImeVisible = isImeVisible || isTightHeight,
+                    isImeVisible = isTypingLayout,
                     embeddedInDynamicIsland = embeddedInDynamicIsland,
                     onRequestUserLocation = onRequestUserLocation,
                     precomputedHubs = precomputedStopHubs,
