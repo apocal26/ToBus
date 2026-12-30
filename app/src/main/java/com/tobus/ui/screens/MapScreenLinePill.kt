@@ -838,6 +838,9 @@ private fun LineSelectorZoneBody(
                         tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
                     positionsAgeMinutes >= 1L ->
                         tr("Posizioni di $positionsAgeMinutes min fa", "Positions $positionsAgeMinutes min old")
+                    // "Live" under "No trams" sounded like a contradiction
+                    uiState.onlineSourcesCount > 0 && uiState.lineVehicles.isEmpty() && !uiState.isLoadingFeed && !uiState.isVehicleDataMissing ->
+                        tr("In questo momento", "Right now")
                     uiState.onlineSourcesCount > 0 && !showSourceCount ->
                         tr("In diretta", "Live")
                     uiState.onlineSourcesCount == 1 ->

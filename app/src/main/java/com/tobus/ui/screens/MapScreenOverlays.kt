@@ -950,6 +950,18 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
 }
 }
 
+/**
+ * With no vehicle to show, a note above the line pill only where it adds something: a filter to undo, a line never tracked, a source
+ * chosen by hand. A plain "no active trams" said again what the pill already says, right above it (31/12).
+ */
+internal fun emptyMapNeedsNote(uiState: ToBusUiState, focusedDirectionFilter: Int?): Boolean {
+    if (!uiState.settings.hasSelectedLine || uiState.isLoadingFeed || uiState.mapErrorMessage != null) return false
+    return uiState.isVehicleDataMissing ||
+        (uiState.lineVehicles.isNotEmpty() && (focusedDirectionFilter != null || uiState.settings.hideInactiveOnMap)) ||
+        com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine) ||
+        uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE
+}
+
 @Composable
 internal fun ActiveBusChipsBar(
     sortedVehicles: List<BusVehicle>,
@@ -1069,7 +1081,7 @@ if (sortedVehicles.isNotEmpty()) {
             )
         }
     }
-} else if (uiState.settings.hasSelectedLine && !uiState.isLoadingFeed && uiState.mapErrorMessage == null) {
+} else if (emptyMapNeedsNote(uiState, focusedDirectionFilter)) {
     val isFilteredDirectionEmpty = focusedDirectionFilter != null && uiState.lineVehicles.isNotEmpty()
     val isNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
         uiState.settings.selectedLine,
@@ -1161,7 +1173,8 @@ if (sortedVehicles.isNotEmpty()) {
                             }
                             uiState.isVehicleDataMissing ->
                                 tr("Dati in tempo reale non raggiungibili", "Real-time data unreachable")
-                            isFixedMato ->
+                            // Only a source chosen by hand is left: see emptyMapNeedsNote
+                            else ->
                                 if (isSelectedTramLine) {
                                     tr(
                                         "MaTO Live · 0 tram sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
@@ -1171,18 +1184,6 @@ if (sortedVehicles.isNotEmpty()) {
                                     tr(
                                         "MaTO Live · 0 mezzi sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
                                         "MaTO Live · 0 buses on line ${lineDisplayName(uiState.settings.selectedLine)}",
-                                    )
-                                }
-                            else ->
-                                if (isSelectedTramLine) {
-                                    tr(
-                                        "Nessun tram attivo ora sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
-                                        "No active trams right now on line ${lineDisplayName(uiState.settings.selectedLine)}",
-                                    )
-                                } else {
-                                    tr(
-                                        "Nessun mezzo attivo ora sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
-                                        "No active buses right now on line ${lineDisplayName(uiState.settings.selectedLine)}",
                                     )
                                 }
                         },
