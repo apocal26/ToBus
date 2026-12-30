@@ -52,6 +52,11 @@ object DrawnDetours {
     /** How far from the drawn route the two ends may be; beyond that the app has another version of the route. */
     private const val JOIN_METERS = 45.0
 
+    /** How long the detour runs along the route before leaving it and after coming back, in the drawing. */
+    private const val JOIN_LEAD_METERS = 14.0
+
+    private const val JOG_METERS = 6.0
+
     private const val VERSION = 1
 
     /** The published file, or empty for anything wrong, too old, or of a version this app does not know. */
@@ -121,6 +126,60 @@ object DrawnDetours {
             detour.lineCode.equals(lineCode.trim(), ignoreCase = true) &&
                 patterns.any { it.directionId == detour.directionId && fits(detour, it.segments) }
         }
+    }
+
+    /**
+     * The road of the detour with its two ends on the route it leaves and comes back to, plus the last metres of that route: only for
+     * drawing. The ends come from where vehicles were seen, 6 and 10 metres off on the real 68+ of 30/12/2026, and the gap looked like
+     * a mistake. Running together for a moment, the two lines also bend as one.
+     */
+    fun joinedToRoute(detour: DrawnDetour, patterns: List<RoutePattern>): List<GeoPoint> {
+        val route = patterns.firstOrNull { it.directionId == detour.directionId && fits(detour, it.segments) }?.segments?.flatten()
+            ?: return withoutJogs(detour.path)
+        val leaves = alongAndAway(detour.path.first(), route).first
+        val returns = alongAndAway(detour.path.last(), route, from = leaves).first
+        return stretch(route, leaves - JOIN_LEAD_METERS, leaves) + withoutJogs(detour.path) + stretch(route, returns, returns + JOIN_LEAD_METERS)
+    }
+
+    /**
+     * The part of the time a line takes to trace itself in which this detour is traced: it starts when the pen gets to where the detour
+     * leaves the route and goes at the same pace. Null if it does not fit the route.
+     */
+    fun traceWindow(detour: DrawnDetour, patterns: List<RoutePattern>): ClosedFloatingPointRange<Float>? {
+        val route = patterns.firstOrNull { it.directionId == detour.directionId && fits(detour, it.segments) }?.segments?.flatten() ?: return null
+        val total = lengthOf(route)
+        val from = (alongAndAway(detour.path.first(), route).first / total).toFloat()
+        return from..(from + (lengthOf(detour.path) / total).toFloat()).coerceAtMost(1f)
+    }
+
+    private fun lengthOf(points: List<GeoPoint>): Double = points.zipWithNext { a, b ->
+        hypot((b.lon - a.lon) * 111_195.0 * cos(Math.toRadians(a.lat)), (b.lat - a.lat) * 111_195.0)
+    }.sum()
+
+    /** Without the corners smaller than a carriageway: where a vehicle changed side of a street the line showed a notch (68+, 5 metres). */
+    private fun withoutJogs(path: List<GeoPoint>): List<GeoPoint> {
+        if (path.size < 3) return path
+        val ends = listOf(path.first(), path.last())
+        val (index, away) = (1 until path.size - 1).map { it to alongAndAway(path[it], ends).second }.maxBy { it.second }
+        if (away <= JOG_METERS) return ends
+        return withoutJogs(path.subList(0, index + 1)) + withoutJogs(path.subList(index, path.size)).drop(1)
+    }
+
+    /** The part of [route] between two distances from its start. */
+    private fun stretch(route: List<GeoPoint>, from: Double, to: Double): List<GeoPoint> {
+        val out = ArrayList<GeoPoint>()
+        var along = 0.0
+        for (i in 0 until route.size - 1) {
+            val (a, b) = route[i] to route[i + 1]
+            val length = hypot((b.lon - a.lon) * 111_195.0 * cos(Math.toRadians(a.lat)), (b.lat - a.lat) * 111_195.0)
+            fun at(meters: Double) = ((meters - along) / length).let { GeoPoint(a.lat + (b.lat - a.lat) * it, a.lon + (b.lon - a.lon) * it) }
+            if (length > 0.0 && along + length >= from && along <= to) {
+                if (out.isEmpty()) out += at(from.coerceAtLeast(along))
+                out += at(to.coerceAtMost(along + length))
+            }
+            along += length
+        }
+        return out
     }
 
     private fun fits(detour: DrawnDetour, segments: List<List<GeoPoint>>): Boolean {

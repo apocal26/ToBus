@@ -1001,10 +1001,12 @@ fun InteractiveTurinMap(
         showStops = showStopsOnMap,
         colorByDirection = colorByDirection,
         selectedStopId = selectedStopId,
+        routePatterns = routePatterns,
         isMapAlive = isMapAlive,
     )
 
     MapLayerAndBusMotionEffects(
+        detours = mapDetours,
         activeStyle = activeStyle,
         styleReadyTick = styleReadyTick,
         styleHydrationRef = styleHydrationRef,

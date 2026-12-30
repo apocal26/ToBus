@@ -340,7 +340,7 @@ internal fun installTransitLayers(
         style.addSource(GeoJsonSource(MapLibreTransitIds.ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     }
     if (style.getSource(MapLibreTransitIds.DETOUR_SOURCE) == null) {
-        style.addSource(GeoJsonSource(MapLibreTransitIds.DETOUR_SOURCE))
+        style.addSource(GeoJsonSource(MapLibreTransitIds.DETOUR_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     }
     if (style.getSource(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE) == null) {
         style.addSource(GeoJsonSource(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE))

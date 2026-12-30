@@ -132,6 +132,39 @@ class DrawnDetoursTest {
         val extra = parse(file()).single().extraStops
         assertEquals(extra.size, names(null).size)
         extra.forEach { assertEquals(extra.size - 1, names(it.stop.stopId).size) }
+        assertTrue("the sign already says it is not confirmed", names(null).none { "?" in it })
+    }
+
+    @Test
+    fun theDrawingStartsAndEndsOnTheRoute() {
+        // About 8 metres off at both ends, as on the real 68+ of 30/12/2026
+        val gap = parse(file(path = road.map { it.first to it.second + 0.0001 })).single()
+        assertTrue(DrawnDetours.alongAndAway(gap.path.first(), route).second > 5.0)
+        val drawn = DrawnDetours.joinedToRoute(gap, listOf(pattern))
+        for (end in listOf(drawn.first(), drawn[1], drawn[drawn.size - 2], drawn.last())) {
+            assertTrue("$end", DrawnDetours.alongAndAway(end, route).second < 0.5)
+        }
+        assertTrue("same road between the joints", drawn.containsAll(gap.path))
+        assertEquals("no route, no joints", gap.path, DrawnDetours.joinedToRoute(gap, emptyList()))
+    }
+
+    @Test
+    fun theDetourIsTracedWhenThePenGetsToIt() {
+        val window = DrawnDetours.traceWindow(parse(file()).single(), listOf(pattern))!!
+        assertTrue("$window", window.start > 0.05f && window.endInclusive <= 1f && window.start < window.endInclusive)
+        // The same pace as the route: its share of the time is its share of the length
+        val road = DrawnDetours.alongAndAway(parse(file()).single().path.last(), parse(file()).single().path).first
+        val whole = DrawnDetours.alongAndAway(route.last(), route).first
+        assertEquals((road / whole).toFloat().coerceAtMost(1f - window.start), window.endInclusive - window.start, 0.01f)
+        assertEquals("another route", null, DrawnDetours.traceWindow(parse(file()).single(), listOf(pattern.copy(directionId = 1))))
+    }
+
+    @Test
+    fun aNotchOfAFewMetresIsNotDrawnButTheCornersStay() {
+        val real = listOf(45.075046 to 7.690193, 45.074955 to 7.689583, 45.074823 to 7.689333, 45.074766 to 7.689509, 45.074704 to 7.689505, 45.073367 to 7.69353)
+        val drawn = DrawnDetours.joinedToRoute(parse(file(path = real)).single(), emptyList())
+        assertTrue(GeoPoint(45.074766, 7.689509) !in drawn)
+        assertTrue(GeoPoint(45.074823, 7.689333) in drawn)
     }
 
     @Test

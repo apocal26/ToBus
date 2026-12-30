@@ -224,6 +224,7 @@ object TransitMapBitmapRenderer {
                 scale = scale,
             )
             drawDetours(
+                patterns = visiblePatterns,
                 canvas = canvas,
                 widthPx = safeW,
                 heightPx = safeH,
@@ -1183,8 +1184,9 @@ object TransitMapBitmapRenderer {
         }
     }
 
-    /** As on the map of the app: the stretch left out loses its colour, the detour keeps that of its direction inside a red edge. */
+    /** As on the map of the app: the stretch left out loses its colour, the detour is the same line with a red edge. */
     private fun drawDetours(
+        patterns: List<RoutePattern>,
         canvas: Canvas,
         widthPx: Int,
         heightPx: Int,
@@ -1221,10 +1223,11 @@ object TransitMapBitmapRenderer {
         }
         for (detour in detours) {
             if (detour.replaced.size >= 2) pathOf(detour.replaced, 1.475f).draw(2.6f, if (isDark) 0xFF475063.toInt() else 0xFFB4BCC8.toInt(), Paint.Cap.BUTT)
-            val path = pathOf(detour.path, 1.9f)
-            path.draw(4.3f, if (isDark) 0xE606080E.toInt() else 0xF2FFFFFF.toInt())
-            path.draw(3.5f, if (isDark) 0xFFFF5A3C.toInt() else 0xFFD9331A.toInt())
-            path.draw(1.9f, colorOf(detour.directionId))
+            val path = pathOf(DrawnDetours.joinedToRoute(detour, patterns), 1.475f)
+            // Flat ends for the edge: round ones would close the joint with a red dot
+            path.draw(4.8f, if (isDark) 0xE606080E.toInt() else 0xF2FFFFFF.toInt(), Paint.Cap.BUTT)
+            path.draw(3.75f, if (isDark) 0xFFFF5A3C.toInt() else 0xFFD9331A.toInt(), Paint.Cap.BUTT)
+            path.draw(2.35f, colorOf(detour.directionId))
         }
     }
 

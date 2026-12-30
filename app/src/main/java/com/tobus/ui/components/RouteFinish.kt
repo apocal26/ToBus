@@ -20,7 +20,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
 
-private const val ICON_ROUTE_ARROW = "tobus-route-arrow"
+internal const val ICON_ROUTE_ARROW = "tobus-route-arrow"
 
 /** The first layer with names in it. The satellite has it too. */
 private const val FIRST_NAMES_LAYER = "label-streets-major"
@@ -28,7 +28,7 @@ private const val FIRST_NAMES_LAYER = "label-streets-major"
 private const val STREET_HALO_OVER_LINE = 0.9f
 
 /** From here on the line is wide enough to carry an arrow. */
-private const val ARROWS_FROM_ZOOM = 14.2f
+internal const val ARROWS_FROM_ZOOM = 14.2f
 
 /**
  * Below the names of the streets, as on a printed map: the line cut "Via dell'Arcivescovado" and the names of the districts in two.
@@ -72,6 +72,16 @@ internal fun installRouteLight(style: Style, routeOffset: Expression) {
     }
 }
 
+internal const val ROUTE_ARROW_OFFSET = 2.4f
+
+/** The offset of the arrow is multiplied by this: 2.4 to 3.3, as the line (routeOffsetExpr). */
+internal fun routeArrowSize(): Expression = Expression.interpolate(
+    Expression.linear(),
+    Expression.zoom(),
+    Expression.stop(13.5, 1f),
+    Expression.stop(17.0, 1.375f),
+)
+
 /** Small arrows inside the line, close up: they say the way the vehicles go. */
 internal fun installRouteArrows(style: Style, isDarkBasemap: Boolean) {
     if (style.getLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER) == null) {
@@ -88,19 +98,11 @@ internal fun installRouteArrows(style: Style, isDarkBasemap: Boolean) {
                     PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
                     PropertyFactory.symbolSpacing(72f),
                     PropertyFactory.iconImage(ICON_ROUTE_ARROW),
-                    // The offset below is multiplied by this: 2.4 to 3.3, as the line (routeOffsetExpr)
-                    PropertyFactory.iconSize(
-                        Expression.interpolate(
-                            Expression.linear(),
-                            Expression.zoom(),
-                            Expression.stop(13.5, 1f),
-                            Expression.stop(17.0, 1.375f),
-                        ),
-                    ),
+                    PropertyFactory.iconSize(routeArrowSize()),
                     PropertyFactory.iconOffset(
                         Expression.switchCase(
                             Expression.eq(Expression.toNumber(Expression.get("offsetSign")), Expression.literal(1)),
-                            Expression.literal(arrayOf<Any>(0f, 2.4f)),
+                            Expression.literal(arrayOf<Any>(0f, ROUTE_ARROW_OFFSET)),
                             Expression.literal(arrayOf<Any>(0f, 0f)),
                         ),
                     ),
@@ -212,13 +214,13 @@ internal fun setRouteTrace(style: Style, share: Float?, colorOf: (dir: Int) -> S
             layer.setProperties(PropertyFactory.visibility(Property.NONE))
             continue
         }
-        val color = AndroidColor.parseColor(colorOf(dir))
-        val clear = Expression.rgba(AndroidColor.red(color), AndroidColor.green(color), AndroidColor.blue(color), 0f)
-        layer.setProperties(
-            PropertyFactory.visibility(Property.VISIBLE),
-            PropertyFactory.lineGradient(
-                Expression.step(Expression.lineProgress(), Expression.color(color), Expression.stop(share.coerceIn(0.002f, 0.998f), clear)),
-            ),
-        )
+        layer.setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.lineGradient(traceGradient(share, colorOf(dir))))
     }
+}
+
+/** The colour up to [share] of the line, nothing after. */
+internal fun traceGradient(share: Float, colorHex: String): Expression {
+    val color = AndroidColor.parseColor(colorHex)
+    val clear = Expression.rgba(AndroidColor.red(color), AndroidColor.green(color), AndroidColor.blue(color), 0f)
+    return Expression.step(Expression.lineProgress(), Expression.color(color), Expression.stop(share.coerceIn(0.002f, 0.998f), clear))
 }

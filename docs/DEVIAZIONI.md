@@ -29,7 +29,7 @@ Se una regola manca, resta l'avviso GTT di sempre. Arrivi, mezzi e avvisi di arr
 
 ## Come si legge sulla mappa
 
-La strada deviata tiene il **colore del suo verso**, con un bordo rosso e frecce nel senso di marcia; il tratto non percorso diventa grigio. Tutta rossa non andava bene: dove i due versi passano nella stessa via non si distinguevano.
+La strada deviata tiene il **colore del suo verso**, con un sottile bordo rosso e le stesse frecce del percorso; il tratto non percorso diventa grigio. Larghezza e posto sono quelli del percorso normale, e i due capi vengono portati **nel solo disegno** fin sulla linea (`joinedToRoute`): larga il doppio e staccata di qualche metro sembrava un errore (30/12/2026). Quando la linea si traccia, la deviazione parte appena la penna arriva al bivio. Tutta rossa non andava bene: dove i due versi passano nella stessa via non si distinguevano.
 
 ## Le fermate
 

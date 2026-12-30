@@ -15,6 +15,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.DrawnDetour
+import com.tobus.data.model.DrawnDetours
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
 import com.tobus.ui.glass.GlassQuality
@@ -269,6 +271,8 @@ internal fun MapRouteRevealEffect(
     styleReadyTick: Int,
     routePatterns: List<RoutePattern>,
     routeColorOf: (dir: Int) -> String,
+    detours: List<DrawnDetour>,
+    colorByDirection: Boolean,
     showRouteLine: Boolean,
     showStartupOverlay: Boolean,
     isForegroundActive: Boolean,
@@ -280,6 +284,10 @@ internal fun MapRouteRevealEffect(
     }
     var lastRevealedSignature by remember { mutableStateOf<String?>(null) }
     val latestRouteColorOf by rememberUpdatedState(routeColorOf)
+    val detourWindows = remember(detours, routePatterns) { detours.map { DrawnDetours.traceWindow(it, routePatterns) } }
+    val latestDetourTraces by rememberUpdatedState(
+        detours.mapIndexed { i, it -> DetourTrace(detourWindows[i], routeColorOf(if (colorByDirection) it.directionId else 0)) },
+    )
     val canTrace = LocalGlassQuality.current != GlassQuality.DRAWN
     var isPreZeroed by remember(activeStyle, styleReadyTick) { mutableStateOf(false) }
 
@@ -303,7 +311,10 @@ internal fun MapRouteRevealEffect(
 
         fun trace(share: Float?) {
             if (!isMapAlive() || !style.isFullyLoaded) return
-            runCatching { setRouteTrace(style, share, latestRouteColorOf) }
+            runCatching {
+                setRouteTrace(style, share, latestRouteColorOf)
+                setDetourTrace(style, share, latestDetourTraces)
+            }
         }
 
         fun applyOpacityFactor(factor: Float) {
@@ -316,6 +327,7 @@ internal fun MapRouteRevealEffect(
                 glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
                 lightLayer?.setProperties(PropertyFactory.lineOpacity(buildRouteLightOpacityExpr(factor)))
                 arrowsLayer?.setProperties(PropertyFactory.iconOpacity(buildRouteArrowsOpacityExpr(factor)))
+                setDetourOpacity(style, factor)
             }
         }
 
