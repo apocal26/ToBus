@@ -447,6 +447,7 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    /** Same rule as [toggleFavoriteLine]: with [MAX_FAVORITES] saved a new stop is refused, it does not push the oldest out. */
     fun toggleFavoriteStop(stop: FavoriteStop): Pair<List<FavoriteStop>, Boolean> {
         synchronized(settingsLock) {
             val current = readFavoriteStops().toMutableList()
@@ -458,11 +459,8 @@ class ToBusPreferences private constructor(context: Context) {
                 current.removeAt(existingIdx)
                 added = false
             } else {
-                // Keep up to 6 favorites, newest first
+                if (current.size >= MAX_FAVORITES) return current to false
                 current.add(0, stop)
-                if (current.size > MAX_FAVORITES) {
-                    current.subList(MAX_FAVORITES, current.size).clear()
-                }
                 added = true
             }
             saveFavoriteStops(current)

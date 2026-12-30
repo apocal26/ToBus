@@ -813,10 +813,16 @@ internal fun EditLinesButton(isEditing: Boolean, onClick: () -> Unit) {
 
 /**
  * Fixed under the search field, so that "Fine" and what a tap does are in sight however far the list is scrolled. Says also why a
- * line was not added ([refusedLineCode]), even when it was tried with a long press outside the editing.
+ * line was not added ([refusedLineCode]), even when it was tried with a long press outside the editing, or a stop ([refusedStopName]).
  */
 @Composable
-internal fun FavoriteEditingBar(isEditing: Boolean, refusedLineCode: String?, isReducedMotion: Boolean, onDone: () -> Unit) {
+internal fun FavoriteEditingBar(
+    isEditing: Boolean,
+    refusedLineCode: String?,
+    isReducedMotion: Boolean,
+    onDone: () -> Unit,
+    refusedStopName: String? = null,
+) {
     val limit = ToBusPreferences.MAX_FAVORITE_LINES
     val message = if (refusedLineCode != null) {
         val name = lineDisplayName(refusedLineCode)
@@ -824,10 +830,16 @@ internal fun FavoriteEditingBar(isEditing: Boolean, refusedLineCode: String?, is
             "Hai già $limit linee, il massimo. Per aggiungere la $name togline una.",
             "You already have $limit lines, the maximum. Remove one to add $name.",
         )
+    } else if (refusedStopName != null) {
+        val stopLimit = ToBusPreferences.MAX_FAVORITES
+        tr(
+            "Hai già $stopLimit fermate preferite, il massimo. Per aggiungere $refusedStopName togline una.",
+            "You already have $stopLimit favorite stops, the maximum. Remove one to add $refusedStopName.",
+        )
     } else {
         tr("Tocca le linee da tenere in cima", "Tap the lines to keep at the top")
     }
-    val isVisible = isEditing || refusedLineCode != null
+    val isVisible = isEditing || refusedLineCode != null || refusedStopName != null
     // Keeps its words and its button while it closes
     var shownMessage by remember { mutableStateOf(message) }
     var hasDone by remember { mutableStateOf(isEditing) }

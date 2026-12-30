@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.lineNameContains
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -280,6 +281,13 @@ fun LinePickerSheet(
         if (refusedLineCode != null) {
             delay(5_000L)
             refusedLineCode = null
+        }
+    }
+    var refusedStopName by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refusedStopName) {
+        if (refusedStopName != null) {
+            delay(5_000L)
+            refusedStopName = null
         }
     }
     var reorderingLineCode by remember { mutableStateOf<String?>(null) }
@@ -1336,6 +1344,7 @@ fun LinePickerSheet(
                 FavoriteEditingBar(
                     isEditing = isEditingLines && selectedTab == PickerTab.LINES,
                     refusedLineCode = refusedLineCode.takeIf { selectedTab == PickerTab.LINES },
+                    refusedStopName = refusedStopName.takeIf { selectedTab == PickerTab.STOPS },
                     isReducedMotion = isReducedMotion,
                     onDone = {
                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -1842,7 +1851,14 @@ fun LinePickerSheet(
                     starOutlineStroke = sharedStarOutlineStroke,
                     onSelectFilter = { stopFilter = it },
                     onSelectStop = latestOnSelectStop,
-                    onToggleFavoriteStop = onToggleFavoriteStop,
+                    onToggleFavoriteStop = { stop ->
+                        // Said here, a message from the map would open behind the pop-up
+                        val isRefused = favoriteStops.size >= ToBusPreferences.MAX_FAVORITES &&
+                            favoriteStops.none { it.stopId.equals(stop.stopId, ignoreCase = true) }
+                        if (isRefused) performLightHaptic(view, LightHapticKind.ALERT_NOTICE)
+                        refusedStopName = if (isRefused) stopNameLabel(stop.name) else null
+                        if (!isRefused) onToggleFavoriteStop(stop)
+                    },
                     onClearRecentStops = onClearRecentStops,
                     onDismiss = latestOnDismiss,
                     isTabletWide = isTabletWide,

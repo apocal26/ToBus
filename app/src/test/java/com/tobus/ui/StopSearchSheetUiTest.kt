@@ -2,12 +2,14 @@ package com.tobus.ui
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.AppLocale
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.StopSearchEntry
@@ -138,6 +140,41 @@ class StopSearchSheetUiTest {
 
         assertEquals("42", selectedStop?.stopId)
         assertTrue(dismissed)
+    }
+
+    /** A message from the map opens behind this pop-up: the picker has to say it, and not ask for the change. */
+    @Test
+    fun seventhFavoriteStop_isRefusedInsideThePicker() {
+        AppLocale.setTestLocaleOverride(true)
+        val saved = (1..6).map { FavoriteStop("90$it", "90$it", "FERMATA $it", 45.04, 7.63, "4", 0) }
+        var toggled: TransitStop? = null
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    favoriteLines = listOf("4"),
+                    favoriteStops = saved,
+                    favoriteStopIds = saved.map { it.stopId }.toSet(),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    startsOnStops = true,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = {},
+                    onToggleFavoriteStop = { toggled = it },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("stop_hub_hub_porta nuova_40").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stop_fav_toggle_41", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, toggled)
+        composeRule.onNodeWithTag("favorite_editing_message").assertTextContains("il massimo", substring = true)
+        AppLocale.setTestLocaleOverride(null)
     }
 
     /** Recents and favorites, stacked, left no room for the poles on a tablet held in landscape (seen on 25/12). */

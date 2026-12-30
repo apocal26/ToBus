@@ -244,8 +244,21 @@ internal class AlertNotificationsCoordinator(
             directionId = resolvedDirId,
             terminusName = resolvedTerminus,
         )
+        val wasFavorite = preferences.currentFavoriteStops().any { it.stopId.equals(fav.stopId, ignoreCase = true) }
         val (updated, added) = preferences.toggleFavoriteStop(fav)
         val label = stopNameLabel(stop.name)
+        if (!added && !wasFavorite) {
+            val limit = ToBusPreferences.MAX_FAVORITES
+            uiState.update {
+                it.copy(
+                    statusToast = tr(
+                        "Hai già $limit fermate preferite, il massimo. Togline una per aggiungere \"$label\"",
+                        "You already have $limit favorite stops, the maximum. Remove one to add \"$label\"",
+                    ),
+                )
+            }
+            return
+        }
         uiState.update {
             it.copy(
                 favoriteStops = updated,

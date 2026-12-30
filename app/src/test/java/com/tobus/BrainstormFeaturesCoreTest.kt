@@ -117,6 +117,25 @@ class BrainstormFeaturesCoreTest {
         full.forEach { prefs.toggleFavoriteLine(it) }
     }
 
+    /** Stops had the same defect as lines: the 7th pushed the oldest out without a word. */
+    @Test
+    fun favoriteStops_overTheLimit_refuseTheNewOneAndKeepTheOldest() {
+        val prefs = ToBusPreferences.getInstance(ApplicationProvider.getApplicationContext<Context>())
+        prefs.currentFavoriteStops().forEach { prefs.removeFavoriteStop(it.stopId) }
+        fun stop(id: Int) = FavoriteStop("$id", "$id", "Fermata $id", 45.04, 7.64, "4", 0)
+        (1..ToBusPreferences.MAX_FAVORITES).forEach { prefs.toggleFavoriteStop(stop(it)) }
+        val full = prefs.currentFavoriteStops()
+
+        assertEquals(full to false, prefs.toggleFavoriteStop(stop(99)))
+        assertEquals(full, prefs.currentFavoriteStops())
+        assertEquals("1", prefs.currentFavoriteStops().last().stopId)
+
+        // Removing one makes room again
+        prefs.toggleFavoriteStop(stop(1))
+        assertEquals(true, prefs.toggleFavoriteStop(stop(99)).second)
+        prefs.currentFavoriteStops().forEach { prefs.removeFavoriteStop(it.stopId) }
+    }
+
     // -------------------------------------------------------------------------
     // Idea 1.2: Dynamic launcher App Shortcuts
     // -------------------------------------------------------------------------
