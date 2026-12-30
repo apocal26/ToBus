@@ -3,7 +3,7 @@ package com.tobus.ui.viewmodel
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.LineSummary
 import com.tobus.data.network.GttRepositoryDiskCache
-import com.tobus.ui.components.formatLineTileCountLabel
+import com.tobus.ui.components.lineTileUi
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -70,10 +70,14 @@ class OfflineLineCountsTest {
     @Test
     fun unknownCountIsNotZero() {
         val line35 = lines[1]
-        assertEquals("N/D", formatLineTileCountLabel(line35, false, false, areCountsUnknown = true))
-        assertEquals("0 mezzi", formatLineTileCountLabel(line35, false, false))
+        val unknown = lineTileUi(line35, areCountsUnavailable = true)
+        assertEquals(null, unknown.runningCount)
+        assertEquals("Mezzi n.d.", unknown.runningLabel)
+        val none = lineTileUi(line35, areCountsUnavailable = false)
+        assertEquals(0, none.runningCount)
+        assertEquals("Nessuno ora", none.runningLabel)
         // The followed line can still have a live count from MaTO
-        assertEquals("5 tram", formatLineTileCountLabel(lines[0], false, false, areCountsUnknown = true))
+        assertEquals("5 in giro", lineTileUi(lines[0], areCountsUnavailable = true).runningLabel)
     }
 
     @Test

@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,16 +62,16 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
-import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,9 +115,11 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
 import androidx.compose.animation.animateColorAsState
+import com.tobus.ui.glass.sheetHandleClose
 import com.tobus.ui.glass.isRealGlass
 import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.GlassCircleIconButton
@@ -127,6 +131,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.scrollEdgeFade
 import com.tobus.ui.glass.performResistanceCreakHaptic
 import com.tobus.ui.glass.performRubberSnapBackHaptic
 import androidx.compose.ui.platform.LocalView
@@ -262,6 +267,15 @@ fun LinePickerSheet(
     var stopQuery by rememberSaveable { mutableStateOf("") }
     var stopFilter by rememberSaveable { mutableStateOf(StopSearchFilterMode.ALL) }
     var showInactiveLines by rememberSaveable { mutableStateOf(false) }
+    var isEditingLines by rememberSaveable { mutableStateOf(false) }
+    // The line that did not fit among the favourites: said for a few seconds, under the search field
+    var refusedLineCode by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refusedLineCode) {
+        if (refusedLineCode != null) {
+            delay(5_000L)
+            refusedLineCode = null
+        }
+    }
     var reorderingLineCode by remember { mutableStateOf<String?>(null) }
 
     // Freeze activeLines snapshot while the picker is open so background telemetry never causes
@@ -393,8 +407,10 @@ fun LinePickerSheet(
             stableActiveLines.filter { matchesLineQuery(it.lineCode) }
         }
     }
-    val regularLines = remember(filteredLines, favoriteSet) {
-        filteredLines.filterNot { favoriteSet.contains(it.lineCode.uppercase()) }
+    // While editing the favourites stay in the list too: a tapped line that vanished from under the finger, to reappear at the
+    // top out of sight, did not look added
+    val regularLines = remember(filteredLines, favoriteSet, isEditingLines) {
+        if (isEditingLines) filteredLines else filteredLines.filterNot { favoriteSet.contains(it.lineCode.uppercase()) }
     }
     val (activeRegularLines, inactiveRegularLines) = remember(regularLines) {
         val active = ArrayList<LineSummary>(regularLines.size)
@@ -433,6 +449,9 @@ fun LinePickerSheet(
         cleanedLineQuery.isNotEmpty() && (filteredLines.any(isTypedLine) || favoriteSummaries.any(isTypedLine))
     }
 
+    // A line missing from the list can still be typed. With results on screen the offer comes after them, and quietly: typing
+    // "16" it was the loudest thing there, for a line that does not exist beside the 16CD and 16CS that do.
+    val hasLineResults = filteredLines.isNotEmpty() || favoriteSummaries.isNotEmpty()
     val canReorderFavorites = favoriteCodesNormalized.size >= 2 && cleanedLineQuery.isEmpty()
     LaunchedEffect(canReorderFavorites, favoriteSet, activeTab) {
         if (!canReorderFavorites || activeTab != PickerTab.LINES ||
@@ -484,7 +503,10 @@ fun LinePickerSheet(
     val stopListState = rememberLazyListState()
 
     BackHandler(enabled = !isInitialSetup && !isDismissingByDrag, onBack = latestOnDismiss)
-    BackHandler(enabled = reorderingLineCode != null) { reorderingLineCode = null }
+    BackHandler(enabled = isEditingLines && activeTab == PickerTab.LINES) {
+        isEditingLines = false
+        reorderingLineCode = null
+    }
 
     // Observe IME visibility via derivedStateOf so per-frame keyboard height changes
     // never recompose the whole sheet while .imePadding() slides smoothly in layout phase.
@@ -499,6 +521,8 @@ fun LinePickerSheet(
     ) {
         val isTabletWide = !embeddedInDynamicIsland && maxWidth >= 740.dp
         val isTightHeight = maxHeight < 520.dp
+        // A phone on its side: tabs and search on one line, or the headings would take half of the pop-up
+        val isHeaderInOneRow = isTabletWide || (embeddedInDynamicIsland && isTightHeight && maxWidth >= 480.dp)
         val horizontalPad = when {
             embeddedInDynamicIsland -> 16.dp
             isTabletWide -> 24.dp
@@ -509,9 +533,14 @@ fun LinePickerSheet(
         val sheetTopPadding = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp
         val sheetHeightFraction = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f
         val typingTopSpacer = if (isCompactTypingMode) (if (embeddedInDynamicIsland) 4.dp else 10.dp) else 0.dp
-        val postSearchSpacer = 10.dp
+        // The heading of the lines already has air inside, for the touch area of its button
+        val postSearchSpacer = if (activeTab == PickerTab.LINES) 2.dp else if (embeddedInDynamicIsland) 8.dp else 10.dp
 
         val isExpressive = ToBusThemeTokens.isExpressive
+        // The circle is smaller than its touch area: brought out, so that it ends on the margin of the fields around it
+        val closeButtonModifier = Modifier
+            .offset(x = if (isExpressive) 6.dp else 9.dp)
+            .testTag("close_line_picker_button")
         val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
         val colorScheme = MaterialTheme.colorScheme
         val activeSheetShape = if (isExpressive) ExpressiveSheetTopShape else SheetTopShape
@@ -763,36 +792,38 @@ fun LinePickerSheet(
         }
 
         Column(modifier = sheetContainerModifier) {
-            // Dedicated top grab handle & header — collapses smoothly with spring physics while typing
-            // in Stops tab so the search bar & results get maximum vertical room above the keyboard.
-            AnimatedVisibility(
-                visible = !isCompactTypingMode,
-                enter = if (isReducedMotion) {
-                    EnterTransition.None
-                } else {
-                    expandVertically(animationSpec = if (isExpressive) ExpressiveMotion.defaultSpatial() else spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150))
-                },
-                exit = if (isReducedMotion) {
-                    ExitTransition.None
-                } else {
-                    shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100))
-                },
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (isExpressive || embeddedInDynamicIsland) Modifier else Modifier.background(SheetHeaderTopWash, activeSheetShape),
-                        )
-                        .then(if (embeddedInDynamicIsland) islandHeaderDragModifier else sheetDismissDragModifier)
-                        .padding(
-                            start = horizontalPad,
-                            end = horizontalPad,
-                            top = if (embeddedInDynamicIsland) 2.dp else 12.dp,
-                            bottom = if (embeddedInDynamicIsland) 10.dp else 12.dp,
-                        ),
+            // Standalone modal keeps its full title header; inside the compact Dynamic Island popup,
+            // skip the large title/subtitle block completely so the Linee/Fermate switch sits right
+            // under the grab handle and saves ~68 dp of vertical space.
+            if (!embeddedInDynamicIsland) {
+                AnimatedVisibility(
+                    visible = !isCompactTypingMode,
+                    enter = if (isReducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        expandVertically(animationSpec = if (isExpressive) ExpressiveMotion.defaultSpatial() else spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150))
+                    },
+                    exit = if (isReducedMotion) {
+                        ExitTransition.None
+                    } else {
+                        shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100))
+                    },
                 ) {
-                if (!isInitialSetup && !embeddedInDynamicIsland) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isExpressive) Modifier else Modifier.background(SheetHeaderTopWash, activeSheetShape),
+                            )
+                            .then(sheetDismissDragModifier)
+                            .padding(
+                                start = horizontalPad,
+                                end = horizontalPad,
+                                top = 12.dp,
+                                bottom = 12.dp,
+                            ),
+                    ) {
+                    if (!isInitialSetup) {
                     val isDraggingHeader by remember { derivedStateOf { isDraggingSheet || dragOffsetY > 2f } }
                     val isArmedToDismiss by remember(dismissDistancePx) {
                         derivedStateOf { dragOffsetY >= dismissDistancePx }
@@ -821,11 +852,18 @@ fun LinePickerSheet(
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 10.dp)
-                            .width(handleWidth)
-                            .height(4.dp)
-                            .background(handleColor, CircleShape),
-                    )
+                            .width(120.dp)
+                            .sheetHandleClose(hapticKind = null, onClose = latestOnDismiss)
+                            .padding(bottom = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(handleWidth)
+                                .height(4.dp)
+                                .background(handleColor, CircleShape),
+                        )
+                    }
                 } else {
                     Spacer(modifier = Modifier.height(6.dp))
                 }
@@ -985,15 +1023,7 @@ fun LinePickerSheet(
                             }
                         }
                     }
-                    if (!isInitialSetup) {
-                        GlassCircleIconButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close),
-                            onClick = latestOnDismiss,
-                            hapticKind = null,
-                            modifier = Modifier.testTag("close_line_picker_button"),
-                        )
-                    }
+                }
                 }
                 }
             }
@@ -1016,7 +1046,7 @@ fun LinePickerSheet(
                         modifier = fieldModifier.testTag("line_search_input"),
                         placeholder = {
                             Text(
-                                text = tr("Cerca linea (es. 4, 15, 55, 68, SF2…)", "Search line (e.g. 4, 15, 55, 68, SF2…)"),
+                                text = tr("Cerca linea (es. 4, 68+, STAR 1)", "Search line (e.g. 4, 68+, STAR 1)"),
                                 color = TextTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1129,25 +1159,28 @@ fun LinePickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(sheetDismissDragModifier)
+                    .then(if (embeddedInDynamicIsland) islandHeaderDragModifier else sheetDismissDragModifier)
                     .padding(horizontal = horizontalPad),
             ) {
-                if (isTabletWide) {
+                if (isHeaderInOneRow) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (embeddedInDynamicIsland) 2.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PickerSegmentedToggle(
                             selected = activeTab,
                             onSelect = { activeTab = it },
                             modifier = Modifier
-                                .weight(0.36f)
+                                .weight(if (isTabletWide) 0.36f else 0.42f)
                                 .testTag("picker_mode_segmented_toggle"),
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        searchFieldContent(Modifier.weight(0.64f))
+                        searchFieldContent(Modifier.weight(if (isTabletWide) 0.64f else 0.58f))
                         AnimatedVisibility(
-                            visible = isCompactTypingMode,
+                            // While typing the tablet sheet hides its heading, and the handle with it
+                            visible = isCompactTypingMode && !embeddedInDynamicIsland,
                             enter = if (isReducedMotion) {
                                 EnterTransition.None
                             } else {
@@ -1172,7 +1205,7 @@ fun LinePickerSheet(
                                     contentDescription = stringResource(R.string.cd_close),
                                     onClick = latestOnDismiss,
                                     hapticKind = null,
-                                    modifier = Modifier.testTag("close_line_picker_button"),
+                                    modifier = closeButtonModifier,
                                 )
                             }
                         }
@@ -1192,14 +1225,26 @@ fun LinePickerSheet(
                         },
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            PickerSegmentedToggle(
-                                selected = activeTab,
-                                onSelect = { activeTab = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("picker_mode_segmented_toggle"),
-                            )
-                            Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
+                            if (embeddedInDynamicIsland) {
+                                PickerSegmentedToggle(
+                                    selected = activeTab,
+                                    onSelect = { activeTab = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp)
+                                        .testTag("picker_mode_segmented_toggle"),
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            } else {
+                                PickerSegmentedToggle(
+                                    selected = activeTab,
+                                    onSelect = { activeTab = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("picker_mode_segmented_toggle"),
+                                )
+                                Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
+                            }
                         }
                     }
 
@@ -1209,7 +1254,7 @@ fun LinePickerSheet(
                     ) {
                         searchFieldContent(Modifier.weight(1f))
                         AnimatedVisibility(
-                            visible = isCompactTypingMode,
+                            visible = isCompactTypingMode && !embeddedInDynamicIsland,
                             enter = if (isReducedMotion) {
                                 EnterTransition.None
                             } else {
@@ -1234,15 +1279,27 @@ fun LinePickerSheet(
                                     contentDescription = stringResource(R.string.cd_close),
                                     onClick = latestOnDismiss,
                                     hapticKind = null,
-                                    modifier = Modifier.testTag("close_line_picker_button"),
+                                    modifier = closeButtonModifier,
                                 )
                             }
                         }
                     }
                 }
 
+                FavoriteEditingBar(
+                    isEditing = isEditingLines && activeTab == PickerTab.LINES,
+                    refusedLineCode = refusedLineCode.takeIf { activeTab == PickerTab.LINES },
+                    isReducedMotion = isReducedMotion,
+                    onDone = {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        isEditingLines = false
+                        reorderingLineCode = null
+                        refusedLineCode = null
+                    },
+                )
+
                 AnimatedVisibility(
-                    visible = activeTab == PickerTab.LINES && cleanedLineQuery.isNotEmpty() && !exactMatchExists,
+                    visible = activeTab == PickerTab.LINES && isLineQueryActive && !hasLineResults,
                     enter = if (isReducedMotion) {
                         EnterTransition.None
                     } else {
@@ -1256,38 +1313,14 @@ fun LinePickerSheet(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        val customInteraction = remember { MutableInteractionSource() }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .glassInteractive(customInteraction) {
-                                    latestOnSelectLine(normalizedLineQuery.ifEmpty { cleanedLineQuery })
-                                    latestOnDismiss()
-                                }
-                                .testTag("select_custom_line_button"),
-                            shape = PillShape,
-                            color = primaryAccent,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(
-                                    imageVector = ToBusIcons.vehicleForLine(normalizedLineQuery.ifEmpty { cleanedLineQuery }),
-                                    contentDescription = null,
-                                    tint = onPrimaryAccent,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = onPrimaryAccent,
-                                )
-                            }
-                        }
+                        TrackTypedLineButton(
+                            lineCode = normalizedLineQuery.ifEmpty { cleanedLineQuery },
+                            isProminent = true,
+                            onClick = {
+                                latestOnSelectLine(normalizedLineQuery.ifEmpty { cleanedLineQuery })
+                                latestOnDismiss()
+                            },
+                        )
                     }
                 }
             }
@@ -1435,72 +1468,44 @@ fun LinePickerSheet(
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        val tileStyleCache = rememberLineTileStyleCache()
+                        val tileStyle = rememberLineTileStyle()
                         val fontScale = density.fontScale
-                        val effectiveTileWidth = if (fontScale >= 1.4f) 128.dp else 104.dp
-                        val maxColumns = if (isTabletWide) {
-                            if (fontScale >= 1.4f) 5 else 7
-                        } else {
-                            if (fontScale >= 1.4f) 3 else 5
+                        val contentWidth = maxWidth - horizontalPad * 2
+                        val cardColumns = lineColumnCount(contentWidth, LineTileGap, if (isTabletWide) 200.dp else FavoriteLineCardMinWidth, fontScale, min = 1)
+                        val mediumWidth = rememberLineTileWidth(LineTileSize.MEDIUM, tileStyle)
+                        val compactWidth = rememberLineTileWidth(LineTileSize.COMPACT, tileStyle)
+                        val rowWidth = with(density) { contentWidth.roundToPx() }
+                        val tileGap = with(density) { LineTileGap.roundToPx() }
+                        val areCountsUnavailable = isGlobalLineCountsUpstreamEmpty || areLineCountsUnknown
+
+                        val favoriteTiles = remember(favoriteSummaries, areCountsUnavailable) {
+                            favoriteSummaries.map { lineTileUi(it, areCountsUnavailable) }
                         }
-                        val minColumns = if (fontScale >= 1.4f) 2 else 3
-                        val columnCount = remember(maxWidth, isTabletWide, fontScale) {
-                            ((maxWidth - (horizontalPad * 2) + 10.dp) / effectiveTileWidth)
-                                .toInt()
-                                .coerceIn(minColumns, maxColumns)
+                        // The line on the map comes first even when it is not a favourite: from here it can become one in a tap
+                        val currentTile = remember(selectedLine, favoriteSet, activeByCode, areCountsUnavailable, isLineQueryActive) {
+                            selectedLine.trim().uppercase()
+                                .takeIf { it.isNotEmpty() && it !in favoriteSet && !isLineQueryActive }
+                                ?.let { activeByCode[it] }
+                                ?.let { lineTileUi(it, areCountsUnavailable) }
                         }
-                        val favoriteRows = remember(favoriteSummaries, columnCount, isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown) {
-                            favoriteSummaries.chunked(columnCount).mapIndexed { rowIdx, row ->
-                                val nonLive = row.map {
-                                    GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
-                                }
-                                val labels = row.mapIndexed { idx, item ->
-                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown)
-                                }
-                                LineRowItems(
-                                    key = "fav_row_$rowIdx",
-                                    items = row,
-                                    countLabels = labels,
-                                    isNonLiveFlags = nonLive,
-                                )
+                        val sections = remember(primaryRegularLines, areCountsUnavailable) {
+                            lineSections(primaryRegularLines.map { lineTileUi(it, areCountsUnavailable) })
+                        }
+                        val sectionRows = remember(sections, rowWidth, tileGap, mediumWidth, compactWidth) {
+                            sections.map { section ->
+                                val widthOf = if (section.tileSize == LineTileSize.MEDIUM) mediumWidth else compactWidth
+                                lineTileRows(section.key, section.tiles, rowWidth, tileGap, widthOf)
                             }
                         }
-                        val regularRows = remember(primaryRegularLines, columnCount, isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown) {
-                            primaryRegularLines.chunked(columnCount).map { row ->
-                                val nonLive = row.map {
-                                    GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
-                                }
-                                val labels = row.mapIndexed { idx, item ->
-                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown)
-                                }
-                                LineRowItems(
-                                    key = "reg_row_${row.first().lineCode}",
-                                    items = row,
-                                    countLabels = labels,
-                                    isNonLiveFlags = nonLive,
-                                )
-                            }
-                        }
-                        val inactiveRows = remember(bottomInactiveLines, columnCount, isInactiveExpanded, isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown) {
+                        val restingRows = remember(bottomInactiveLines, rowWidth, tileGap, compactWidth, isInactiveExpanded) {
                             if (!isInactiveExpanded) {
                                 emptyList()
                             } else {
-                                bottomInactiveLines.chunked(columnCount).map { row ->
-                                    val nonLive = row.map {
-                                        GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
-                                    }
-                                    val labels = row.mapIndexed { idx, item ->
-                                        formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown)
-                                    }
-                                    LineRowItems(
-                                        key = "inact_row_${row.first().lineCode}",
-                                        items = row,
-                                        countLabels = labels,
-                                        isNonLiveFlags = nonLive,
-                                    )
-                                }
+                                val resting = bottomInactiveLines.map { lineTileUi(it, areCountsUnavailable = false) }
+                                lineTileRows("resting", resting, rowWidth, tileGap, compactWidth)
                             }
                         }
+
                         val selectAndDismiss = remember(view) {
                             { code: String ->
                                 performLightHaptic(view, LightHapticKind.SELECT_BUS)
@@ -1509,48 +1514,64 @@ fun LinePickerSheet(
                             }
                         }
                         val latestFavoriteSet by rememberUpdatedState(favoriteSet)
-                        val latestCanReorderFavorites by rememberUpdatedState(canReorderFavorites)
-                        val latestReorderingLineCode by rememberUpdatedState(reorderingLineCode)
                         val toggleFavoriteStable = remember(view) {
                             { code: String ->
                                 val wasFav = latestFavoriteSet.contains(code.uppercase())
+                                val isRefused = !wasFav && latestFavoriteSet.size >= ToBusPreferences.MAX_FAVORITE_LINES
                                 performLightHaptic(
                                     view,
-                                    if (!wasFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                    when {
+                                        wasFav -> LightHapticKind.TOGGLE_OFF
+                                        isRefused -> LightHapticKind.ALERT_NOTICE
+                                        else -> LightHapticKind.TOGGLE_ON
+                                    },
                                 )
-                                latestOnToggleFavoriteLine(code)
+                                refusedLineCode = if (isRefused) code else null
+                                if (!isRefused) latestOnToggleFavoriteLine(code)
                             }
                         }
-                        val pickFavoriteForReorder = remember(view) {
-                            { code: String ->
-                                if (latestCanReorderFavorites) {
-                                    val entering = latestReorderingLineCode == null
-                                    performLightHaptic(
-                                        view,
-                                        if (entering) LightHapticKind.TOGGLE_ON else LightHapticKind.TAP_SOFT,
-                                    )
-                                    reorderingLineCode = code.uppercase()
-                                }
-                            }
+                        // Which favourite the arrows move. Its long press also opens the editing
+                        val pickFavoriteToMove = { code: String ->
+                            performLightHaptic(view, if (isEditingLines) LightHapticKind.TAP_SOFT else LightHapticKind.TOGGLE_ON)
+                            isEditingLines = true
+                            if (canReorderFavorites) reorderingLineCode = code.uppercase()
                         }
 
-                        // Pre-chunked LazyColumn cuts lazy subcomposition slots by 3x-5x during flings
-                        // compared to LazyVerticalGrid, keeping scrolling locked at 90/120fps from frame 1.
+                        // Rows prepared in advance: a LazyColumn of rows composes 3-5 times fewer items than a lazy grid
+                        // during a fling, and lets each group have its own number of columns.
+                        val hasNotice = isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()
+                        val favoriteRows = remember(favoriteTiles, cardColumns) { favoriteTiles.chunked(cardColumns) }
+                        val hasEditingHint = favoriteTiles.isNotEmpty() && !isLineQueryActive
+                        val favoritesHeaderIndex = if (hasNotice) 1 else 0
+                        val editingScope = rememberCoroutineScope()
+                        val startAdding: () -> Unit = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            isEditingLines = true
+                            reorderingLineCode = null
+                            // With many favourites the lines to choose from are below the fold: brings them up
+                            val firstSection = favoritesHeaderIndex + 1 + (if (hasEditingHint) 1 else 0) +
+                                (if (currentTile != null) 1 else 0) + favoriteRows.size
+                            editingScope.launch {
+                                withFrameNanos { }
+                                if (isReducedMotion) linesListState.scrollToItem(firstSection) else linesListState.animateScrollToItem(firstSection)
+                            }
+                        }
                         LazyColumn(
                             state = linesListState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(if (embeddedInDynamicIsland) Modifier else Modifier.sinkBelowSheet())
+                                .scrollEdgeFade(linesListState, Orientation.Vertical, start = 18.dp, end = 0.dp)
                                 .testTag("active_lines_grid"),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(LineTileGap),
                             contentPadding = PaddingValues(
                                 start = horizontalPad,
                                 end = horizontalPad,
                                 top = 2.dp,
-                                bottom = if (embeddedInDynamicIsland) 14.dp else 20.dp + navigationBarHeight() + SheetListSink,
+                                bottom = if (embeddedInDynamicIsland) 18.dp else 20.dp + navigationBarHeight() + SheetListSink,
                             ),
                         ) {
-                            if (isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()) {
+                            if (hasNotice) {
                                 item(
                                     key = "upstream_global_counts_notice",
                                     contentType = "upstream_notice",
@@ -1560,113 +1581,153 @@ fun LinePickerSheet(
                                     )
                                 }
                             }
-                            if (favoriteRows.isNotEmpty()) {
-                                val activeReorderCode = reorderingLineCode
-                                val isFavoriteReorderActive = canReorderFavorites && activeReorderCode != null
-                                item(
-                                    key = "header_favorites",
-                                    contentType = "section_header",
-                                ) {
-                                    LineSectionHeader(
-                                        title = tr("Linee preferite", "Favorite lines"),
-                                        count = favoriteSummaries.size,
-                                        isFavoriteHeader = true,
-                                        trailingHint = if (canReorderFavorites) {
-                                            tr("Tieni premuto per ordinare", "Hold to reorder")
-                                        } else {
-                                            null
-                                        },
-                                        isReorderMode = isFavoriteReorderActive,
-                                        onDoneReorder = { reorderingLineCode = null },
+
+                            if (!isLineQueryActive || favoriteTiles.isNotEmpty()) {
+                                item(key = "header_favorites", contentType = "section_header") {
+                                    LineGroupHeader(
+                                        title = tr("Le tue linee", "Your lines"),
+                                        icon = Icons.Rounded.Star,
+                                        detail = null,
+                                        isFavorites = true,
                                         modifier = Modifier.testTag("favorite_lines_section_header"),
-                                    )
-                                }
-                                if (isFavoriteReorderActive) {
-                                    val activeReorderIdx = favoriteOrderMap[activeReorderCode.uppercase()] ?: -1
-                                    if (activeReorderIdx >= 0) {
-                                        item(
-                                            key = "favorite_reorder_bar",
-                                            contentType = "favorite_reorder_bar",
-                                        ) {
-                                            FavoriteLineReorderBar(
-                                                lineCode = activeReorderCode,
-                                                currentIndex = activeReorderIdx,
-                                                totalCount = favoriteCodesNormalized.size,
-                                                onMoveLeft = {
-                                                    moveFavoriteLineByStep(
-                                                        favoriteLines = favoriteCodesNormalized,
-                                                        lineCode = activeReorderCode,
-                                                        delta = -1,
-                                                    )?.let(latestOnReorderFavoriteLines)
-                                                },
-                                                onMoveRight = {
-                                                    moveFavoriteLineByStep(
-                                                        favoriteLines = favoriteCodesNormalized,
-                                                        lineCode = activeReorderCode,
-                                                        delta = 1,
-                                                    )?.let(latestOnReorderFavoriteLines)
-                                                },
-                                                modifier = Modifier.testTag("favorite_reorder_bar"),
-                                            )
+                                    ) {
+                                        if (!isEditingLines && favoriteTiles.isNotEmpty()) {
+                                            EditLinesButton(isEditing = false) {
+                                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                                isEditingLines = true
+                                                reorderingLineCode = null
+                                            }
                                         }
                                     }
                                 }
-                                items(
-                                    items = favoriteRows,
-                                    key = { it.key },
-                                    contentType = { "fav_line_row" },
-                                ) { rowData ->
-                                    LineTileRow(
-                                        row = rowData,
-                                        columnCount = columnCount,
-                                        selectedLine = selectedLine,
-                                        isFavoriteRow = true,
-                                        isInactiveRow = false,
-                                        isGlobalCountsUnavailable = isGlobalLineCountsUpstreamEmpty,
-                                        isReorderMode = isFavoriteReorderActive,
-                                        reorderingLineCode = activeReorderCode,
-                                        favoriteOrderMap = favoriteOrderMap,
-                                        starPath = sharedStarPath,
-                                        starOutlineStroke = sharedStarOutlineStroke,
-                                        styleCache = tileStyleCache,
-                                        onSelectLine = selectAndDismiss,
-                                        onToggleFavorite = toggleFavoriteStable,
-                                        onLongPressFavorite = if (canReorderFavorites) pickFavoriteForReorder else null,
-                                    )
-                                }
-                                if (regularRows.isNotEmpty()) {
-                                    item(
-                                        key = "header_all_lines",
-                                        contentType = "section_header",
-                                    ) {
-                                        LineSectionHeader(
-                                            title = if (collapseZeroCountLines) tr("Tutte le linee attive", "All active lines") else tr("Tutte le linee", "All lines"),
-                                            count = primaryRegularLines.size,
-                                            isFavoriteHeader = false,
-                                            modifier = Modifier.padding(top = 6.dp),
+                            }
+                            if (isEditingLines && hasEditingHint) {
+                                item(key = "favorite_reorder_bar", contentType = "favorite_reorder_bar") {
+                                    val movingCode = reorderingLineCode
+                                    val movingIdx = movingCode?.let { favoriteOrderMap[it.uppercase()] } ?: -1
+                                    if (movingCode != null && movingIdx >= 0) {
+                                        FavoriteLineReorderBar(
+                                            lineCode = movingCode,
+                                            currentIndex = movingIdx,
+                                            totalCount = favoriteCodesNormalized.size,
+                                            onMoveLeft = {
+                                                moveFavoriteLineByStep(
+                                                    favoriteLines = favoriteCodesNormalized,
+                                                    lineCode = movingCode,
+                                                    delta = -1,
+                                                )?.let(latestOnReorderFavoriteLines)
+                                            },
+                                            onMoveRight = {
+                                                moveFavoriteLineByStep(
+                                                    favoriteLines = favoriteCodesNormalized,
+                                                    lineCode = movingCode,
+                                                    delta = 1,
+                                                )?.let(latestOnReorderFavoriteLines)
+                                            },
+                                            modifier = Modifier.testTag("favorite_reorder_bar"),
+                                        )
+                                    } else {
+                                        LinesHint(
+                                            if (canReorderFavorites) {
+                                                tr("Tocca una linea per spostarla, la stella per toglierla.", "Tap a line to move it, its star to remove it.")
+                                            } else {
+                                                tr("Tocca la stella per toglierla.", "Tap the star to remove it.")
+                                            },
                                         )
                                     }
                                 }
                             }
-
+                            if (currentTile != null) {
+                                item(key = "current_line", contentType = "line_card_row") {
+                                    FavoriteLineCard(
+                                        tile = currentTile,
+                                        isSelected = true,
+                                        isFavorite = false,
+                                        isEditing = false,
+                                        isBeingMoved = false,
+                                        orderNumber = null,
+                                        style = tileStyle,
+                                        onClick = { selectAndDismiss(currentTile.lineCode) },
+                                        onLongClick = null,
+                                        onToggleFavorite = { toggleFavoriteStable(currentTile.lineCode) },
+                                        testTag = "current_line_card",
+                                    )
+                                }
+                            }
                             items(
-                                items = regularRows,
-                                key = { it.key },
-                                contentType = { "line_row" },
-                            ) { rowData ->
-                                LineTileRow(
-                                    row = rowData,
-                                    columnCount = columnCount,
-                                    selectedLine = selectedLine,
-                                    isFavoriteRow = false,
-                                    isInactiveRow = false,
-                                    isGlobalCountsUnavailable = isGlobalLineCountsUpstreamEmpty,
-                                    starPath = sharedStarPath,
-                                    starOutlineStroke = sharedStarOutlineStroke,
-                                    styleCache = tileStyleCache,
-                                    onSelectLine = selectAndDismiss,
-                                    onToggleFavorite = toggleFavoriteStable,
-                                )
+                                items = favoriteRows,
+                                key = { row -> "fav_row_${row.first().lineCode}" },
+                                contentType = { "line_card_row" },
+                            ) { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(LineTileGap),
+                                ) {
+                                    for (tile in row) {
+                                        FavoriteLineCard(
+                                            tile = tile,
+                                            isSelected = tile.lineCode.equals(selectedLine, ignoreCase = true),
+                                            isFavorite = true,
+                                            isEditing = isEditingLines,
+                                            isBeingMoved = tile.lineCode.equals(reorderingLineCode, ignoreCase = true),
+                                            orderNumber = favoriteOrderMap[tile.lineCode.uppercase()]?.plus(1)?.takeIf { canReorderFavorites },
+                                            style = tileStyle,
+                                            onClick = {
+                                                if (isEditingLines) pickFavoriteToMove(tile.lineCode) else selectAndDismiss(tile.lineCode)
+                                            },
+                                            onLongClick = { pickFavoriteToMove(tile.lineCode) },
+                                            onToggleFavorite = { toggleFavoriteStable(tile.lineCode) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    val holes = cardColumns - row.size
+                                    val hasAddButton = holes > 0 && !isEditingLines && !isLineQueryActive
+                                    if (hasAddButton) {
+                                        AddFavoriteLineButton(isCard = true, style = tileStyle, onClick = startAdding, modifier = Modifier.weight(1f))
+                                    }
+                                    repeat(if (hasAddButton) holes - 1 else holes) { Spacer(modifier = Modifier.weight(1f)) }
+                                }
+                            }
+                            if (!isEditingLines && !isLineQueryActive && favoriteTiles.size % cardColumns == 0) {
+                                item(key = "add_favorite_line", contentType = "add_favorite_line") {
+                                    AddFavoriteLineButton(isCard = false, style = tileStyle, onClick = startAdding)
+                                }
+                            }
+
+                            sections.forEachIndexed { sectionIndex, section ->
+                                item(key = "header_${section.key}", contentType = "section_header") {
+                                    LineGroupHeader(
+                                        title = section.title,
+                                        icon = section.icon,
+                                        detail = runningLinesLabel(
+                                            count = section.tiles.count { (it.runningCount ?: 0) > 0 },
+                                            isRest = !isEditingLines && favoriteTiles.any { favorite ->
+                                                (favorite.runningCount ?: 0) > 0 && section.tiles.any { it.category == favorite.category }
+                                            },
+                                        ),
+                                        isFavorites = false,
+                                        modifier = Modifier
+                                            .padding(top = 8.dp)
+                                            .testTag("line_section_${section.key}"),
+                                    )
+                                }
+                                items(
+                                    items = sectionRows[sectionIndex],
+                                    key = { it.key },
+                                    contentType = { section.tileSize },
+                                ) { row ->
+                                    LineTilesRow(
+                                        row = row,
+                                        size = section.tileSize,
+                                        selectedLine = selectedLine,
+                                        favoriteCodes = favoriteSet,
+                                        isEditing = isEditingLines,
+                                        isResting = false,
+                                        style = tileStyle,
+                                        onSelectLine = selectAndDismiss,
+                                        onToggleFavorite = toggleFavoriteStable,
+                                    )
+                                }
                             }
 
                             if (bottomInactiveLines.isNotEmpty()) {
@@ -1682,29 +1743,36 @@ fun LinePickerSheet(
                                             showInactiveLines = !isInactiveExpanded
                                         },
                                         modifier = Modifier
-                                            .padding(top = if (regularRows.isNotEmpty() || favoriteRows.isNotEmpty()) 10.dp else 2.dp)
+                                            .padding(top = 10.dp)
                                             .testTag("inactive_lines_section_toggle"),
                                     )
                                 }
-                                if (inactiveRows.isNotEmpty()) {
-                                    items(
-                                        items = inactiveRows,
-                                        key = { it.key },
-                                        contentType = { "inactive_line_row" },
-                                    ) { rowData ->
-                                        LineTileRow(
-                                            row = rowData,
-                                            columnCount = columnCount,
-                                            selectedLine = selectedLine,
-                                            isFavoriteRow = false,
-                                            isInactiveRow = true,
-                                            starPath = sharedStarPath,
-                                            starOutlineStroke = sharedStarOutlineStroke,
-                                            styleCache = tileStyleCache,
-                                            onSelectLine = selectAndDismiss,
-                                            onToggleFavorite = toggleFavoriteStable,
-                                        )
-                                    }
+                                items(
+                                    items = restingRows,
+                                    key = { it.key },
+                                    contentType = { LineTileSize.COMPACT },
+                                ) { row ->
+                                    LineTilesRow(
+                                        row = row,
+                                        size = LineTileSize.COMPACT,
+                                        selectedLine = selectedLine,
+                                        favoriteCodes = favoriteSet,
+                                        isEditing = isEditingLines,
+                                        isResting = true,
+                                        style = tileStyle,
+                                        onSelectLine = selectAndDismiss,
+                                        onToggleFavorite = toggleFavoriteStable,
+                                    )
+                                }
+                            }
+                            if (isLineQueryActive && !exactMatchExists) {
+                                item(key = "track_typed_line", contentType = "track_typed_line") {
+                                    TrackTypedLineButton(
+                                        lineCode = normalizedLineQuery.ifEmpty { cleanedLineQuery },
+                                        isProminent = false,
+                                        onClick = { selectAndDismiss(normalizedLineQuery.ifEmpty { cleanedLineQuery }) },
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    )
                                 }
                             }
                         }

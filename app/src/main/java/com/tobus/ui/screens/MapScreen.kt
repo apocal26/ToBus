@@ -2,6 +2,9 @@ package com.tobus.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,12 +49,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tobus.CompactDockHeight
+import com.tobus.computeCompactDockHeight
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.model.CameraState
@@ -89,6 +95,7 @@ internal fun MapScreen(
     showStartupOverlay: Boolean = false,
     isMapReady: Boolean = true,
     bottomNavClearance: Dp,
+    isDockPickerOpen: Boolean = false,
     fleetSnapshot: MapFleetSnapshot? = null,
     onCameraChange: (CameraState) -> Unit,
     onViewportSizeChange: (Int, Int) -> Unit,
@@ -519,43 +526,51 @@ internal fun MapScreen(
             }
         }
 
-        MapScreenTopBar(
-            uiState = uiState,
-            pollProgressFlow = pollProgressFlow,
-            isForegroundActive = isForegroundActive,
-            isLightBasemap = isLightBasemap,
-            isWideScreen = isWideScreen,
-            isInspectingCard = hasOpenCard,
-            activeReliableCount = activeReliableCount,
-            depotCount = depotCount,
-            offRouteCount = offRouteCount,
-            staleOrStuckCount = staleOrStuckCount,
-            directionTermini = directionTermini,
-            focusedDirectionFilter = focusedDirectionFilter,
-            onCycleDirectionFilter = {
-                focusedDirectionFilter = when (focusedDirectionFilter) {
-                    null -> 0
-                    0 -> 1
-                    else -> null
-                }
-            },
-            onOpenLinePicker = onOpenLinePicker,
-            onOpenStopSearch = onOpenStopSearch,
-            showMapHint = isMapHintPending && canShowMapHint && isMapHintDue,
-            onDismissMapHint = {
-                preferences.setMapHintPending(false)
-                isMapHintPending = false
-            },
-            showSourceCount = showSourceCount,
-            onSelectLine = onSelectLine,
-            onOpenAlertsDialog = { showAlertsDialog = true },
-            onUserLocationTap = handleUserLocationTap,
-            onRefresh = onRefresh,
-            onOpenFavoriteStop = handleOpenFavoriteStop,
-            onOpenUpdateDialog = onOpenUpdateDialog,
-            onDismissUpdateBanner = onDismissUpdateBanner,
-            topToastSlot = topToastSlot,
+        // With the keyboard up the pop-up of the dock reaches over these buttons, and their edges stuck out from behind it
+        val topBarAlpha by animateFloatAsState(
+            targetValue = if (isDockPickerOpen) 0f else 1f,
+            animationSpec = if (LocalToBusReducedMotion.current) snap() else tween(if (isDockPickerOpen) 130 else 220),
+            label = "top_bar_under_picker",
         )
+        Box(modifier = Modifier.graphicsLayer { alpha = topBarAlpha }) {
+            MapScreenTopBar(
+                uiState = uiState,
+                pollProgressFlow = pollProgressFlow,
+                isForegroundActive = isForegroundActive,
+                isLightBasemap = isLightBasemap,
+                isWideScreen = isWideScreen,
+                isInspectingCard = hasOpenCard,
+                activeReliableCount = activeReliableCount,
+                depotCount = depotCount,
+                offRouteCount = offRouteCount,
+                staleOrStuckCount = staleOrStuckCount,
+                directionTermini = directionTermini,
+                focusedDirectionFilter = focusedDirectionFilter,
+                onCycleDirectionFilter = {
+                    focusedDirectionFilter = when (focusedDirectionFilter) {
+                        null -> 0
+                        0 -> 1
+                        else -> null
+                    }
+                },
+                onOpenLinePicker = onOpenLinePicker,
+                onOpenStopSearch = onOpenStopSearch,
+                showMapHint = isMapHintPending && canShowMapHint && isMapHintDue,
+                onDismissMapHint = {
+                    preferences.setMapHintPending(false)
+                    isMapHintPending = false
+                },
+                showSourceCount = showSourceCount,
+                onSelectLine = onSelectLine,
+                onOpenAlertsDialog = { showAlertsDialog = true },
+                onUserLocationTap = handleUserLocationTap,
+                onRefresh = onRefresh,
+                onOpenFavoriteStop = handleOpenFavoriteStop,
+                onOpenUpdateDialog = onOpenUpdateDialog,
+                onDismissUpdateBanner = onDismissUpdateBanner,
+                topToastSlot = topToastSlot,
+            )
+        }
 
         val visibleOutage: GttDataOutageReport? = uiState.gttDataOutage?.takeUnless { uiState.isGttOutageDismissed }
 
@@ -758,10 +773,14 @@ internal fun MapScreen(
             // Smartphone Compact Layout:
             // - Inspector cards morph directly out of FloatingGlassBottomBar (in MainActivity / CompactDynamicIslandDockAndInspector).
             // - Active bus chips float above the dock bar and tuck cleanly down out of the way as the Dynamic Island expands.
+            // The dock grows with the text, and so do the chips above it: what stands on them moves up by as much
+            val compactFontScale = LocalDensity.current.fontScale
+            val dockGrowth = computeCompactDockHeight(compactFontScale) - CompactDockHeight
+            val chipGrowth = 16.dp * (compactFontScale - 1f).coerceAtLeast(0f)
             val hasCompactChipsOrStatus = sortedVehicles.isNotEmpty() || uiState.settings.hasSelectedLine
             val isReducedMotionCompact = LocalToBusReducedMotion.current
             AnimatedVisibility(
-                visible = !isInspectingCard,
+                visible = !isInspectingCard && !isDockPickerOpen,
                 enter = if (isReducedMotionCompact) {
                     EnterTransition.None
                 } else {
@@ -779,7 +798,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 66.dp),
+                    .padding(bottom = 66.dp + dockGrowth),
             ) {
                 ActiveBusChipsBar(
                     sortedVehicles = sortedVehicles,
@@ -803,7 +822,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 126.dp),
+                    .padding(bottom = 126.dp + dockGrowth + chipGrowth),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (bottomToastSlot != null) {
@@ -817,7 +836,7 @@ internal fun MapScreen(
                     }
                 }
                 AnimatedVisibility(
-                    visible = !isInspectingCard,
+                    visible = !isInspectingCard && !isDockPickerOpen,
                     enter = if (isReducedMotionCompact) EnterTransition.None else fadeIn(tween(180, delayMillis = 90)),
                     exit = if (isReducedMotionCompact) ExitTransition.None else fadeOut(tween(110)),
                     modifier = Modifier.fillMaxWidth(),
@@ -856,12 +875,12 @@ internal fun MapScreen(
             // Tuck map attribution directly above the bus chips (or above the dock if no chips) so it
             // stays 100% legible and tappable without wasting a 24 dp dead band between dock and chips.
             val attributionBottomPadding = if (hasCompactChipsOrStatus) {
-                (bottomNavClearance + 38.dp).coerceAtLeast(108.dp)
+                (bottomNavClearance + 38.dp).coerceAtLeast(108.dp) + dockGrowth + chipGrowth
             } else {
-                (bottomNavClearance - 4.dp).coerceAtLeast(64.dp)
+                (bottomNavClearance - 4.dp).coerceAtLeast(64.dp) + dockGrowth
             }
             AnimatedVisibility(
-                visible = !isInspectingCard && isForegroundActive && !showStartupOverlay,
+                visible = !isInspectingCard && !isDockPickerOpen && isForegroundActive && !showStartupOverlay,
                 enter = if (isReducedMotionCompact) EnterTransition.None else fadeIn(tween(180, delayMillis = 105)),
                 exit = if (isReducedMotionCompact) ExitTransition.None else fadeOut(tween(100)),
                 modifier = Modifier

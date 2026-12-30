@@ -168,7 +168,6 @@ class PolishContrastAndMotionRegressionTest {
                         maxAvailableHeight = 800.dp,
                         onSelectDestination = { isMapTab = it == AppDestination.MAP },
                         onOpenLinePicker = {},
-                        onOpenStopSearch = {},
                         onRecenterBus = {},
                         onCloseBus = {},
                         onSwitchToLine = {},
@@ -190,10 +189,6 @@ class PolishContrastAndMotionRegressionTest {
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertContentDescriptionContains("68+", substring = true)
-            composeRule.onNodeWithTag("dock_stop_search_button")
-                .assertIsDisplayed()
-                .assertWidthIsAtLeast(48.dp)
-                .assertHeightIsAtLeast(48.dp)
             composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
@@ -436,7 +431,6 @@ class PolishContrastAndMotionRegressionTest {
                             maxAvailableHeight = 800.dp,
                             onSelectDestination = { selected = it },
                             onOpenLinePicker = {},
-                            onOpenStopSearch = {},
                             onRecenterBus = {},
                             onCloseBus = {},
                             onSwitchToLine = {},

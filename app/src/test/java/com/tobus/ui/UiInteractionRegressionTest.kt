@@ -1,5 +1,16 @@
 package com.tobus.ui
 
+import com.tobus.ui.glass.LocalToBusReducedMotion
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import com.tobus.data.preferences.ToBusPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -17,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -164,7 +176,7 @@ class UiInteractionRegressionTest {
     }
 
     @Test
-    fun linePickerSheet_tilesCentered_tapSelectsLine_starTogglesFavorite_andGridScrolls() {
+    fun linePickerSheet_tilesCentered_tapSelectsLine_editingTogglesFavorite_andGridScrolls() {
         val lines = (1..45).map { idx ->
             LineSummary(
                 lineCode = idx.toString(),
@@ -196,7 +208,7 @@ class UiInteractionRegressionTest {
 
         composeRule.waitForIdle()
 
-        // 1. Tile layout: height >= 74dp and line number centered vertically (not jammed at top edge!)
+        // 1. Tile layout: big enough for a finger, with the line number inside it and not jammed at the top edge
         val tileBounds = composeRule.onNodeWithTag("line_tile_1", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val titleBounds = composeRule.onNode(
             androidx.compose.ui.test.hasText("1") and
@@ -204,18 +216,29 @@ class UiInteractionRegressionTest {
             useUnmergedTree = true,
         ).getUnclippedBoundsInRoot()
         val tileHeight = tileBounds.bottom - tileBounds.top
-        assertTrue("Line tile height must be at least 74dp (was $tileHeight)", tileHeight >= 73.dp)
+        val tileWidth = tileBounds.right - tileBounds.left
+        assertTrue("Line tile must be at least 48dp each way (was $tileWidth x $tileHeight)", tileHeight >= 48.dp && tileWidth >= 48.dp)
         val topMargin = titleBounds.top - tileBounds.top
-        assertTrue(
-            "Line title must be vertically centered inside tile, not pinned to top edge (topMargin=$topMargin)",
-            topMargin >= 10.dp,
-        )
+        assertTrue("Line title pinned to the top edge (topMargin=$topMargin)", topMargin >= 5.dp)
 
-        // 2. Tapping the star toggles favorite ONLY (must NOT select line)
-        composeRule.onNodeWithTag("favorite_line_toggle_1", useUnmergedTree = true).performClick()
+        // 2. No stars at rest. While editing a tap on the tile toggles the favorite ONLY (must NOT select the line)
+        composeRule.onNodeWithTag("favorite_line_toggle_1", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_lines_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("favorite_line_toggle_1", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("line_tile_1").performClick()
         composeRule.waitForIdle()
         assertEquals("1", toggledFavorite)
-        assertNull("Tapping star must not select line", selectedLine)
+        assertNull("Adding a favorite must not select the line", selectedLine)
+        composeRule.onNodeWithTag("done_reorder_favorites_button").performClick()
+        composeRule.waitForIdle()
+
+        // A long press does the same without entering the editing
+        toggledFavorite = null
+        composeRule.onNodeWithTag("line_tile_2").performTouchInput { longClick(durationMillis = 800L) }
+        composeRule.waitForIdle()
+        assertEquals("2", toggledFavorite)
+        assertNull(selectedLine)
 
         // 3. Scrolling active_lines_grid must smoothly advance to bottom lines
         composeRule.onNodeWithTag("active_lines_grid", useUnmergedTree = true).performTouchInput {
@@ -385,5 +408,57 @@ class UiInteractionRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_draggable_ticket", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).assertExists()
+    }
+
+    /** The only way to save a line used to be a long press, found by chance (30/12). */
+    @Test
+    fun linePicker_addLineIsVisible_fillsTheStarAndRefusesOverTheLimitOutLoud() {
+        AppLocale.setTestLocaleOverride(true)
+        val limit = ToBusPreferences.MAX_FAVORITE_LINES
+        val codes = (1..20).map { it.toString() }
+        var favorites by mutableStateOf(codes.take(limit - 1))
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme {
+                    LinePickerSheet(
+                        selectedLine = "1",
+                        activeLines = codes.map { LineSummary(it, setOf(it), 3) },
+                        favoriteLines = favorites,
+                        stopSearchResults = emptyList(),
+                        isLoadingStopIndex = false,
+                        userLocation = null,
+                        onSelectLine = {},
+                        onToggleFavoriteLine = { favorites = if (it in favorites) favorites - it else listOf(it) + favorites },
+                        onSearchStops = {},
+                        onSelectStop = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("active_lines_grid").performScrollToNode(hasTestTag("add_favorite_line_button"))
+        composeRule.onNodeWithTag("add_favorite_line_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("done_reorder_favorites_button").assertIsDisplayed()
+
+        fun tapInList(code: String) {
+            composeRule.onNodeWithTag("active_lines_grid").performScrollToNode(hasTestTag("line_tile_$code"))
+            composeRule.onNodeWithTag("line_tile_$code").performClick()
+            composeRule.waitForIdle()
+        }
+        tapInList("19")
+        assertEquals(limit, favorites.size)
+        // Still under the finger, now offering the opposite
+        composeRule.onNodeWithTag("listed_favorite_19").assertIsDisplayed().assertContentDescriptionEquals("Rimuovi linea 19 dalle preferite")
+
+        val full = favorites
+        tapInList("20")
+        assertEquals("Over the limit nothing is added and nothing pushed out", full, favorites)
+        composeRule.onNodeWithTag("favorite_editing_message").assertTextContains("il massimo", substring = true)
+
+        composeRule.onNodeWithTag("done_reorder_favorites_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("done_reorder_favorites_button").assertDoesNotExist()
+        AppLocale.setTestLocaleOverride(null)
     }
 }

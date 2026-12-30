@@ -8,12 +8,15 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 
 - [ ] **Cold start**: aprire l'app da zero; verificare che la mappa si centri su Torino senza scatti e che i tracciati/fermate si carichino correttamente.
 - [ ] **Cambio linea**: aprire il selettore linee, cercare una linea (es. `4`, `15`, `55`, `VE1`) e verificare che tracciato, fermate e mezzi live si aggiornino.
+- [ ] **Scelta della linea**: la pillola in basso apre un'unica finestra con Linee e Fermate. In alto *Le tue linee*, poi metro e tram, bus, notturne, extraurbane e in fondo le linee senza mezzi ora. Le preferite mostrano il loro mezzo, e si muove solo quello della linea scelta. *Aggiungi linea* porta all'elenco: ogni tocco riempie o svuota la stella e la linea resta al suo posto; la barra con *Fine* resta ferma mentre si scorre. *Modifica* sposta e toglie. Con 12 linee salvate la tredicesima è rifiutata con un messaggio e nessuna sparisce. Tenere premuta una linea è la via rapida. Il tasto indietro esce prima dalla modifica e poi dalla finestra.
+- [ ] **Finestre con la maniglia** (linee e fermate, fermata, mezzo, orari): non hanno la X; si chiudono trascinando, toccando fuori, con indietro e toccando la maniglia, che TalkBack legge come "Chiudi". Le schermate intere e gli editor tengono la X.
+- [ ] **Linea che non è in elenco**: scrivere `16`: escono 16CD e 16CS, e l'offerta di seguire la "16" resta piccola in fondo; scrivere un codice che non trova niente: diventa il pulsante principale.
 - [ ] **Ricerca fermate**: cercare una fermata sia per nome (es. `Porta Nuova`) sia per numero palina (es. `#317`), aprire la scheda passaggi e controllare distinzione tra passaggi **Live** e **Stimati**.
 - [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare matricola, capolinea e stato; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
 - [ ] **Due direzioni**: aprire una linea in cui andata e ritorno passano sulla stessa via; verificare che le due linee siano affiancate e non sovrapposte.
 - [ ] **Percorso**: cambiando linea il tracciato si disegna da un capolinea all'altro; da vicino le frecce indicano il verso e stanno al centro della linea; i nomi di vie e quartieri restano leggibili sopra il percorso.
 - [ ] **Luoghi sulla mappa**: con tutta la città sullo schermo pochi luoghi, avvicinandosi compaiono gli altri; stazioni, metro, ospedali, università, musei e stadi hanno simboli diversi, nei quattro stili di mappa.
-- [ ] **Cerca fermata**: il pulsante in alto apre la ricerca; nella scheda fermata **Orari** è visibile accanto a ogni linea.
+- [ ] **Cerca fermata**: sul telefono è nella finestra della pillola in basso, su tablet anche il pulsante in alto la apre; nella scheda fermata **Orari** è visibile accanto a ogni linea.
 - [ ] **Deviazione disegnata** (solo a funzione accesa, vedi `DEVIAZIONI.md`): aprire una linea deviata; verificare percorso normale e "percorso stimato", fermate saltate con la ✕, fermate mai provate con il "?", mai la parola "servita" senza che lo dica GTT; toccando una fermata si apre il perché.
 - [ ] **Ritorno della rete**: attivare la modalità aereo per 30 secondi con una linea aperta; tolta la modalità aereo, verificare che mezzi e fermata si aggiornino da soli in pochi secondi senza toccare nulla.
 - [ ] **Rete persa con la mappa aperta**: modalità aereo per 90 secondi; dopo circa un minuto la pillola in alto deve dire di quanti minuti fa sono le posizioni e comparire l'avviso sulla connessione; tolta la modalità aereo, torna "In diretta".
@@ -31,6 +34,10 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Interruttori**: trascinare gli interruttori; verificare che si accendano e si spengano anche trascinando.
 - [ ] **Tessera in fondo alle Impostazioni**: scorrere oltre il fondo; verificare che la tessera si giri, dica "Non è un titolo di viaggio", mostri le curiosità e che chiudendola esca verso il basso.
 - [ ] **Palette colori**: cambiare tra `Classico`, `Smeraldo`, `Corallo` e `Cobalto` e verificare che si aggiornino coerentemente UI, tracciati su mappa, schermata Impostazioni e widget Home.
+- [ ] **Bordi degli elenchi che scorrono**: nella scheda Fermate, filtri, ricerche recenti e fermate preferite sfumano al bordo della finestra, senza tagli netti, e le schede si fermano allineate al margine; con una sola fermata preferita la scheda occupa tutta la larghezza.
+- [ ] **Pieghevole in formato passaporto** (Z Fold8: fuori 1248×1972, dentro 1848×2448 nei due versi): linee e fermate usano la larghezza, niente testo tagliato; aprendo e chiudendo il telefono la schermata si adatta.
+- [ ] **Barra in basso con testo grande** (1.6 e 2.0): pillola e ingranaggio crescono insieme, i pallini delle preferite non toccano le scritte, i mezzi e i crediti della mappa non finiscono sotto la barra.
+- [ ] **Scelta della linea su tablet e con il telefono in orizzontale**: selettore e ricerca stanno sulla stessa riga; su tablet le colonne aumentano e la pillola resta in alto a sinistra.
 - [ ] **Rotazione e schermo ridotto**: ruotare il telefono o aprire in split-screen; verificare che fogli inferiori e controlli restino utilizzabili senza tagli.
 - [ ] **Crediti e licenze**: in fondo a Impostazioni aprire **Crediti, fonti dati e licenze**, verificare i testi (IT e EN) e che i link esterni aprano il browser.
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,11 +62,12 @@ import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.components.LineRowItems
-import com.tobus.ui.components.LineSectionHeader
-import com.tobus.ui.components.LineTileRow
+import com.tobus.ui.components.EditLinesButton
+import com.tobus.ui.components.FavoriteLineCard
+import com.tobus.ui.components.LineGroupHeader
 import com.tobus.ui.components.WidgetMapConfigStep
-import com.tobus.ui.components.buildSharedStarPath
+import com.tobus.ui.components.lineTileUi
+import com.tobus.ui.components.rememberLineTileStyle
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
@@ -822,46 +823,38 @@ class MaterialExpressiveStyleTest {
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight-xxhdpi")
     fun expressiveLinePickerReorderMode_rendersCleanlyAndCallsDone() {
         var doneClicked = false
-        val favoritesRow = LineRowItems(
-            key = "fav_row_0",
-            items = listOf(
-                LineSummary(lineCode = "4", rawRouteIds = setOf("4U"), activeVehicleCount = 6),
-                LineSummary(lineCode = "15", rawRouteIds = setOf("15U"), activeVehicleCount = 4),
-            ),
-        )
+        val tiles = listOf(
+            LineSummary(lineCode = "4", rawRouteIds = setOf("4U"), activeVehicleCount = 6),
+            LineSummary(lineCode = "15", rawRouteIds = setOf("15U"), activeVehicleCount = 4),
+        ).map { lineTileUi(it, areCountsUnavailable = false) }
 
         composeRule.setContent {
             CompositionLocalProvider(LocalToBusReducedMotion provides true) {
                 ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
-                    val starPath = buildSharedStarPath(32f, 6.8f)
-                    val starStroke = Stroke(width = 1.25f)
+                    val tileStyle = rememberLineTileStyle()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        LineSectionHeader(
-                            title = "Preferite",
-                            count = 2,
-                            isFavoriteHeader = true,
-                            isReorderMode = true,
-                            onDoneReorder = { doneClicked = true },
-                        )
-                        LineTileRow(
-                            row = favoritesRow,
-                            columnCount = 2,
-                            selectedLine = "4",
-                            isFavoriteRow = true,
-                            isInactiveRow = false,
-                            isReorderMode = true,
-                            reorderingLineCode = "4",
-                            favoriteOrderMap = mapOf("4" to 0, "15" to 1),
-                            starPath = starPath,
-                            starOutlineStroke = starStroke,
-                            onSelectLine = {},
-                            onToggleFavorite = {},
-                        )
+                        LineGroupHeader(title = "Le tue linee", icon = Icons.Rounded.Star, detail = null, isFavorites = true) {
+                            EditLinesButton(isEditing = true) { doneClicked = true }
+                        }
+                        tiles.forEachIndexed { index, tile ->
+                            FavoriteLineCard(
+                                tile = tile,
+                                isSelected = index == 0,
+                                isFavorite = true,
+                                isEditing = true,
+                                isBeingMoved = index == 0,
+                                orderNumber = index + 1,
+                                style = tileStyle,
+                                onClick = {},
+                                onLongClick = {},
+                                onToggleFavorite = {},
+                            )
+                        }
                     }
                 }
             }

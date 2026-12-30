@@ -33,6 +33,12 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 ## Interfaccia
 
 - Due stili, `LIQUID_GLASS` e `MATERIAL_EXPRESSIVE`: ogni modifica a grafica, vetro, mappa o animazioni va **obbligatoriamente installata e guardata davvero sull'emulatore** (`../ToBus-Tools`: `./tobus emulatore accendi`, `installa`, `aspetto`, `foto` o registrazione schermo, aprendo le immagini/video con i propri occhi — mai fidarsi solo del codice o dei test) in entrambi gli stili, chiaro e scuro, con testo grande.
+- Un redesign non è finito con la foto del caso comodo. Guardare anche: testo a 1.6 e 2.0, schermo stretto (344 dp), telefono in orizzontale, tablet in verticale e in orizzontale, pieghevole largo (1848×2448 e 1248×1972 a 420 dpi), tastiera aperta, nessuna e molte preferite, elenco scorso a metà, nome lungo (`STAR 1`, `16CS`), dati assenti, inglese.
+- Un elenco che scorre in orizzontale non si taglia di netto al bordo di una finestra: `Modifier.scrollEdgeFade`. Le misure fisse (52 dp) accanto a testo che cresce vanno fatte crescere con lui.
+- Elementi di importanza diversa non hanno tutti lo stesso aspetto: prima ciò che la persona usa ogni giorno, poi il resto, più piccolo.
+- Il materiale è quello dello stile: vetro in `LIQUID_GLASS`, superfici tonali piatte in `MATERIAL_EXPRESSIVE`. Niente rilievi inventati per una sola schermata, e cose dello stesso tipo (tram e bus) hanno la stessa superficie. Si muove un elemento alla volta.
+- Un gesto nascosto (tenere premuto) è solo una scorciatoia: la stessa azione deve avere un pulsante visibile. Un limite raggiunto si dice, non si applica in silenzio. Un numero senza parola accanto non si capisce.
+- Le finestre con la maniglia non hanno la X (`LocalClosesFromHandle`, `sheetHandleClose`); schermate intere ed editor sì.
 - Ogni testo passa da `tr("italiano", "English")`. Il nome di una linea passa da `lineDisplayName`.
 - Molle, vetro, Dynamic Island e aptica non si tolgono. A schermo fermo niente deve ridisegnare.
 

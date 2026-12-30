@@ -130,7 +130,6 @@ class LargeTextLabelsTest {
                     maxAvailableHeight = 640.dp,
                     onSelectDestination = {},
                     onOpenLinePicker = {},
-                    onOpenStopSearch = {},
                     onRecenterBus = {},
                     onCloseBus = {},
                     onSwitchToLine = {},
@@ -144,12 +143,9 @@ class LargeTextLabelsTest {
         }
         val linePill = composeRule.onNodeWithTag("open_line_picker_pill", useUnmergedTree = true)
             .assertIsDisplayed().getUnclippedBoundsInRoot()
-        val searchBtn = composeRule.onNodeWithTag("dock_stop_search_button", useUnmergedTree = true)
-            .assertIsDisplayed().getUnclippedBoundsInRoot()
         val settingsBtn = composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}", useUnmergedTree = true)
             .assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue("Search button must sit to the right of line zone", searchBtn.left >= linePill.right - 2.dp)
-        assertTrue("Detached settings circle must be physically separated from search button", settingsBtn.left > searchBtn.right)
+        assertTrue("Detached settings circle must be physically separated from line pill", settingsBtn.left > linePill.right)
         assertTrue("Settings circle must fit within 360dp screen", settingsBtn.right <= 360.dp)
     }
 

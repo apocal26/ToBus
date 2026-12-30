@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,7 +102,7 @@ internal sealed interface MapInspectorTarget {
 
 /**
  * Compact smartphone host unifying the contextual two-island bottom dock
- * (`[Line + Stop Search] (Settings)` on Map, `[Map] (Settings active)` on Settings)
+ * (`[Line] (Settings)` on Map, where the line opens both lines and stops, `[Map] (Settings active)` on Settings)
  * and the map bus/stop inspector pop-up into a single Dynamic Island morphing shell.
  */
 @Composable
@@ -115,7 +116,6 @@ internal fun CompactDynamicIslandDockAndInspector(
     maxAvailableHeight: Dp,
     onSelectDestination: (AppDestination) -> Unit,
     onOpenLinePicker: () -> Unit,
-    onOpenStopSearch: () -> Unit,
     onRecenterBus: (BusVehicle) -> Unit,
     onCloseBus: () -> Unit,
     onSwitchToLine: (String) -> Unit,
@@ -140,6 +140,7 @@ internal fun CompactDynamicIslandDockAndInspector(
     val view = LocalView.current
     val density = LocalDensity.current
     val pillSwipeOffsetPx = remember { mutableFloatStateOf(0f) }
+    val dockInteractionSource = remember { MutableInteractionSource() }
 
     val stickyBusDirRef = remember {
         object {
@@ -358,6 +359,9 @@ internal fun CompactDynamicIslandDockAndInspector(
             trailingIslandGap = DetachedSettingsIslandGap,
             isTrailingIslandTucked = isPickerMorphActive,
             externalSwipeOffsetPx = { if (isMapTabActive) pillSwipeOffsetPx.floatValue else 0f },
+            dockInteractionSource = dockInteractionSource,
+            // Closing the picker vibrates by itself
+            handleTapHaptic = if (renderedTarget is MapInspectorTarget.LinePicker) null else LightHapticKind.SHEET_CLOSE,
             shellAlphaMultiplier = shellAlphaMultiplier,
             shellScaleMultiplier = shellScaleMultiplier,
             shellOffsetYPx = shellOffsetYPx,
@@ -428,13 +432,14 @@ internal fun CompactDynamicIslandDockAndInspector(
                             visibleOutage = visibleOutage,
                             enabled = isDockInteractive && !isPickerMorphActive,
                             onOpenLinePicker = onOpenLinePicker,
-                            onOpenStopSearch = onOpenStopSearch,
                             onSelectLine = onSwitchToLine,
                             onSwipeOffsetChanged = { pillSwipeOffsetPx.floatValue = it },
+                            interactionSource = dockInteractionSource,
                         )
                     } else {
                         SettingsReturnToMapPillContent(
                             enabled = isDockInteractive,
+                            interactionSource = dockInteractionSource,
                             onReturnToMap = { onSelectDestination(AppDestination.MAP) },
                         )
                     }

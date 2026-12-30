@@ -20,9 +20,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,8 +85,6 @@ import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
-import com.tobus.ui.expressive.expressiveDefaultEffects
-import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
@@ -359,16 +356,17 @@ internal fun LineSelectorPillContent(
     fleetSummary: LineFleetSummary,
     showSourceCount: Boolean,
     onOpenLinePicker: () -> Unit,
-    onOpenStopSearch: (() -> Unit)?,
     onSelectLine: (String) -> Unit,
     enabled: Boolean = true,
     visibleOutage: GttDataOutageReport? = null,
     onSwipeOffsetChanged: ((Float) -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
+    val view = LocalView.current
     val localSwipeOffset = remember { Animatable(0f) }
     var lastSwipeDirection by remember { mutableIntStateOf(0) }
     var lastSwipeAtMillis by remember { mutableLongStateOf(0L) }
@@ -395,18 +393,13 @@ internal fun LineSelectorPillContent(
         },
     )
 
-    val lineZoneInteraction = remember { MutableInteractionSource() }
-    val lineZoneShape = remember(onOpenStopSearch != null) {
-        if (onOpenStopSearch != null) {
-            RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 10.dp, bottomEnd = 10.dp)
-        } else {
-            RoundedCornerShape(26.dp)
-        }
-    }
+    val lineZoneInteraction = interactionSource ?: remember { MutableInteractionSource() }
+    val useOuterShellTouchPhysics = interactionSource != null
+    val lineZoneShape = RoundedCornerShape(26.dp)
     val lineZoneA11y = if (uiState.settings.hasSelectedLine) {
         tr(
-            "Linea ${lineDisplayName(uiState.settings.selectedLine)}. Tocca per cambiare linea",
-            "Line ${lineDisplayName(uiState.settings.selectedLine)}. Tap to change line",
+            "Linea ${lineDisplayName(uiState.settings.selectedLine)}. Tocca per cambiare linea o cercare fermate",
+            "Line ${lineDisplayName(uiState.settings.selectedLine)}. Tap to change line or search stops",
         )
     } else {
         tr("Scegli una linea", "Choose a line")
@@ -447,14 +440,26 @@ internal fun LineSelectorPillContent(
                 }
                 .then(
                     if (enabled) {
-                        Modifier
-                            .glassInteractive(
+                        val clickMod = if (useOuterShellTouchPhysics) {
+                            // Outer DynamicIslandMorphContainer owns LiquidBodyElement / Expressive press scale
+                            // so the entire glass pill stretches and follows touch with zero inner clipping.
+                            Modifier.clickable(
+                                interactionSource = lineZoneInteraction,
+                                indication = null,
+                                role = Role.Button,
+                            ) {
+                                performLightHaptic(view, LightHapticKind.SHEET_OPEN)
+                                onOpenLinePicker()
+                            }
+                        } else {
+                            Modifier.glassInteractive(
                                 interactionSource = lineZoneInteraction,
                                 enableHoverScale = false,
                                 hapticKind = LightHapticKind.SHEET_OPEN,
                                 onClick = onOpenLinePicker,
                             )
-                            .then(swipeModifier)
+                        }
+                        clickMod.then(swipeModifier)
                     } else {
                         Modifier
                     },
@@ -470,135 +475,10 @@ internal fun LineSelectorPillContent(
                 chevronPointsUp = true,
                 lastSwipeDirection = lastSwipeDirection,
                 lastSwipeAtMillis = lastSwipeAtMillis,
-                endPadding = if (onOpenStopSearch != null) 6.dp else 10.dp,
+                endPadding = 12.dp,
                 isCompactDock = true,
                 modifier = Modifier.fillMaxSize(),
             )
-        }
-
-        if (onOpenStopSearch != null) {
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(20.dp)
-                    .background(
-                        if (isExpressive) {
-                            colorScheme.outlineVariant.copy(alpha = 0.50f)
-                        } else {
-                            Color.White.copy(alpha = 0.16f)
-                        },
-                    ),
-            )
-            DockStopSearchButton(
-                enabled = enabled,
-                isExpressive = isExpressive,
-                isReducedMotion = isReducedMotion,
-                onClick = onOpenStopSearch,
-                modifier = Modifier.padding(end = 2.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DockStopSearchButton(
-    enabled: Boolean,
-    isExpressive: Boolean,
-    isReducedMotion: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val stopSearchLabel = tr("Cerca fermata", "Find a stop")
-
-    Box(
-        modifier = modifier
-            .width(48.dp)
-            .fillMaxHeight()
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = stopSearchLabel
-            }
-            .then(
-                if (enabled) {
-                    Modifier.glassInteractive(
-                        interactionSource = interaction,
-                        hapticKind = LightHapticKind.SHEET_OPEN,
-                        onClick = onClick,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .testTag("dock_stop_search_button"),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (isExpressive) {
-            val corner by animateDpAsState(
-                targetValue = if (pressed) 11.dp else 18.dp,
-                animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
-                label = "dock_search_btn_corner",
-            )
-            val fill by animateColorAsState(
-                targetValue = if (pressed) colorScheme.primary else colorScheme.primaryContainer.copy(alpha = 0.85f),
-                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-                label = "dock_search_btn_fill",
-            )
-            val tint by animateColorAsState(
-                targetValue = if (pressed) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
-                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-                label = "dock_search_btn_tint",
-            )
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(corner))
-                    .background(fill, RoundedCornerShape(corner)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        } else {
-            val fill by animateColorAsState(
-                targetValue = if (pressed) Color(0x2EFFFFFF) else Color(0x16FFFFFF),
-                animationSpec = if (isReducedMotion) snap() else tween(140),
-                label = "glass_dock_search_btn_fill",
-            )
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(fill, CircleShape)
-                    .liquidGlassSpecularPress(
-                        interactionSource = interaction,
-                        tint = Color.White,
-                        pressAlpha = 0.24f,
-                    )
-                    .border(
-                        width = if (pressed) 1.dp else 0.75.dp,
-                        brush = if (pressed) {
-                            LiquidGlassBrushes.SubtleCircleActiveRimBrush
-                        } else {
-                            LiquidGlassBrushes.SubtleCircleRimBrush
-                        },
-                        shape = CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
         }
     }
 }
@@ -632,7 +512,7 @@ private fun rememberFavoriteLineSwipeModifier(
         ) != null
     }
     val swipeTriggerPx = remember(density) { with(density) { 32.dp.toPx() } }
-    val maxPillNudgePx = remember(density) { with(density) { 16.dp.toPx() } }
+    val maxPillNudgePx = remember(density) { with(density) { 12.dp.toPx() } }
     val swipeSnapbackSpec = remember(isExpressiveSwipe) {
         if (isExpressiveSwipe) {
             spring<Float>(dampingRatio = 0.68f, stiffness = 540f)
@@ -987,52 +867,71 @@ private fun LineSelectorZoneBody(
                     )
                 }
             } else {
-                Icon(
-                    imageVector = chevronIcon,
-                    contentDescription = if (chevronPointsUp) null else stringResource(R.string.cd_select_line),
-                    tint = TextSubtitle,
-                    modifier = Modifier.size(18.dp),
-                )
+                // The marker of the favourites used to lie on the lower rim of the pill, and with large text on the words
+                // above it. Under the arrow it has its own room at every size.
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        imageVector = chevronIcon,
+                        contentDescription = if (chevronPointsUp) null else stringResource(R.string.cd_select_line),
+                        tint = TextSubtitle,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    if (showFavoriteDots && isCompactDock) {
+                        FavoriteLineDots(count = favDotCount, activeIndex = favActiveDotIndex)
+                    }
+                }
             }
         }
 
-        if (showFavoriteDots) {
-            Row(
+        // The older pill at the top has room below its text; in the dock the marker sits beside the arrow
+        if (showFavoriteDots && !isCompactDock) {
+            FavoriteLineDots(
+                count = favDotCount,
+                activeIndex = favActiveDotIndex,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (isCompactDock) 2.5.dp else 4.dp)
-                    .testTag("favorite_lines_swipe_dots"),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (dotIndex in 0 until favDotCount) {
-                    val isActiveDot = dotIndex == favActiveDotIndex
-                    val dotWidth by animateDpAsState(
-                        targetValue = if (isActiveDot) (if (isCompactDock) 8.dp else 9.dp) else 2.5.dp,
-                        animationSpec = when {
-                            isReducedMotion -> snap()
-                            isExpressive -> spring(dampingRatio = 0.78f, stiffness = 520f)
-                            else -> LiquidGlassMotion.silkyFast()
-                        },
-                        label = "fav_swipe_dot_width_$dotIndex",
-                    )
-                    val dotColor by animateColorAsState(
-                        targetValue = if (isActiveDot) {
-                            primaryAccent.copy(alpha = 0.78f)
-                        } else {
-                            TextSubtitle.copy(alpha = 0.30f)
-                        },
-                        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
-                        label = "fav_swipe_dot_color_$dotIndex",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(dotWidth)
-                            .height(if (isCompactDock) 2.dp else 2.5.dp)
-                            .background(dotColor, CircleShape),
-                    )
-                }
-            }
+                    .padding(bottom = 4.dp),
+            )
+        }
+    }
+}
+
+/** Which favourite is shown, among those a swipe reaches. */
+@Composable
+private fun FavoriteLineDots(count: Int, activeIndex: Int, modifier: Modifier = Modifier) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val accent = ToBusThemeTokens.primaryAccent
+    Row(
+        modifier = modifier.testTag("favorite_lines_swipe_dots"),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (dotIndex in 0 until count) {
+            val isActiveDot = dotIndex == activeIndex
+            val dotWidth by animateDpAsState(
+                targetValue = if (isActiveDot) 9.dp else 3.dp,
+                animationSpec = when {
+                    isReducedMotion -> snap()
+                    isExpressive -> spring(dampingRatio = 0.78f, stiffness = 520f)
+                    else -> LiquidGlassMotion.silkyFast()
+                },
+                label = "fav_swipe_dot_width_$dotIndex",
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (isActiveDot) accent.copy(alpha = 0.86f) else TextSubtitle.copy(alpha = 0.42f),
+                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
+                label = "fav_swipe_dot_color_$dotIndex",
+            )
+            Box(
+                modifier = Modifier
+                    .width(dotWidth)
+                    .height(3.dp)
+                    .background(dotColor, CircleShape),
+            )
         }
     }
 }

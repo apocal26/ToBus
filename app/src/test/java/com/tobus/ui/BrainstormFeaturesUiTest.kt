@@ -115,7 +115,6 @@ class BrainstormFeaturesUiTest {
     fun compactBottomDock_horizontalSwipeCyclesFavoritesWithoutOpeningPickerOrSettings() {
         val selectedLines = mutableListOf<String>()
         var pickerOpenedCount = 0
-        var stopSearchOpenedCount = 0
         var settingsOpenedCount = 0
 
         val state = ToBusUiState(
@@ -135,7 +134,6 @@ class BrainstormFeaturesUiTest {
                     maxAvailableHeight = 800.dp,
                     onSelectDestination = { if (it == AppDestination.WIDGET) settingsOpenedCount++ },
                     onOpenLinePicker = { pickerOpenedCount++ },
-                    onOpenStopSearch = { stopSearchOpenedCount++ },
                     onRecenterBus = {},
                     onCloseBus = {},
                     onSwitchToLine = { selectedLines += it },
@@ -158,10 +156,6 @@ class BrainstormFeaturesUiTest {
         composeRule.onNodeWithTag("open_line_picker_pill").performTouchInput { swipeRight() }
         composeRule.waitForIdle()
         assertEquals(listOf("55", "5B"), selectedLines)
-
-        composeRule.onNodeWithTag("dock_stop_search_button").performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, stopSearchOpenedCount)
 
         composeRule.onNodeWithTag("open_line_picker_pill").performClick()
         composeRule.waitForIdle()
@@ -211,7 +205,8 @@ class BrainstormFeaturesUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("favorite_reorder_bar", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("favorite_order_badge_5B", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("favorite_line_toggle_5B", useUnmergedTree = true).assertDoesNotExist()
+        // The same screen moves and removes: order number and star together
+        composeRule.onNodeWithTag("favorite_line_toggle_5B", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(0, selectedCount)
         assertEquals(0, dismissedCount)
 

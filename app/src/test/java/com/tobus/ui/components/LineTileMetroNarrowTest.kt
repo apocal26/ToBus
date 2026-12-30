@@ -1,11 +1,14 @@
 package com.tobus.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -26,7 +29,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * At 344 dp width (foldable cover / compact phone), the 3-column grid showed "Orari stim…" under METRO.
+ * At 344 dp width (foldable cover / compact phone), the 3-column grid showed "Orari stim…" under METRO. The metro now takes
+ * two of the four columns, or a card among the favourites: its words must fit in both.
  * NATIVE graphics measures real font glyph widths across both styles and themes, IT and EN.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -71,46 +75,68 @@ class LineTileMetroNarrowTest {
         expected: String,
     ) {
         AppLocale.setTestLocaleOverride(isItalian)
-        val items = listOf(
-            LineSummary(lineCode = "METRO", rawRouteIds = setOf("METRO"), activeVehicleCount = 0),
-            LineSummary(lineCode = "4", rawRouteIds = setOf("4"), activeVehicleCount = 8),
-            LineSummary(lineCode = "9", rawRouteIds = setOf("9"), activeVehicleCount = 5),
-        )
-        val row = LineRowItems(
-            key = "metro_row",
-            items = items,
-            countLabels = listOf(expected, "8 tram", "5 tram"),
-            isNonLiveFlags = listOf(true, false, false),
-        )
+        val metro = lineTileUi(LineSummary("METRO", setOf("METRO"), 0), areCountsUnavailable = false)
+        val trams = listOf("4", "9").map { lineTileUi(LineSummary(it, setOf(it), 8), areCountsUnavailable = false) }
+        val suburban = lineTileUi(LineSummary("3432", setOf("3432"), 1), areCountsUnavailable = false)
+        var showsCard by mutableStateOf(false)
         composeRule.setContent {
             ToBusTheme(visualStyle = style, darkThemeOverride = dark) {
-                Box(Modifier.width(344.dp).padding(horizontal = 20.dp)) {
-                    LineTileRow(
-                        row = row,
-                        columnCount = 3,
-                        selectedLine = "",
-                        isFavoriteRow = false,
-                        isInactiveRow = false,
-                        starPath = Path(),
-                        starOutlineStroke = Stroke(width = 2f),
-                        onSelectLine = {},
-                        onToggleFavorite = {},
-                    )
+                // 16 dp from the edge of the screen to the pop-up, and 16 dp inside it
+                Box(Modifier.width(344.dp).padding(horizontal = 32.dp)) {
+                    val tileStyle = rememberLineTileStyle()
+                    if (showsCard) {
+                        // The narrowest card the grid ever makes, for the line on the map too
+                        Column {
+                            listOf(metro, suburban).forEach { tile ->
+                                FavoriteLineCard(
+                                    tile = tile,
+                                    isSelected = true,
+                                    isFavorite = true,
+                                    isEditing = false,
+                                    isBeingMoved = false,
+                                    orderNumber = null,
+                                    style = tileStyle,
+                                    onClick = {},
+                                    onLongClick = null,
+                                    onToggleFavorite = {},
+                                    modifier = Modifier.width(FavoriteLineCardMinWidth),
+                                )
+                            }
+                        }
+                    } else {
+                        val density = LocalDensity.current
+                        val rowWidth = with(density) { 280.dp.roundToPx() }
+                        val gap = with(density) { LineTileGap.roundToPx() }
+                        val widthOf = rememberLineTileWidth(LineTileSize.MEDIUM, tileStyle)
+                        LineTilesRow(
+                            row = lineTileRows("rail", listOf(metro) + trams, rowWidth, gap, widthOf).first(),
+                            size = LineTileSize.MEDIUM,
+                            selectedLine = "",
+                            favoriteCodes = emptySet(),
+                            isEditing = false,
+                            isResting = false,
+                            style = tileStyle,
+                            onSelectLine = {},
+                            onToggleFavorite = {},
+                        )
+                    }
                 }
             }
         }
-        val results = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(expected, useUnmergedTree = true)
-            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
-        val titleResults = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText("METRO", useUnmergedTree = true)
-            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(titleResults)
-        assertFalse("'METRO' is ellipsized at 344 dp ($style, dark=$dark)", titleResults.single().isLineEllipsized(0))
+        assertFits("Metro", "tile, $style, dark=$dark")
+        showsCard = true
+        composeRule.waitForIdle()
+        assertFits("Metro", "card, $style, dark=$dark")
+        assertFits(expected, "card, $style, dark=$dark")
+        assertFits("3432", "card, $style, dark=$dark")
+    }
 
+    private fun assertFits(text: String, where: String) {
+        val results = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         val layout = results.single()
-        val diag = "'$expected' ($style, dark=$dark): size=${layout.size}, " +
-            "mpW=${layout.multiParagraph.maxIntrinsicWidth}, mpH=${layout.multiParagraph.height}, " +
-            "overflowW=${layout.didOverflowWidth}, overflowH=${layout.didOverflowHeight}, " +
+        val diag = "'$text' ($where): size=${layout.size}, mpW=${layout.multiParagraph.maxIntrinsicWidth}, " +
             "ellipsized=${layout.isLineEllipsized(0)}"
         assertFalse(diag, layout.isLineEllipsized(0))
         assertFalse(diag, layout.didOverflowHeight)

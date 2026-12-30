@@ -535,7 +535,8 @@ internal fun LinePickerHost(
         }
     }
     val onSelectLineStable = remember(viewModel) { viewModel::selectLine }
-    val onToggleFavoriteLineStable = remember(viewModel) { { line: String -> viewModel.toggleFavoriteLine(line) } }
+    // No message: the line moves to "Le tue linee" under the finger, and the message would come out half hidden behind the pop-up
+    val onToggleFavoriteLineStable = remember(viewModel) { { line: String -> viewModel.toggleFavoriteLine(line, showToast = false) } }
     val onReorderFavoriteLinesStable = remember(viewModel) { viewModel::reorderFavoriteLines }
     val onSearchStopsStable = remember(viewModel) { { query: String -> viewModel.searchStops(query) } }
     val onSearchStopsWithFilterStable = remember(viewModel) { viewModel::searchStops }
@@ -692,7 +693,7 @@ private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
 
 internal val CompactDockHeight: Dp = 52.dp
 internal val DetachedSettingsIslandSize: Dp = 52.dp
-internal val DetachedSettingsIslandGap: Dp = 8.dp
+internal val DetachedSettingsIslandGap: Dp = 12.dp
 
 /**
  * Sleek 52 dp height at 1.0x–1.15x, breathing up gently (max 58 dp) at 1.3x–1.4x+ font scales
@@ -710,8 +711,8 @@ internal fun computeMapLineDockWidth(availableWidth: Dp, fontScale: Float = 1f):
     val islandSize = computeCompactDockHeight(fontScale)
     val maxForPrimary = (availableWidth - 32.dp - islandSize - DetachedSettingsIslandGap)
         .coerceAtLeast(140.dp)
-    val minForPrimary = minOf(212.dp, maxForPrimary)
-    val preferred = (244f + (fontScale - 1f).coerceAtLeast(0f) * 110f).dp
+    val minForPrimary = minOf(184.dp, maxForPrimary)
+    val preferred = (212f + (fontScale - 1f).coerceAtLeast(0f) * 110f).dp
     return preferred.coerceIn(minForPrimary, maxForPrimary)
 }
 
@@ -732,11 +733,12 @@ internal fun computeSettingsReturnPillWidth(fontScale: Float, availableWidth: Dp
 internal fun SettingsReturnToMapPillContent(
     onReturnToMap: () -> Unit,
     enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val view = LocalView.current
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val mapLabel = AppDestination.MAP.localizedLabel()
     val backToMapA11y = tr("Torna alla mappa", "Back to map")
@@ -959,7 +961,7 @@ internal fun DetachedSettingsIslandButton(
     val circleShape = RoundedCornerShape(999.dp)
     Surface(
         modifier = modifier
-            .size(DetachedSettingsIslandSize)
+            .size(size)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale

@@ -224,8 +224,8 @@ internal fun OnboardingWelcomeStepContent(
                     tr("Per numero o per nome, in alto sulla mappa", "By number or name, at the top of the map")
                 } else {
                     tr(
-                        "In basso: tocca o scorri la linea, o usa la lente per le fermate",
-                        "At the bottom: tap or swipe the line, or use the search icon for stops",
+                        "In basso: tocca per cambiare linea o cercare fermate, o scorri tra le preferite",
+                        "At the bottom: tap to change line or find stops, or swipe favorites",
                     )
                 },
                 isReducedMotion = isReducedMotion,
