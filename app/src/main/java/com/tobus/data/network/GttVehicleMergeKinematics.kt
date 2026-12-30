@@ -14,6 +14,8 @@ internal object GttVehicleMergeKinematics {
     private const val KINEMATIC_QUARANTINE_MS = 75_000L
     private const val KINEMATIC_POSE_TTL_MS = 20 * 60_000L
     private const val KINEMATIC_FALLBACK_MAX_LAG_SECONDS = 25L
+    private const val BUSONE_WRONG_METERS = 300.0
+    private const val BUSONE_DISTRUST_MS = 60 * 60_000L
 
     private fun effectiveKinematicDtSeconds(
         prev: GttVehicleMergeEngine.VehicleKinematicPose,
@@ -88,6 +90,30 @@ internal object GttVehicleMergeKinematics {
     }
 
     /**
+     * A GPS gap filled by BusOne ends when a real fix comes back. If it is far from where BusOne had put the vehicle, and
+     * nearer to the last fix before the gap, BusOne only invented the motion and does not fill the next gaps of that vehicle:
+     * tram 6035 (30/12/2026) went silent nine times in an hour, and seven times BusOne sent it 400-800 m too far ahead.
+     */
+    private fun busOneGapAfter(
+        prev: GttVehicleMergeEngine.VehicleKinematicPose?,
+        bus: BusVehicle,
+        nowMillis: Long,
+    ): GttVehicleMergeEngine.BusOneGap {
+        val gap = prev?.busOneGap ?: return GttVehicleMergeEngine.BusOneGap()
+        val wasBusOne = prev.sourceName == "BusOne Proxy"
+        val isBusOne = bus.sourceName == "BusOne Proxy"
+        if (isBusOne) return if (wasBusOne) gap else gap.copy(lastRealLat = prev.lat, lastRealLon = prev.lon)
+        if (!wasBusOne || gap.lastRealLat == null || gap.lastRealLon == null) return gap
+        val isFreshFix = bus.timestampSeconds > 0L &&
+            nowMillis / 1000L - bus.timestampSeconds <= GttVehicleMergeEngine.REAL_GPS_SILENT_AFTER_SECONDS
+        if (!isFreshFix) return gap
+        val fromBusOne = haversineMeters(prev.lat, prev.lon, bus.latitude, bus.longitude)
+        val fromLastFix = haversineMeters(gap.lastRealLat, gap.lastRealLon, bus.latitude, bus.longitude)
+        val wasInvented = fromBusOne > BUSONE_WRONG_METERS && fromLastFix < fromBusOne
+        return GttVehicleMergeEngine.BusOneGap(distrustedUntilMillis = if (wasInvented) nowMillis + BUSONE_DISTRUST_MS else gap.distrustedUntilMillis)
+    }
+
+    /**
      * Evaluates merged vehicles against recent kinematic history [kinematicPoses] to detect
      * physically impossible jumps or rapid ping-pong glitches.
      *
@@ -108,10 +134,12 @@ internal object GttVehicleMergeKinematics {
     ): List<BusVehicle> {
         if (vehicles.isEmpty()) return emptyList()
         val surviving = ArrayList<BusVehicle>(vehicles.size)
+        val busOneGaps = HashMap<String, GttVehicleMergeEngine.BusOneGap>(vehicles.size)
 
         for (bus in vehicles) {
             val vid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             if (vid.isEmpty()) continue
+            busOneGaps[vid] = busOneGapAfter(kinematicPoses[vid], bus, nowMillis)
 
             val gpsSources = bus.gpsSourceNames()
             val gpsFeedCount = gpsSources.size.coerceAtLeast(1)
@@ -452,6 +480,12 @@ internal object GttVehicleMergeKinematics {
                     ),
                 )
             }
+        }
+
+        // Every branch above may rebuild the pose: what is known about BusOne outlives them all
+        for ((vid, gap) in busOneGaps) {
+            val pose = kinematicPoses[vid] ?: continue
+            if (pose.busOneGap != gap) kinematicPoses[vid] = pose.copy(busOneGap = gap)
         }
 
         if (kinematicPoses.size > 900) {

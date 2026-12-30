@@ -18,6 +18,8 @@ internal object GttVehicleMergeEngine {
 
     const val MAX_VEHICLE_ZOMBIE_AGE_SECONDS = 360L
     const val MATO_PRECEDENCE_WINDOW_SECONDS = 25L
+    /** GTT repeats a fix every 20-60 s and MaTO every 5-20: past this no real source is following the vehicle. */
+    const val REAL_GPS_SILENT_AFTER_SECONDS = 75L
     const val OVERLAY_HTTP_CACHE_TTL_MS = 120_000L
     const val MATO_UNCORROBORATED_SILENT_TTL_MS = 75_000L
     const val MATO_UNCORROBORATED_MAX_GPS_AGE_SECONDS = 120L
@@ -48,6 +50,14 @@ internal object GttVehicleMergeEngine {
         val quarantinedUntilMillis: Long = 0L,
         val lastPacketFetchedAtMillis: Long = 0L,
         val calmConfirmCount: Int = 0,
+        val busOneGap: BusOneGap = BusOneGap(),
+    )
+
+    /** BusOne filling the GPS gaps of one vehicle: the last real fix before it took over, and until when it is not to be believed. */
+    data class BusOneGap(
+        val lastRealLat: Double? = null,
+        val lastRealLon: Double? = null,
+        val distrustedUntilMillis: Long = 0L,
     )
 
     data class VerifiedBusGraceEntry(
@@ -741,20 +751,23 @@ internal object GttVehicleMergeEngine {
                 GttFleetAnalyzer.angleDiffDeg(v.bearing.toDouble(), existing.bearing.toDouble()) >= 110.0
 
             fun isRealGpsFreshAgainstBusOne(real: BusVehicle, busOne: BusVehicle): Boolean {
-                // GTT Official repeats the last real GPS fix with its true timestamp while a bus stands still
-                // (e.g. line 55 #9251 for 14 min); whenever GTT Official is the winner OR already corroborated
-                // a MaTO record, it always beats synthetic BusOne until zombie TTL.
-                if (real.sourceName == "GTT Ufficiale" || "GTT Ufficiale" in real.contributingSources) return true
-                // Solo MaTO Live streams every 5-20 s; if GTT is absent and solo MaTO has gone silent > 75 s
-                // while BusOne carries a newer pose, do not let an about-to-expire MaTO snapshot yank the bus back
-                // (line 2 #9617, 30/12/2026 09:17:38: 120s-old solo MaTO vs 37s BusOne).
                 if (real.timestampSeconds <= 0L) return true
-                val matoAgeSec = nowSec - real.timestampSeconds
-                if (matoAgeSec > 75L && busOne.timestampSeconds > real.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS) {
-                    return false
-                }
+                val isBusOneNewer = busOne.timestampSeconds > real.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS
+                val isGpsSilent = nowSec - real.timestampSeconds > REAL_GPS_SILENT_AFTER_SECONDS
+                val hasGtt = real.sourceName == "GTT Ufficiale" || "GTT Ufficiale" in real.contributingSources
+                // Solo MaTO about to expire, GTT gone: its old snapshot must not yank the bus back
+                // (line 2 #9617, 30/12/2026 09:17:38: 120s-old solo MaTO vs 37s BusOne).
+                if (isGpsSilent && isBusOneNewer && !hasGtt) return false
+                // The vehicle was travelling when every real GPS went silent: it is still going, and BusOne is nearer
+                // than the last fix. Measured on 30/12/2026 over 108 gaps longer than 75 s of the whole network: BusOne
+                // nearer 87 times, the old fix 17. For a vehicle that was standing still BusOne invents the motion
+                // (bus 9710: 830 m away while it had not moved), so there the last fix stays.
+                val wasTravelling = if (real === existing) existingMoving else vMoving
+                val isBusOneAlreadyFillingTheGap = prevPose?.sourceName == "BusOne Proxy"
+                val isBusOneTrusted = nowMillis >= (prevPose?.busOneGap?.distrustedUntilMillis ?: 0L)
+                if (isGpsSilent && isBusOneNewer && isBusOneTrusted && (wasTravelling || isBusOneAlreadyFillingTheGap)) return false
                 val prevRealTs = prevPose?.takeIf { isRealGpsSource(it.sourceName) && it.timestampSeconds > 0L }?.timestampSeconds
-                if (prevRealTs != null &&
+                if (prevRealTs != null && !hasGtt &&
                     real.timestampSeconds < prevRealTs - 15L &&
                     (busOne.timestampSeconds <= 0L || busOne.timestampSeconds >= prevRealTs)
                 ) {
@@ -790,8 +803,7 @@ internal object GttVehicleMergeEngine {
                     false
                 }
                 // Priority 3: Healthy real GPS sources (MaTO Live / GTT Ufficiale) beat solo BusOne Proxy,
-                // except when an about-to-expire silent MaTO snapshot (>75s or older than previous real pose)
-                // would yank the bus backwards while GTT is absent.
+                // except while they are silent on a vehicle that was travelling: see isRealGpsFreshAgainstBusOne.
                 vIsRealGps && existingIsSoloBusOne && isRealGpsFreshAgainstBusOne(v, existing) -> {
                     winRule = "real_gps_beats_busone_proxy"
                     true

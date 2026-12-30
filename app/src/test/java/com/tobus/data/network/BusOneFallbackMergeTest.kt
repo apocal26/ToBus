@@ -267,24 +267,82 @@ class BusOneFallbackMergeTest {
         assertEquals(45.10791, mergedNextTick.latitude, 0.0001)
     }
 
+    /** Tram 6017 of line 4, 30/12/2026 09:12:17: every real GPS silent for 122 s while it covered 705 m. */
+    private fun gapOfTram6017(
+        gpsAge: Long,
+        travelling: Boolean,
+        previous: GttVehicleMergeEngine.VehicleKinematicPose? = null,
+    ) = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+        matoVehicles = listOf(bus("6017", "4", 45.05000, 7.66000, ageSec = gpsAge, source = "MaTO Live")),
+        gttVehicles = listOf(bus("6017", "4", 45.05001, 7.66001, ageSec = gpsAge, source = "GTT Ufficiale")),
+        busOneVehicles = listOf(bus("6017", "4", 45.05400, 7.66000, ageSec = 1L, source = "BusOne Proxy")),
+        nowMillis = nowMillis,
+        focusLine = "4",
+        sourceReports = listOf("MaTO Live", "GTT Ufficiale").associateWith {
+            if (travelling) report(it, moving = setOf("6017")) else report(it, stuck = setOf("6017"))
+        } + ("BusOne Proxy" to report("BusOne Proxy", moving = setOf("6017"))),
+        previousPoses = previous?.let { mapOf("6017" to it) } ?: emptyMap(),
+    ).single()
+
+    private fun pose(source: String, lat: Double, lastRealLat: Double? = null) = GttVehicleMergeEngine.VehicleKinematicPose(
+        lineCode = "4",
+        lat = lat,
+        lon = 7.66000,
+        timestampSeconds = nowSec - 1L,
+        observedAtMillis = nowMillis - 1_000L,
+        sourceName = source,
+        busOneGap = GttVehicleMergeEngine.BusOneGap(lastRealLat, lastRealLat?.let { 7.66000 }),
+    )
+
     @Test
-    fun matoCorroboratedByGttAt80Seconds_stillBeatsSyntheticBusOne_line4Tram6017() {
-        // Real case 30/12/2026 09:13:34: MaTO (age=80s) merged first with GTT (age=80s, same spot),
-        // keeping sourceName="MaTO Live" with "GTT Ufficiale" in contributingSources. Synthetic BusOne
-        // (age=1s, 443 m ahead) must NOT beat the GTT-corroborated real GPS position.
-        val mato = bus("6017", "4", 45.05000, 7.66000, ageSec = 80L, source = "MaTO Live")
-        val gtt = bus("6017", "4", 45.05001, 7.66001, ageSec = 80L, source = "GTT Ufficiale")
-        val busOne = bus("6017", "4", 45.05400, 7.66000, ageSec = 1L, source = "BusOne Proxy")
+    fun travellingVehicleWithEveryRealGpsSilent_followsBusOne_line4Tram6017() {
+        // When the GPS came back BusOne was 115 m away, the last fix 705 m
+        assertEquals("BusOne Proxy", gapOfTram6017(gpsAge = 80L, travelling = true).sourceName)
+        // Not before the silence is longer than the normal pace of the sources
+        assertEquals(45.05000, gapOfTram6017(gpsAge = 60L, travelling = true).latitude, 0.0002)
+    }
 
-        val merged = GttVehicleMergeEngine.mergeMultiSourceVehicles(
-            matoVehicles = listOf(mato),
-            gttVehicles = listOf(gtt),
-            busOneVehicles = listOf(busOne),
-            nowMillis = nowMillis,
-            focusLine = "4",
-        ).single()
+    @Test
+    fun standingVehicleWithEveryRealGpsSilent_staysAtItsLastFix_line2Bus9710() {
+        // Bus 9710, 30/12/2026 09:20:56: standing for 177 s, BusOne sent it 830 m away
+        assertEquals(45.05000, gapOfTram6017(gpsAge = 80L, travelling = false).latitude, 0.0002)
+    }
 
-        assertTrue(merged.sourceName == "MaTO Live" || merged.sourceName == "GTT Ufficiale")
-        assertEquals(45.05000, merged.latitude, 0.0002)
+    @Test
+    fun gapAlreadyFilledByBusOne_isNotAbandonedHalfway() {
+        // After 150 s the real sources no longer count it as moving: going back to the old fix would be a jump
+        val merged = gapOfTram6017(gpsAge = 200L, travelling = false, previous = pose("BusOne Proxy", 45.05390))
+        assertEquals("BusOne Proxy", merged.sourceName)
+    }
+
+    @Test
+    fun busOneCaughtFarFromTheRealFix_doesNotFillTheNextGapsOfThatVehicle_line4Tram6035() {
+        // Tram 6035, 30/12/2026 09:34:13: the GPS came back 754 m behind BusOne, and it was wrong in seven of its nine gaps
+        val poses = mutableMapOf("6017" to pose("BusOne Proxy", 45.05680, lastRealLat = 45.04930))
+        val back = bus("6017", "4", 45.05000, 7.66000, ageSec = 2L, source = "MaTO Live")
+        GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(back), poses, nowMillis)
+        val remembered = poses.getValue("6017")
+        assertTrue(remembered.busOneGap.distrustedUntilMillis > nowMillis)
+        assertEquals(45.05000, gapOfTram6017(gpsAge = 80L, travelling = true, previous = remembered).latitude, 0.0002)
+
+        // The memory survives the following readings
+        GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(back.copy(latitude = 45.05050, fetchedAtMillis = nowMillis + 20_000L)), poses, nowMillis + 20_000L)
+        assertTrue(poses.getValue("6017").busOneGap.distrustedUntilMillis > nowMillis)
+
+        // Bus 9715: BusOne was 447 m off, but the last fix 761 m. It was still the better of the two
+        val better = mutableMapOf("6017" to pose("BusOne Proxy", 45.05402, lastRealLat = 45.04316))
+        GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(back), better, nowMillis)
+        assertEquals(0L, better.getValue("6017").busOneGap.distrustedUntilMillis)
+    }
+
+    @Test
+    fun lastRealFixIsRememberedWhileBusOneFillsTheGap() {
+        val poses = mutableMapOf("6017" to pose("MaTO Live", 45.05000))
+        for ((step, lat) in listOf(45.05100, 45.05200).withIndex()) {
+            val at = nowMillis + (step + 1) * 15_000L
+            val busOne = bus("6017", "4", lat, 7.66000, ageSec = -15L * (step + 1), source = "BusOne Proxy")
+            GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(busOne.copy(fetchedAtMillis = at)), poses, at)
+        }
+        assertEquals(45.05000, poses.getValue("6017").busOneGap.lastRealLat!!, 0.000001)
     }
 }
