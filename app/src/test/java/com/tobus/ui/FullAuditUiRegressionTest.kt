@@ -534,13 +534,13 @@ class FullAuditUiRegressionTest {
 
         assertNull("Tapping Back must clear timetableRequest back to Stop Arrivals", timetableRequest)
         assertNotNull("Stop inspector must remain open after stepping back", selectedStop)
-        composeRule.onNodeWithTag("close_stop_card_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("sheet_handle_close").assertIsDisplayed()
 
-        // 3. Re-open timetable and tap Close (✕) -> closes the whole inspector cleanly
+        // 3. Re-open timetable and tap the handle (there is no ✕ where there is a handle) -> closes the whole inspector cleanly
         composeRule.onNodeWithTag("line_timetable_chip_12").performClick()
         composeRule.mainClock.advanceTimeBy(550L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("close_timetable_dialog_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("sheet_handle_close").assertIsDisplayed().performClick()
         composeRule.mainClock.advanceTimeBy(550L)
         composeRule.waitForIdle()
 

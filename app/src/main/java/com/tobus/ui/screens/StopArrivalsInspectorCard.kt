@@ -112,6 +112,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
+import com.tobus.ui.glass.LocalClosesFromHandle
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
@@ -1057,23 +1058,25 @@ private fun StopArrivalsCardHeader(
                             }
                             .testTag("refresh_stop_arrivals_button"),
                     )
-                    StopHeaderGhostActionButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.cd_close),
-                        tint = TextSubtitle.copy(alpha = 0.88f),
-                        iconSize = 15.dp,
-                        buttonWidth = 34.dp,
-                        buttonHeight = actionHeight,
-                        discSize = actionDiscSize,
-                        showSubtleBackdrop = true,
-                        hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SHEET_CLOSE else null,
-                        onClick = onClose,
-                        modifier = Modifier
-                            .onGloballyPositioned { coords ->
-                                expandedTouchTargets?.closeRect = coords.boundsInRoot()
-                            }
-                            .testTag("close_stop_card_button"),
-                    )
+                    if (!LocalClosesFromHandle.current) {
+                        StopHeaderGhostActionButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = TextSubtitle.copy(alpha = 0.88f),
+                            iconSize = 15.dp,
+                            buttonWidth = 34.dp,
+                            buttonHeight = actionHeight,
+                            discSize = actionDiscSize,
+                            showSubtleBackdrop = true,
+                            hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SHEET_CLOSE else null,
+                            onClick = onClose,
+                            modifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    expandedTouchTargets?.closeRect = coords.boundsInRoot()
+                                }
+                                .testTag("close_stop_card_button"),
+                        )
+                    }
                 }
             }
 

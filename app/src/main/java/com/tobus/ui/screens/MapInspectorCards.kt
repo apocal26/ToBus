@@ -85,6 +85,7 @@ import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.expressive.ExpressiveStatusPill
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import com.tobus.ui.glass.LocalClosesFromHandle
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.LightHapticKind
@@ -413,26 +414,28 @@ internal fun SelectedBusInspectorCard(
                                 modifier = Modifier.testTag("follow_bus_button"),
                             )
                         }
-                        StopHeaderGhostActionButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close),
-                            tint = if (isHistoricCard) {
-                                if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmIvory.copy(alpha = 0.88f)
-                            } else {
-                                colorScheme.onSurfaceVariant
-                            },
-                            iconSize = 16.dp,
-                            buttonWidth = 48.dp,
-                            buttonHeight = 48.dp,
-                            discSize = if (isHistoricCard) 34.dp else 30.dp,
-                            showSubtleBackdrop = true,
-                            forceCircleShape = isHistoricCard,
-                            backdropFillOverride = if (isHistoricCard) historicActionFillIdle else Color.Unspecified,
-                            backdropBorderOverride = if (isHistoricCard) historicActionBorderIdle else Color.Unspecified,
-                            hapticKind = LightHapticKind.SHEET_CLOSE,
-                            onClick = onClose,
-                            modifier = Modifier.testTag("close_bus_card_button"),
-                        )
+                        if (!LocalClosesFromHandle.current) {
+                            StopHeaderGhostActionButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close),
+                                tint = if (isHistoricCard) {
+                                    if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmIvory.copy(alpha = 0.88f)
+                                } else {
+                                    colorScheme.onSurfaceVariant
+                                },
+                                iconSize = 16.dp,
+                                buttonWidth = 48.dp,
+                                buttonHeight = 48.dp,
+                                discSize = if (isHistoricCard) 34.dp else 30.dp,
+                                showSubtleBackdrop = true,
+                                forceCircleShape = isHistoricCard,
+                                backdropFillOverride = if (isHistoricCard) historicActionFillIdle else Color.Unspecified,
+                                backdropBorderOverride = if (isHistoricCard) historicActionBorderIdle else Color.Unspecified,
+                                hapticKind = LightHapticKind.SHEET_CLOSE,
+                                onClick = onClose,
+                                modifier = Modifier.testTag("close_bus_card_button"),
+                            )
+                        }
                     }
                 }
             } else {
@@ -613,22 +616,24 @@ internal fun SelectedBusInspectorCard(
                                 modifier = Modifier.testTag("follow_bus_button"),
                             )
                         }
-                        StopHeaderGhostActionButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close),
-                            tint = if (isHistoricCard) HistoricTramPalette.WarmIvory.copy(alpha = 0.88f) else TextSubtitle.copy(alpha = 0.88f),
-                            iconSize = 16.dp,
-                            buttonWidth = 48.dp,
-                            buttonHeight = 48.dp,
-                            discSize = if (isHistoricCard) 34.dp else 32.dp,
-                            showSubtleBackdrop = true,
-                            forceCircleShape = isHistoricCard,
-                            backdropFillOverride = if (isHistoricCard) historicActionFillIdle else Color.Unspecified,
-                            backdropBorderOverride = if (isHistoricCard) historicActionBorderIdle else Color.Unspecified,
-                            hapticKind = LightHapticKind.SHEET_CLOSE,
-                            onClick = onClose,
-                            modifier = Modifier.testTag("close_bus_card_button"),
-                        )
+                        if (!LocalClosesFromHandle.current) {
+                            StopHeaderGhostActionButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close),
+                                tint = if (isHistoricCard) HistoricTramPalette.WarmIvory.copy(alpha = 0.88f) else TextSubtitle.copy(alpha = 0.88f),
+                                iconSize = 16.dp,
+                                buttonWidth = 48.dp,
+                                buttonHeight = 48.dp,
+                                discSize = if (isHistoricCard) 34.dp else 32.dp,
+                                showSubtleBackdrop = true,
+                                forceCircleShape = isHistoricCard,
+                                backdropFillOverride = if (isHistoricCard) historicActionFillIdle else Color.Unspecified,
+                                backdropBorderOverride = if (isHistoricCard) historicActionBorderIdle else Color.Unspecified,
+                                hapticKind = LightHapticKind.SHEET_CLOSE,
+                                onClick = onClose,
+                                modifier = Modifier.testTag("close_bus_card_button"),
+                            )
+                        }
                     }
                 }
             }

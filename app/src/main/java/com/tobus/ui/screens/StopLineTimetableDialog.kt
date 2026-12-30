@@ -94,6 +94,7 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.util.runSuspendCatching
+import com.tobus.ui.glass.LocalClosesFromHandle
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassBottomSheetDialog
 import com.tobus.ui.glass.LightHapticKind
@@ -532,17 +533,19 @@ internal fun StopLineTimetableContent(
 
                 if (isShortWindow) daySwitcher(Modifier.padding(horizontal = 8.dp).width(300.dp))
 
-                StopHeaderGhostActionButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_close),
-                    tint = TextPrimary.copy(alpha = 0.84f),
-                    iconSize = 17.dp,
-                    buttonSize = 48.dp,
-                    showSubtleBackdrop = true,
-                    hapticKind = if (isInlineWidePanel) LightHapticKind.SHEET_CLOSE else null,
-                    onClick = onClosePanel,
-                    modifier = Modifier.testTag("close_timetable_dialog_button"),
-                )
+                if (!LocalClosesFromHandle.current) {
+                    StopHeaderGhostActionButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = TextPrimary.copy(alpha = 0.84f),
+                        iconSize = 17.dp,
+                        buttonSize = 48.dp,
+                        showSubtleBackdrop = true,
+                        hapticKind = if (isInlineWidePanel) LightHapticKind.SHEET_CLOSE else null,
+                        onClick = onClosePanel,
+                        modifier = Modifier.testTag("close_timetable_dialog_button"),
+                    )
+                }
             }
 
             // Crisp, legible inline theoretical timetable notice

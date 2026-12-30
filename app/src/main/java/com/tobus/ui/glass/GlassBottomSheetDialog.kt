@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
@@ -565,6 +566,12 @@ fun GlassBottomSheetDialog(
                                 )
                                 Box(
                                     modifier = Modifier
+                                        .width(120.dp)
+                                        .sheetHandleClose(hapticKind = null) { triggerAnimatedDismiss() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                Box(
+                                    modifier = Modifier
                                         .size(
                                             width = handleWidth,
                                             height = 4.dp,
@@ -574,9 +581,10 @@ fun GlassBottomSheetDialog(
                                             shape = PillShape,
                                         ),
                                 )
+                                }
                             }
 
-                            content(dragDismissModifier)
+                            CompositionLocalProvider(LocalClosesFromHandle provides true) { content(dragDismissModifier) }
                         }
                     }
                 }

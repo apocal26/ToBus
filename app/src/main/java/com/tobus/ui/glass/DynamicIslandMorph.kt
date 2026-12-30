@@ -15,7 +15,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -168,6 +170,8 @@ fun DynamicIslandMorphContainer(
     trailingIslandGap: Dp = 0.dp,
     isTrailingIslandTucked: Boolean = false,
     externalSwipeOffsetPx: () -> Float = { 0f },
+    dockInteractionSource: InteractionSource? = null,
+    handleTapHaptic: LightHapticKind? = LightHapticKind.SHEET_CLOSE,
     shellAlphaMultiplier: () -> Float = { 1f },
     shellScaleMultiplier: () -> Float = { 1f },
     shellOffsetYPx: () -> Float = { 0f },
@@ -1122,7 +1126,10 @@ fun DynamicIslandMorphContainer(
                         val tuck = trailingRevealAnim.value.coerceIn(0f, 1f)
                         val baseOffsetX = (curW + trailingGapPx) * 0.5f
                         val inwardSlide = (1f - tuck) * trailingTuckSlidePx
-                        translationX = rtlSign * (baseOffsetX - inwardSlide)
+                        val swipeNudge = if (!isExpanded) externalSwipeOffsetPx() else 0f
+                        // Gently yield when the primary pill is swiped toward Settings so the two islands never collide
+                        val pushAway = if (swipeNudge * rtlSign > 0f) swipeNudge * 0.80f else 0f
+                        translationX = rtlSign * (baseOffsetX - inwardSlide) + pushAway
                         val s = 0.58f + 0.42f * tuck
                         scaleX = s
                         scaleY = s
@@ -1138,8 +1145,28 @@ fun DynamicIslandMorphContainer(
         // modifier on the inner Layout, so shadow, clip, border, background and hit-testing always match
         // the morphing pill while dock/expanded subtrees keep CONSTANT constraints (zero re-measure!).
         val realGlassNow = isRealGlass()
+        val isDockPressed = if (dockInteractionSource != null && !isExpanded) {
+            dockInteractionSource.collectIsPressedAsState().value
+        } else {
+            false
+        }
+        val expressiveDockPressScale by animateFloatAsState(
+            targetValue = if (isExpressive && isDockPressed && !isReducedMotion && !isExpanded) 0.945f else 1f,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+            label = "dynamic_island_exp_dock_press_scale",
+        )
+        val liquidDockBodyModifier = if (!isExpressive && dockInteractionSource != null && !isExpanded) {
+            LiquidBodyElement(
+                interactionSource = dockInteractionSource,
+                isMoving = !isReducedMotion,
+                hasHover = false,
+            )
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
+                .then(liquidDockBodyModifier)
                 .graphicsLayer {
                     val cornerHalfDp = (cornerRadiusState.value.value.coerceAtLeast(16f) * 2f).roundToInt()
                     val shellShape = shapeCache.getOrPut(cornerHalfDp) {
@@ -1177,7 +1204,11 @@ fun DynamicIslandMorphContainer(
                         0f
                     }
                     val swipeNudgeX = if (!isExpanded) externalSwipeOffsetPx() else 0f
-                    val extScale = if (!isExpanded) shellScaleMultiplier().coerceIn(0.85f, 1.05f) else 1f
+                    val extScale = if (!isExpanded) {
+                        (shellScaleMultiplier() * expressiveDockPressScale).coerceIn(0.85f, 1.05f)
+                    } else {
+                        1f
+                    }
                     val extOffsetY = if (!isExpanded) shellOffsetYPx() else 0f
 
                     alpha = (shellAlphaAnim.value * shellAlphaMultiplier()).coerceIn(0f, 1f)
@@ -1402,7 +1433,10 @@ fun DynamicIslandMorphContainer(
                                     transformOrigin = TransformOrigin(originX, originY)
                                 },
                         ) {
-                            CompositionLocalProvider(LocalDynamicIslandHeaderDragModifier provides headerDragModifier) {
+                            CompositionLocalProvider(
+                                LocalDynamicIslandHeaderDragModifier provides headerDragModifier,
+                                LocalClosesFromHandle provides (onSwipeDismiss != null),
+                            ) {
                                 if (onSwipeDismiss != null) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         val handleWidth: Dp
@@ -1455,10 +1489,16 @@ fun DynamicIslandMorphContainer(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .then(handleDragModifier)
-                                                .padding(top = 8.dp, bottom = 6.dp),
+                                                .then(handleDragModifier),
                                             contentAlignment = Alignment.Center,
                                         ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(120.dp)
+                                                    .sheetHandleClose(handleTapHaptic) { latestOnSwipeDismiss?.invoke() }
+                                                    .padding(top = 8.dp, bottom = 6.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
                                             Box(
                                                 modifier = Modifier
                                                     .width(handleWidth)
@@ -1475,6 +1515,7 @@ fun DynamicIslandMorphContainer(
                                                         shape = CircleShape,
                                                     ),
                                             )
+                                            }
                                         }
                                         expandedContent()
                                     }

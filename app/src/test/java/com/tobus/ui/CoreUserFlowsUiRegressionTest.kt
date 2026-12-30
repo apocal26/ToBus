@@ -152,7 +152,7 @@ class CoreUserFlowsUiRegressionTest {
             composeRule.mainClock.advanceTimeBy(300L)
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("stop_line_timetable_dialog", useUnmergedTree = true).assertIsDisplayed()
-            composeRule.onNodeWithTag("close_timetable_dialog_button").performClick()
+            composeRule.onNodeWithTag("sheet_handle_close").performClick()
             composeRule.mainClock.advanceTimeBy(450L)
             composeRule.waitForIdle()
             assertTrue("Timetable dialog must call onDismiss ($s)", dismissed)
@@ -297,7 +297,7 @@ class CoreUserFlowsUiRegressionTest {
                 composeRule.onNodeWithTag("line_search_input").assertIsDisplayed()
             }
 
-            composeRule.onNodeWithTag("close_line_picker_button").performClick()
+            composeRule.onNodeWithTag("sheet_handle_close").performClick()
             composeRule.waitForIdle()
             assertEquals("Dynamic Island must collapse cleanly ($s)", false, expanded)
         }
@@ -344,7 +344,7 @@ class CoreUserFlowsUiRegressionTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("close_line_picker_button").performClick()
+        composeRule.onNodeWithTag("sheet_handle_close").performClick()
         composeRule.waitForIdle()
         assertEquals(false, expanded)
         assertTrue("Reduced motion must still settle collapse", collapseSettled)
