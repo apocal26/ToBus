@@ -227,8 +227,9 @@ internal fun StopSearchTabletMasterDetailContent(
                     tr("Fermate delle tue linee", "Stops on your favorite lines")
                 userLocation != null ->
                     tr("Vicino a te", "Near you")
+                // Under "Tutte": it said "Fermate Linea 12", as if the list held only those
                 selectedLine.isNotBlank() ->
-                    tr("Fermate Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} stops")
+                    tr("Suggerite dalla linea ${lineDisplayName(selectedLine)}", "Suggested from line ${lineDisplayName(selectedLine)}")
                 else ->
                     tr("Fermate Torino", "Turin stops")
             }

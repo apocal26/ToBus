@@ -430,8 +430,9 @@ internal fun StopSearchTabContent(
                                     tr("Fermate delle tue linee", "Stops on your favorite lines")
                                 userLocation != null ->
                                     tr("Vicino a te", "Near you")
+                                // Under "Tutte": it said "Fermate Linea 12", as if the list held only those
                                 selectedLine.isNotBlank() ->
-                                    tr("Fermate Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} stops")
+                                    tr("Suggerite dalla linea ${lineDisplayName(selectedLine)}", "Suggested from line ${lineDisplayName(selectedLine)}")
                                 else ->
                                     tr("Fermate Torino", "Turin stops")
                             }
@@ -591,7 +592,6 @@ private fun StopSearchFilterBar(
                     icon = ToBusIcons.MyLocation,
                     selected = false,
                     accentColor = secondaryAccent,
-                    subtleAccentOutline = true,
                     onClick = onRequestUserLocation,
                     modifier = Modifier.testTag("stop_filter_enable_location"),
                 )
@@ -651,24 +651,21 @@ private fun StopFilterGlassChip(
     selected: Boolean,
     accentColor: Color,
     onClick: () -> Unit,
-    subtleAccentOutline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val isExpressive = ToBusThemeTokens.isExpressive
     val fillColor = when {
         selected -> accentColor.copy(alpha = 0.22f)
-        subtleAccentOutline -> accentColor.copy(alpha = 0.09f)
         else -> HubCardFill
     }
     val borderColor = when {
         selected -> accentColor.copy(alpha = 0.70f)
-        subtleAccentOutline -> accentColor.copy(alpha = 0.42f)
         isExpressive -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
         else -> Color(0x28FFFFFF)
     }
     val contentColor = when {
-        selected || subtleAccentOutline -> accentColor
+        selected -> accentColor
         else -> TextBody
     }
 
@@ -718,7 +715,7 @@ private fun StopFilterGlassChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected || subtleAccentOutline) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = contentColor,
             )
         }

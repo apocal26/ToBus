@@ -59,7 +59,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
@@ -1165,7 +1164,7 @@ fun LinePickerSheet(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.Place,
+                                imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = secondaryAccent,
                                 modifier = arrivingTab(0.dp),
