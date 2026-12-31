@@ -1,6 +1,6 @@
 {
  "version": 1,
- "checked": 1798731647,
+ "checked": 1798736486,
  "credits": "GTT, OpenStreetMap (ODbL)",
  "detours": [
   {
@@ -10,9 +10,9 @@
    "direction": 1,
    "notice": "6a9ff7b422bb480c377bc19a",
    "until": 1812484799,
-   "seen": 1798729059,
+   "seen": 1798735631,
    "vehicles": 6,
-   "passages": 11,
+   "passages": 15,
    "path": [
     [
      45.074201,
