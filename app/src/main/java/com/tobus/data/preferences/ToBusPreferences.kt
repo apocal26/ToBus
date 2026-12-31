@@ -377,8 +377,9 @@ class ToBusPreferences private constructor(context: Context) {
     /**
      * Adds or removes a favourite; the second value says whether it was added. With [MAX_FAVORITE_LINES] already saved nothing
      * changes: the new line used to push out the last one, and a favourite disappeared without a word.
+     * [atEnd] keeps the order of the taps: in the first run 3, 16CD, 18, 10 came back in the picker as 10, 18, 16CD, 3.
      */
-    fun toggleFavoriteLine(lineCode: String): Pair<List<String>, Boolean> {
+    fun toggleFavoriteLine(lineCode: String, atEnd: Boolean = false): Pair<List<String>, Boolean> {
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return _favoriteLines.value to false
         val cleaned = com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
@@ -392,7 +393,7 @@ class ToBusPreferences private constructor(context: Context) {
                 added = false
             } else {
                 if (current.size >= MAX_FAVORITE_LINES) return _favoriteLines.value to false
-                current.add(0, cleaned)
+                current.add(if (atEnd) current.size else 0, cleaned)
                 added = true
             }
             saveFavoriteLines(current)

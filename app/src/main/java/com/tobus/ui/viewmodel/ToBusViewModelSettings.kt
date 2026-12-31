@@ -416,11 +416,11 @@ internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String?
     val favs = _uiState.value.favoriteLines
     val candidateLine = preferredInitialLine?.trim()?.uppercase()
         ?.takeIf { it.isNotEmpty() }
-        ?: favs.lastOrNull { line ->
+        ?: favs.firstOrNull { line ->
             val cleaned = line.trim().uppercase()
             cleaned.isNotEmpty() && !com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(cleaned)
         }?.trim()?.uppercase()
-        ?: favs.lastOrNull()?.trim()?.uppercase()
+        ?: favs.firstOrNull()?.trim()?.uppercase()
             ?.takeIf { it.isNotEmpty() }
     if (!updated.hasSelectedLine && candidateLine != null) {
         selectLine(candidateLine)

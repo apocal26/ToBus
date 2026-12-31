@@ -1379,7 +1379,7 @@ private fun ToBusApp(
                 ToBusOnboardingScreen(
                     uiState = uiState,
                     onToggleFavoriteLine = { line ->
-                        viewModel.toggleFavoriteLine(line, showToast = false)
+                        viewModel.toggleFavoriteLine(line, showToast = false, atEnd = true)
                     },
                     onEnsureLineCatalogLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
                     onMarkOnboardingCompleted = viewModel::markOnboardingCompleted,

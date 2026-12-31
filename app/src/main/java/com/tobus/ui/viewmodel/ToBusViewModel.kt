@@ -649,8 +649,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeFavoriteStop(stopId: String) = alertCoordinator.removeFavoriteStop(stopId)
 
-    fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true) =
-        alertCoordinator.toggleFavoriteLine(lineCode, showToast = showToast)
+    fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true, atEnd: Boolean = false) =
+        alertCoordinator.toggleFavoriteLine(lineCode, showToast = showToast, atEnd = atEnd)
 
     fun reorderFavoriteLines(orderedLines: List<String>) = alertCoordinator.reorderFavoriteLines(orderedLines)
 

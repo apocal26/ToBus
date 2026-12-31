@@ -316,12 +316,12 @@ internal class AlertNotificationsCoordinator(
         }
     }
 
-    fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true) {
+    fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true, atEnd: Boolean = false) {
         val raw = lineCode.trim().uppercase().ifBlank { return }
         val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         val wasFavorite = preferences.currentFavoriteLines().any { it.equals(cleaned, ignoreCase = true) }
-        val (updated, added) = preferences.toggleFavoriteLine(cleaned)
+        val (updated, added) = preferences.toggleFavoriteLine(cleaned, atEnd)
         // Refused, the list is full. The picker says so by itself: a message from here would open behind it
         if (!added && !wasFavorite) return
         val settingsNow = uiState.value.settings

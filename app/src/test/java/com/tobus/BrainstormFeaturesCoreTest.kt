@@ -115,6 +115,11 @@ class BrainstormFeaturesCoreTest {
         assertEquals(full to false, prefs.toggleFavoriteLine("14"))
         assertEquals(full, prefs.currentFavoriteLines())
         full.forEach { prefs.toggleFavoriteLine(it) }
+
+        // The first run keeps the order of the taps
+        listOf("3", "16CD", "18").forEach { prefs.toggleFavoriteLine(it, atEnd = true) }
+        assertEquals(listOf("3", "16CD", "18"), prefs.currentFavoriteLines())
+        prefs.currentFavoriteLines().forEach { prefs.toggleFavoriteLine(it) }
     }
 
     /** Stops had the same defect as lines: the 7th pushed the oldest out without a word. */
