@@ -1,17 +1,17 @@
 package com.tobus
 
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.model.TransitLineMode
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.model.isTurinTramLine
-import com.tobus.data.model.shortTurinPlaceName
-import com.tobus.data.model.transitLineMode
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitLineMode
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.data.model.transit.shortTurinPlaceName
+import com.tobus.data.model.transit.transitLineMode
 import com.tobus.map.WebMercator
 import com.tobus.ui.icons.ToBusIcons
 import org.junit.Assert.assertEquals
@@ -95,18 +95,18 @@ class GttFleetAnalyzerTest {
     @Test
     fun decodesCommonTurinFleetSeries() {
         try {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ITALIAN)
             assertEquals("Bus elettrico BYD", GttFleetAnalyzer.decodeFleetModel("2411"))
             assertEquals("Tram Alstom Cityway", GttFleetAnalyzer.decodeFleetModel("6012"))
             assertEquals("Bus elettrico GTT", GttFleetAnalyzer.decodeFleetModel("9027"))
             assertNull(GttFleetAnalyzer.decodeFleetModel("ABC"))
 
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ENGLISH)
             assertEquals("BYD Electric Bus", GttFleetAnalyzer.decodeFleetModel("2411"))
             assertEquals("Alstom Cityway Tram", GttFleetAnalyzer.decodeFleetModel("6012"))
             assertEquals("GTT Electric Bus", GttFleetAnalyzer.decodeFleetModel("9027"))
         } finally {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.AUTO)
         }
     }
 
@@ -437,18 +437,18 @@ class GttFleetAnalyzerTest {
         assertTrue(h4Min.isStuck)
         assertTrue(h4Min.showBlockedWarningOnMap)
         try {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ITALIAN)
             assertEquals(
                 "Vettura ferma da 4 min senza movimento — il segnale potrebbe essere bloccato.",
                 h4Min.warningMessage(),
             )
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ENGLISH)
             assertEquals(
                 "Stationary for 4 min without movement — GPS signal may be frozen.",
                 h4Min.warningMessage(),
             )
         } finally {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.AUTO)
         }
         assertTrue(GttFleetAnalyzer.isConfirmedMatoPhantom(mato4MinPhantom, patterns, now))
 
@@ -1076,7 +1076,7 @@ class GttFleetAnalyzerTest {
         )
 
         try {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ITALIAN)
             val info2848It = GttFleetAnalyzer.resolveHistoricTramInfo("7", "2848")
             assertNotNull(info2848It)
             assertTrue(info2848It!!.detailText.split("dal 2011").size - 1 <= 1)
@@ -1085,12 +1085,12 @@ class GttFleetAnalyzerTest {
             assertNotNull(standaloneIt)
             assertTrue(standaloneIt!!.detailText.first().isUpperCase())
 
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ENGLISH)
             val standaloneEn = GttFleetAnalyzer.resolveHistoricTramInfo("15", "2847")
             assertNotNull(standaloneEn)
             assertTrue(standaloneEn!!.detailText.first().isUpperCase())
         } finally {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.AUTO)
         }
     }
 
@@ -1134,8 +1134,8 @@ class GttFleetAnalyzerTest {
             alert("restored", "14", "Linea 14 ripristino percorso", "Da martedi' 7 luglio e sino a nuove comunicazioni", 170),
         )
 
-        val recent = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(feed, nowSec)
-        val longRunning = com.tobus.data.model.ServiceAlertOrganizer.longRunning(feed, nowSec)
+        val recent = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.cleanAndDeduplicate(feed, nowSec)
+        val longRunning = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.longRunning(feed, nowSec)
 
         assertEquals(listOf("35new"), recent.map { it.id })
         assertEquals(listOf("st2", "68", "75", "35old"), longRunning.map { it.id })

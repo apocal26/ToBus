@@ -1,16 +1,16 @@
 package com.tobus
 
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.CameraState
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
+import com.tobus.core.AppLocale
+import com.tobus.data.model.settings.CameraState
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
 import org.junit.Assert.assertEquals

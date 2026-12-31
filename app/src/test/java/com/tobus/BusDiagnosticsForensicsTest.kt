@@ -1,16 +1,16 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.BusDiagnosticTracker
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.GttVehicleMergeEngine
-import com.tobus.data.network.PipelineBusDecision
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.data.diagnostics.BusDiagnosticTracker
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.PipelineBusDecision
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -383,9 +383,9 @@ class BusDiagnosticsForensicsTest {
             sources = setOf("BusOne Proxy"),
         )
         val reports = mapOf(
-            "MaTO Live" to com.tobus.data.network.SourceHealthReport(
+            "MaTO Live" to com.tobus.data.realtime.health.SourceHealthReport(
                 sourceName = "MaTO Live",
-                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
                 fleetFrozen = false,
                 focusLineFrozen = false,
                 crossSourceFrozen = false,
@@ -396,9 +396,9 @@ class BusDiagnosticsForensicsTest {
                 stuckVehicleIds = setOf("9624"),
                 latestPositions = mapOf("9624" to (45.0901 to 7.6701)),
             ),
-            "BusOne Proxy" to com.tobus.data.network.SourceHealthReport(
+            "BusOne Proxy" to com.tobus.data.realtime.health.SourceHealthReport(
                 sourceName = "BusOne Proxy",
-                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
                 fleetFrozen = false,
                 focusLineFrozen = false,
                 crossSourceFrozen = false,
@@ -585,7 +585,7 @@ class BusDiagnosticsForensicsTest {
 
     @Test
     fun peekReport_doesNotFalselyAgeUnpolledHttpSourceIntoStuckBetweenPolls() {
-        val tracker = com.tobus.data.network.SourceHealthTracker()
+        val tracker = com.tobus.data.realtime.health.SourceHealthTracker()
         val t0 = baseNowMillis
         val t1 = t0 + 25_000L
         val gttBus = makeBus(
@@ -646,7 +646,7 @@ class BusDiagnosticsForensicsTest {
         )
 
         // Verify MQTT UNSUBSCRIBE packet encoding (0xA2 header + packetId + length-prefixed topics)
-        val pkt = com.tobus.data.network.MatoMqttLiveClient.encodeUnsubscribePacket(
+        val pkt = com.tobus.data.realtime.mato.MatoMqttLiveClient.encodeUnsubscribePacket(
             packetId = 0x002A,
             topics = listOf("/12/#", "/56/#"),
         )
@@ -922,9 +922,9 @@ class BusDiagnosticsForensicsTest {
             sources = setOf("BusOne Proxy"),
         )
         val reports = mapOf(
-            "MaTO Live" to com.tobus.data.network.SourceHealthReport(
+            "MaTO Live" to com.tobus.data.realtime.health.SourceHealthReport(
                 sourceName = "MaTO Live",
-                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
                 fleetFrozen = false,
                 focusLineFrozen = false,
                 crossSourceFrozen = false,
@@ -935,9 +935,9 @@ class BusDiagnosticsForensicsTest {
                 stuckVehicleIds = setOf("8019"),
                 latestPositions = mapOf("8019" to (45.04785 to 7.66058)),
             ),
-            "BusOne Proxy" to com.tobus.data.network.SourceHealthReport(
+            "BusOne Proxy" to com.tobus.data.realtime.health.SourceHealthReport(
                 sourceName = "BusOne Proxy",
-                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
                 fleetFrozen = false,
                 focusLineFrozen = false,
                 crossSourceFrozen = false,
@@ -1070,9 +1070,9 @@ class BusDiagnosticsForensicsTest {
         ).copy(bearing = 207f, directionId = 1, stopId = "OPP_STOP", tripId = "TRIP_DIR1")
 
         // Degraded BusOne health vs healthy GTT (from report: BusOne 189 mov / 260 stuck, GTT 402 mov / 44 stuck)
-        val gttReport = com.tobus.data.network.SourceHealthReport(
+        val gttReport = com.tobus.data.realtime.health.SourceHealthReport(
             sourceName = "GTT Ufficiale",
-            status = com.tobus.data.network.SourceMotionStatus.MOVING,
+            status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
             fleetFrozen = false,
             focusLineFrozen = false,
             observedNonDepotCount = 446,
@@ -1082,9 +1082,9 @@ class BusDiagnosticsForensicsTest {
             stuckVehicleIds = emptySet(),
             latestPositions = mapOf("9069" to (45.06324 to 7.65947)),
         )
-        val busOneReport = com.tobus.data.network.SourceHealthReport(
+        val busOneReport = com.tobus.data.realtime.health.SourceHealthReport(
             sourceName = "BusOne Proxy",
-            status = com.tobus.data.network.SourceMotionStatus.MOVING,
+            status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
             fleetFrozen = false,
             focusLineFrozen = false,
             observedNonDepotCount = 449,
@@ -1157,7 +1157,7 @@ class BusDiagnosticsForensicsTest {
         val frozenGttReports = mapOf(
             "GTT Ufficiale" to gttReport.copy(
                 fleetFrozen = true,
-                status = com.tobus.data.network.SourceMotionStatus.FROZEN,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.FROZEN,
                 confirmedMovingVehicleIds = emptySet(),
             ),
             "BusOne Proxy" to busOneReport.copy(
@@ -1234,9 +1234,9 @@ class BusDiagnosticsForensicsTest {
             sources = setOf("BusOne Proxy"),
         ).copy(bearing = 185f, directionId = 0)
         val curveReports = mapOf(
-            "GTT Ufficiale" to com.tobus.data.network.SourceHealthReport(
+            "GTT Ufficiale" to com.tobus.data.realtime.health.SourceHealthReport(
                 sourceName = "GTT Ufficiale",
-                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
                 fleetFrozen = false,
                 focusLineFrozen = false,
                 observedNonDepotCount = 400,
@@ -1246,9 +1246,9 @@ class BusDiagnosticsForensicsTest {
                 stuckVehicleIds = emptySet(),
                 latestPositions = mapOf("9022" to (45.05000 to 7.65156)),
             ),
-            "BusOne Proxy" to com.tobus.data.network.SourceHealthReport(
+            "BusOne Proxy" to com.tobus.data.realtime.health.SourceHealthReport(
                 sourceName = "BusOne Proxy",
-                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                status = com.tobus.data.realtime.health.SourceMotionStatus.MOVING,
                 fleetFrozen = false,
                 focusLineFrozen = false,
                 observedNonDepotCount = 400,

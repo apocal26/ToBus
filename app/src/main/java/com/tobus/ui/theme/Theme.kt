@@ -20,8 +20,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.RouteColorPalette
 
 val LocalRoutePalette = staticCompositionLocalOf { RouteColorPalette.TURIN_GOLD }
 val LocalAppVisualStyle = staticCompositionLocalOf { AppVisualStyle.LIQUID_GLASS }

@@ -1,8 +1,8 @@
 package com.tobus
 
-import com.tobus.ui.screens.Signal
-import com.tobus.ui.screens.isDataBack
-import com.tobus.ui.screens.signalOf
+import com.tobus.ui.illustration.Signal
+import com.tobus.ui.illustration.isDataBack
+import com.tobus.ui.illustration.signalOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

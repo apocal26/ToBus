@@ -1,13 +1,14 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.boardRows
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.boardRows
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 /**
  * Board of METRO MASSAUA (8213) read from GTT on 25/12/2026 at 08:20:56, shortened. Every metro station has one code for

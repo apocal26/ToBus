@@ -1,7 +1,9 @@
 package com.tobus.ui.viewmodel
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.ui.state.isStreamStillSilent
+import com.tobus.ui.state.updatedAtAfterStreamPush
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

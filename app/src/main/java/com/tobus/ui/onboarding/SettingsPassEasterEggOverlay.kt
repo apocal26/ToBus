@@ -1,21 +1,7 @@
 package com.tobus.ui.onboarding
 
-import com.tobus.ui.glass.DarkScrims
-import com.tobus.ui.glass.rememberWindowGlass
-import com.tobus.ui.glass.rememberFullScreenWindow
-import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.glass.liquidGlassSpecularPress
-import com.tobus.ui.glass.liquidGlassRimBrush
-import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.BlurredWindowBrush
-import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -51,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,24 +52,37 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import com.tobus.data.model.stopNameLabel
-import com.tobus.data.model.tr
+import com.tobus.core.tr
+import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.glass.BlurredWindowBrush
+import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassRimBrush
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.rememberFullScreenWindow
+import com.tobus.ui.glass.rememberWindowGlass
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.theme.DarkScrims
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.viewmodel.ToBusUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 private val PassButtonShape = RoundedCornerShape(999.dp)
 private val OpaqueBackdropBrush = Brush.radialGradient(listOf(Color(0xFF10141F), Color(0xFF05060B)))

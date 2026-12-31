@@ -16,17 +16,17 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.RemoteViews
 import com.tobus.R
-import com.tobus.data.model.RefreshInterval
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.data.model.WidgetThemeMode
-import com.tobus.data.model.lineDisplayName
-import com.tobus.data.model.tr
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.lineDisplayName
+import com.tobus.core.tr
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.settings.RefreshInterval
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.settings.WidgetThemeMode
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -185,7 +185,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     try {
                         withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
                             if (isPackageReplaced) {
-                                com.tobus.data.network.AppUpdateDownloader.cleanupOldUpdates(appContext)
+                                com.tobus.data.update.AppUpdateDownloader.cleanupOldUpdates(appContext)
                             }
                             BusMapWidgetUpdater.refreshAllInstalledWidgets(
                                 context = appContext,

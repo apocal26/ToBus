@@ -1,13 +1,13 @@
 package com.tobus
 
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.DataSourceStatus
-import com.tobus.data.model.LivePollInterval
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.network.GtfsRtProtobufParser
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.GttVehicleMergeEngine
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.LivePollInterval
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.transit.DataSourceStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,20 +78,20 @@ class DataSourceAndSettingsTest {
             assertEquals(RouteColorPalette.TURIN_GOLD, RouteColorPalette.fromId(null))
             assertEquals(RouteColorPalette.TURIN_GOLD, RouteColorPalette.fromId("unknown"))
 
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ITALIAN)
             assertEquals("Classico", RouteColorPalette.TURIN_GOLD.labelIt)
             assertEquals("Automatico", DataSourceMode.AUTO.labelIt)
 
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ENGLISH)
             assertEquals("Classic", RouteColorPalette.TURIN_GOLD.labelIt)
             assertEquals("Automatic", DataSourceMode.AUTO.labelIt)
 
             assertEquals(RouteColorPalette.COBALT_MAGENTA, RouteColorPalette.fromId("cobalt_amber"))
             assertEquals(
-                com.tobus.data.model.ServiceAlertCategory.DEFAULT_NOTIFY_CATEGORIES,
+                com.tobus.data.model.servicealerts.ServiceAlertCategory.DEFAULT_NOTIFY_CATEGORIES,
                 UserWidgetSettings().notifyAlertCategories,
             )
-            assertFalse(com.tobus.data.model.ServiceAlertCategory.INFO in UserWidgetSettings().notifyAlertCategories)
+            assertFalse(com.tobus.data.model.servicealerts.ServiceAlertCategory.INFO in UserWidgetSettings().notifyAlertCategories)
 
             val unorderedColorPairs = mutableSetOf<Set<Int>>()
             RouteColorPalette.entries.forEach { palette ->
@@ -105,7 +105,7 @@ class DataSourceAndSettingsTest {
                 )
             }
         } finally {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.AUTO)
         }
     }
 

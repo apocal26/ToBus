@@ -11,9 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.RouteColorPalette
+import com.tobus.core.AppLocale
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Assert.assertEquals

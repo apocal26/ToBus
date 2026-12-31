@@ -3,10 +3,10 @@ package com.tobus.ui
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.TransitStop
-import com.tobus.ui.screens.QuickOneShotAlertDialog
+import com.tobus.core.AppLocale
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.ui.arrivalalerts.QuickOneShotAlertDialog
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Assert.assertEquals

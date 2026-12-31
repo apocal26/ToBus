@@ -1,7 +1,11 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.TransitStop
+import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
+import com.tobus.data.realtime.mato.GttMatoGraphQlClient
+import com.tobus.data.realtime.mato.MatoEndpointHealth
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient

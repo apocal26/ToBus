@@ -8,9 +8,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.LineSummary
+import com.tobus.core.AppLocale
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.widgetconfig.WidgetLinePickerSheet
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

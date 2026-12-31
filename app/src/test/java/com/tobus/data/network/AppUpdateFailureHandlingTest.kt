@@ -1,6 +1,8 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.AppLocale
+import com.tobus.core.AppLocale
+import com.tobus.data.update.AppUpdateChecker
+import com.tobus.data.update.AppUpdateDownloader
 import java.io.IOException
 import java.net.SocketException
 import org.junit.After

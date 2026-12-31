@@ -3,6 +3,9 @@ package com.tobus.ui.components
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import com.tobus.ui.foundation.MarkdownBlock
+import com.tobus.ui.foundation.parseInlineMarkdown
+import com.tobus.ui.foundation.parseMarkdownBlocks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

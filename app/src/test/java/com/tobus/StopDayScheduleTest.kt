@@ -1,10 +1,10 @@
 package com.tobus
 
-import com.tobus.data.network.GtfsLineScanner
-import com.tobus.data.network.GtfsStaticScheduleAndSearch.extractScheduledArrivalsFromZip
-import com.tobus.data.network.GtfsStaticScheduleAndSearch.extractStopDaySchedule
-import com.tobus.data.network.GtfsStaticScheduleAndSearch.stopDayKey
-import com.tobus.data.network.GtfsStaticScheduleAndSearch.upcomingArrivals
+import com.tobus.data.timetable.GtfsLineScanner
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.extractScheduledArrivalsFromZip
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.extractStopDaySchedule
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.stopDayKey
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.upcomingArrivals
 import java.io.File
 import java.io.InputStream
 import java.time.LocalDateTime

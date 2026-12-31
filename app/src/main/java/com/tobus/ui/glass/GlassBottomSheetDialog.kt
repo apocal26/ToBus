@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,11 +31,12 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -72,14 +72,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.compose.material3.MaterialTheme
 import androidx.core.view.WindowCompat
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
+import com.tobus.ui.foundation.LocalClosesFromHandle
+import com.tobus.ui.foundation.sheetHandleClose
+import com.tobus.ui.theme.DarkScrims
 import com.tobus.ui.theme.ToBusThemeTokens
-import kotlinx.coroutines.launch
 import kotlin.math.sqrt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private val BottomSheetTopShape = RoundedCornerShape(
     topStart = 30.dp,

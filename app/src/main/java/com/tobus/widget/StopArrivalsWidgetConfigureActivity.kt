@@ -23,19 +23,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.StopSearchEntry
-import com.tobus.data.model.WidgetStopConfig
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.core.runSuspendCatching
+import com.tobus.data.model.settings.WidgetStopConfig
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.components.WidgetStopConfigurator
-import com.tobus.ui.components.sortStopWidgetLineCodes
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.launcher.AppShortcutsManager
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.util.AppShortcutsManager
-import com.tobus.util.runSuspendCatching
+import com.tobus.ui.widgetconfig.WidgetStopConfigurator
+import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -87,7 +87,7 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
         val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val effectiveInitialDark = currentSettings.resolvedMapStyle(isInitialDark).isDark
-        val isInitialExpressiveLight = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark
+        val isInitialExpressiveLight = appVisualStyle == com.tobus.data.model.settings.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark
         window.decorView.setBackgroundColor(
             if (isInitialExpressiveLight) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
         )
@@ -122,7 +122,7 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
         setContent {
             val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
             val effectiveDark = currentSettings.resolvedMapStyle(isSystemDark).isDark
-            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveDark
+            val useLightBars = appVisualStyle == com.tobus.data.model.settings.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveDark
             LaunchedEffect(useLightBars) {
                 val barStyle = if (useLightBars) {
                     SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)

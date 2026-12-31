@@ -1,6 +1,7 @@
 package com.tobus.ui.components
 
 import androidx.compose.ui.graphics.Color
+import com.tobus.ui.stopsearch.buildHighlightedStopTitle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

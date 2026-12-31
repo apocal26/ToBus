@@ -2,11 +2,11 @@ package com.tobus.notifications
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test

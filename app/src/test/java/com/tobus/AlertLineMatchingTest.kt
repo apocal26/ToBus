@@ -1,9 +1,9 @@
 package com.tobus
 
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.notifications.FavoriteAlertNotifier
-import com.tobus.ui.viewmodel.AlertNotificationsCoordinator
+import com.tobus.ui.state.AlertNotificationsCoordinator
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import org.junit.Assert.assertEquals
 import org.junit.Test

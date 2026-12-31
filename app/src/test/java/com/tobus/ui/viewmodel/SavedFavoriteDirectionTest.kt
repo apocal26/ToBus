@@ -1,11 +1,12 @@
 package com.tobus.ui.viewmodel
 
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.state.AlertNotificationsCoordinator
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

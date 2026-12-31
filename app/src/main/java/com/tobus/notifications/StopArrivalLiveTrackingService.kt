@@ -13,13 +13,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.tobus.R
-import com.tobus.data.model.tr
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.MatoMqttLiveClient
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.tr
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.realtime.mato.MatoMqttLiveClient
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Short-lived, self-stopping foreground service (`dataSync`) that runs ONLY while a bus
@@ -482,10 +482,10 @@ class StopArrivalLiveTrackingService : Service() {
             }
         }
 
-        fun currentServiceMatoVehicles(nowMillis: Long = System.currentTimeMillis()): List<com.tobus.data.model.BusVehicle> =
+        fun currentServiceMatoVehicles(nowMillis: Long = System.currentTimeMillis()): List<com.tobus.data.model.transit.BusVehicle> =
             activeMqttClientRef?.snapshotFreshVehicles(nowMillis).orEmpty()
 
-        fun currentServiceMatoRetained(nowMillis: Long = System.currentTimeMillis()): List<com.tobus.data.model.BusVehicle> =
+        fun currentServiceMatoRetained(nowMillis: Long = System.currentTimeMillis()): List<com.tobus.data.model.transit.BusVehicle> =
             activeMqttClientRef?.snapshotRetainedCandidates(nowMillis).orEmpty()
 
         fun diagnosticStatusSummary(): String {

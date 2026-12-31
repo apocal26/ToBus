@@ -1,7 +1,7 @@
 package com.tobus
 
 import android.app.Application
-import com.tobus.util.CrashDiagnosticsStore
+import com.tobus.data.diagnostics.CrashDiagnosticsStore
 
 class ToBusApplication : Application() {
 

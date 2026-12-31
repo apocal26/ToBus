@@ -10,10 +10,10 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import com.tobus.data.model.TimeWindow
-import com.tobus.ui.screens.AlertWindowClock
-import com.tobus.ui.screens.turnDegrees
-import com.tobus.ui.screens.windowTurnedTo
+import com.tobus.data.model.arrivalalerts.TimeWindow
+import com.tobus.ui.arrivalalerts.AlertWindowClock
+import com.tobus.ui.arrivalalerts.turnDegrees
+import com.tobus.ui.arrivalalerts.windowTurnedTo
 import com.tobus.ui.theme.ToBusTheme
 import kotlin.math.PI
 import kotlin.math.cos

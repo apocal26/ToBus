@@ -1,9 +1,9 @@
 package com.tobus
 
 import androidx.compose.runtime.snapshots.Snapshot
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.DebugLocaleMode
-import com.tobus.data.model.tr
+import com.tobus.core.AppLocale
+import com.tobus.core.DebugLocaleMode
+import com.tobus.core.tr
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

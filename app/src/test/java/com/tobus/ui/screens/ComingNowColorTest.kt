@@ -1,6 +1,7 @@
 package com.tobus.ui.screens
 
-import com.tobus.data.model.StopArrival
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.ui.stopcard.isComingNowLive
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

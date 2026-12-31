@@ -1,6 +1,7 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.depots.GttDepotGeometryService
+import com.tobus.data.model.fleet.GttFleetAnalyzer
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking

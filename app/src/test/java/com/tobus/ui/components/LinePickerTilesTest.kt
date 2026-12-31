@@ -1,8 +1,14 @@
 package com.tobus.ui.components
 
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.LineSummary
+import com.tobus.core.AppLocale
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.ui.linepicker.lineColumnCount
+import com.tobus.ui.linepicker.lineSections
+import com.tobus.ui.linepicker.lineTileRows
+import com.tobus.ui.linepicker.lineTileUi
+import com.tobus.ui.linepicker.runningLinesLabel
+import com.tobus.ui.stopsearch.favoriteCardWidth
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

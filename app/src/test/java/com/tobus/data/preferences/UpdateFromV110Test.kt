@@ -2,12 +2,12 @@ package com.tobus.data.preferences
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RefreshInterval
-import com.tobus.data.model.TimeWindow
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.arrivalalerts.TimeWindow
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.settings.RefreshInterval
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals

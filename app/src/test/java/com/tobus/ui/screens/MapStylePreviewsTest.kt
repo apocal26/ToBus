@@ -6,9 +6,11 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.ui.settings.MapStylePreviews
+import com.tobus.ui.settings.previewRoute
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

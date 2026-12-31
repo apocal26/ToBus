@@ -1,10 +1,10 @@
 package com.tobus.map
 
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
-import com.tobus.ui.components.buildRoutesFeatureCollection
-import com.tobus.ui.components.runsLikeItsStops
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.ui.map.maplibre.buildRoutesFeatureCollection
+import com.tobus.ui.map.maplibre.runsLikeItsStops
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

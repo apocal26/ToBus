@@ -1,6 +1,8 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.TransitStop
+import com.tobus.data.arrivals.GttStopArrivalsMatching
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.timetable.GtfsStaticRouteExtractor
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

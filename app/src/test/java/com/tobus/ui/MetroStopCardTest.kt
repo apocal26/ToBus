@@ -1,12 +1,12 @@
 package com.tobus.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.assertCountEquals
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.TransitStop
-import com.tobus.ui.screens.SelectedStopArrivalsCard
+import com.tobus.core.AppLocale
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Before

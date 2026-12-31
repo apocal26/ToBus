@@ -1,5 +1,8 @@
 package com.tobus.util
 
+import com.tobus.data.diagnostics.CrashDiagnosticsStore
+import com.tobus.data.diagnostics.CrashKind
+import com.tobus.data.diagnostics.CrashRecord
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

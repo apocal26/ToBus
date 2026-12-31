@@ -20,11 +20,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.tobus.MainActivity
 import com.tobus.R
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.model.ServiceAlertOrganizer
-import com.tobus.data.model.lineDisplayName
-import com.tobus.data.model.tr
+import com.tobus.core.lineDisplayName
+import com.tobus.core.tr
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.servicealerts.ServiceAlertOrganizer
 import com.tobus.data.preferences.ToBusPreferences
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -389,7 +389,7 @@ object FavoriteAlertNotifier {
             descriptionText = "Test notifica ToBus per la linea $cleanLine. Tocca questa notifica per aprire direttamente il pannello avvisi.",
             affectedLines = setOf(cleanLine),
             activePeriods = listOf(
-                com.tobus.data.model.AlertTimeRange(
+                com.tobus.data.model.servicealerts.AlertTimeRange(
                     startEpochSeconds = (System.currentTimeMillis() / 1000L) - 60L,
                     endEpochSeconds = (System.currentTimeMillis() / 1000L) + 3_600L,
                 ),
@@ -423,7 +423,7 @@ object FavoriteAlertNotifier {
             descriptionText = "Cantiere stradale: deviazione temporanea fino a fine lavori.",
             affectedLines = setOf(cleanLine),
             activePeriods = listOf(
-                com.tobus.data.model.AlertTimeRange(
+                com.tobus.data.model.servicealerts.AlertTimeRange(
                     startEpochSeconds = nowSec - 600L,
                     endEpochSeconds = nowSec + 86_400L * 3L,
                 ),

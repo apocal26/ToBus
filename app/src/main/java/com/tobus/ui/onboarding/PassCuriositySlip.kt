@@ -48,9 +48,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tobus.data.model.tr
+import com.tobus.core.tr
 import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.screens.leadRoadPull
+import com.tobus.ui.illustration.leadRoadPull
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

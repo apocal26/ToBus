@@ -8,7 +8,7 @@ import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.R
-import com.tobus.data.model.MapStyle
+import com.tobus.data.model.settings.MapStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

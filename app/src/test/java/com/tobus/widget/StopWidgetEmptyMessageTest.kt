@@ -1,6 +1,6 @@
 package com.tobus.widget
 
-import com.tobus.data.model.AppLocale
+import com.tobus.core.AppLocale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

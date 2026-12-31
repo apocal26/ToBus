@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
-import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.preferences.ToBusPreferences
 
 /**

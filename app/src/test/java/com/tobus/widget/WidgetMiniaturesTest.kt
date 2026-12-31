@@ -3,8 +3,8 @@ package com.tobus.widget
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.UserWidgetSettings
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.UserWidgetSettings
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith

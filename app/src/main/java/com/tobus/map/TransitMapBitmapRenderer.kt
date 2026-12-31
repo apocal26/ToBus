@@ -11,26 +11,22 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.CameraState
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.DrawnDetour
-import com.tobus.data.model.DrawnDetours
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.data.model.WidgetThemeMode
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
+import com.tobus.data.model.detours.DrawnDetour
+import com.tobus.data.model.detours.DrawnDetours
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.settings.CameraState
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.settings.WidgetThemeMode
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -40,6 +36,10 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Renders ultra-clean, uncluttered Dark Translucent Glass map bitmaps for Home Screen Widgets:

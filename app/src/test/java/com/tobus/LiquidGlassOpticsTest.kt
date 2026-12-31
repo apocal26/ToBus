@@ -32,15 +32,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.VehicleHealthAssessment
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.app.AppDestination
+import com.tobus.app.GlassNavigationRail
+import com.tobus.data.model.fleet.VehicleHealthAssessment
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
@@ -57,17 +59,17 @@ import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.liquidGlassTopRefraction
-import com.tobus.ui.screens.ActiveBusDirectionGlassPill
-import com.tobus.ui.screens.GttAlertsGlassButton
-import com.tobus.ui.screens.MapScreenTopBar
-import com.tobus.ui.screens.SelectedBusInspectorCard
-import com.tobus.ui.screens.SelectedStopArrivalsCard
-import com.tobus.ui.screens.UserLocationGlassButton
+import com.tobus.ui.map.ActiveBusDirectionGlassPill
+import com.tobus.ui.map.GttAlertsGlassButton
+import com.tobus.ui.map.MapScreenTopBar
+import com.tobus.ui.map.UserLocationGlassButton
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.AccentCyan
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.ui.vehiclecard.SelectedBusInspectorCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -399,7 +401,7 @@ class LiquidGlassOpticsTest {
                             modifier = Modifier.testTag("lg_bus_pill"),
                         )
 
-                        com.tobus.ui.screens.MapSettingsGlassButton(
+                        com.tobus.ui.map.MapSettingsGlassButton(
                             isLightBasemap = isLightBasemap,
                             onClick = { selectedDest = AppDestination.WIDGET },
                         )

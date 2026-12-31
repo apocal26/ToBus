@@ -1,12 +1,14 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.TripDelayInfo
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.TripDelayInfo
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.util.Base64
 
 /**
  * Cold start on 25/12/2026, 11:42:12: GTT's trip updates for three real vehicles, before BusOne or MaTO have told the app

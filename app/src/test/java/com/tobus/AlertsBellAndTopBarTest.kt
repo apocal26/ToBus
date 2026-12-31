@@ -2,11 +2,11 @@ package com.tobus
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.notifications.FavoriteAlertNotifier
-import com.tobus.ui.screens.computeAlertsBellUiState
+import com.tobus.ui.map.computeAlertsBellUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

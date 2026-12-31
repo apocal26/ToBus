@@ -1,23 +1,17 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.AppUpdateChecker
-import com.tobus.data.network.GtfsRtProtobufParser
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.GttStaticRouteStore
-import com.tobus.data.network.MatoMqttLiveClient
-import com.tobus.data.network.SourceHealthTracker
-import com.tobus.data.network.SourceMotionStatus
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.data.realtime.health.SourceHealthTracker
+import com.tobus.data.realtime.health.SourceMotionStatus
+import com.tobus.data.realtime.mato.MatoMqttLiveClient
+import com.tobus.data.timetable.GttStaticRouteStore
+import com.tobus.data.update.AppUpdateChecker
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -25,6 +19,12 @@ import java.util.Calendar
 import java.util.TimeZone
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class MatoLiveAndMergeTest {
 
@@ -777,20 +777,20 @@ class MatoLiveAndMergeTest {
         assertFalse(AppUpdateChecker.isTrustedGithubUrl("http://github.com/mario/ToBus/releases"))
         assertFalse(AppUpdateChecker.isTrustedGithubUrl("https://evil.example.com/ToBus.apk"))
 
-        assertTrue(com.tobus.data.network.AppUpdateDownloader.isAllowedDownloadHost("github.com"))
-        assertTrue(com.tobus.data.network.AppUpdateDownloader.isAllowedDownloadHost("objects.githubusercontent.com"))
-        assertTrue(com.tobus.data.network.AppUpdateDownloader.isAllowedDownloadHost("release-assets.githubusercontent.com"))
-        assertFalse(com.tobus.data.network.AppUpdateDownloader.isAllowedDownloadHost("evil-github.com"))
-        assertEquals("ToBus-v1.2.0.apk", com.tobus.data.network.AppUpdateDownloader.sanitizeApkFileName("v1.2.0"))
-        assertEquals("ToBus-v1.2_beta.apk", com.tobus.data.network.AppUpdateDownloader.sanitizeApkFileName("v1.2/beta"))
+        assertTrue(com.tobus.data.update.AppUpdateDownloader.isAllowedDownloadHost("github.com"))
+        assertTrue(com.tobus.data.update.AppUpdateDownloader.isAllowedDownloadHost("objects.githubusercontent.com"))
+        assertTrue(com.tobus.data.update.AppUpdateDownloader.isAllowedDownloadHost("release-assets.githubusercontent.com"))
+        assertFalse(com.tobus.data.update.AppUpdateDownloader.isAllowedDownloadHost("evil-github.com"))
+        assertEquals("ToBus-v1.2.0.apk", com.tobus.data.update.AppUpdateDownloader.sanitizeApkFileName("v1.2.0"))
+        assertEquals("ToBus-v1.2_beta.apk", com.tobus.data.update.AppUpdateDownloader.sanitizeApkFileName("v1.2/beta"))
 
         val validApk = File.createTempFile("valid_apk_", ".apk")
         val badApk = File.createTempFile("bad_apk_", ".apk")
         try {
             validApk.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00))
             badApk.writeBytes("<html>not an apk</html>".toByteArray(StandardCharsets.UTF_8))
-            assertTrue(com.tobus.data.network.AppUpdateDownloader.hasValidApkHeader(validApk))
-            assertFalse(com.tobus.data.network.AppUpdateDownloader.hasValidApkHeader(badApk))
+            assertTrue(com.tobus.data.update.AppUpdateDownloader.hasValidApkHeader(validApk))
+            assertFalse(com.tobus.data.update.AppUpdateDownloader.hasValidApkHeader(badApk))
         } finally {
             validApk.delete()
             badApk.delete()
@@ -875,7 +875,7 @@ class MatoLiveAndMergeTest {
         assertTrue(unified.contributingSources.contains("BusOne Proxy"))
 
         // Enrich with TripUpdates keyed by raw GTT matricola "9320U" -> must preserve delay on MaTO #9320!
-        val tripUpdate = com.tobus.data.model.TripDelayInfo(
+        val tripUpdate = com.tobus.data.model.transit.TripDelayInfo(
             tripId = "TRIP_5_9320",
             vehicleId = "9320U",
             routeId = "5U",

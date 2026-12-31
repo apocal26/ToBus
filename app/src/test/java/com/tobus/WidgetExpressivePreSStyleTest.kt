@@ -7,7 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.settings.RouteColorPalette
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test

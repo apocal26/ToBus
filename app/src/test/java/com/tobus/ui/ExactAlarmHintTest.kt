@@ -4,7 +4,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.tobus.ui.screens.ExactAlarmHint
+import com.tobus.ui.arrivalalerts.ExactAlarmHint
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Rule

@@ -1,8 +1,9 @@
 package com.tobus.ui.screens
 
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.ui.map.emptyMapNeedsNote
+import com.tobus.ui.state.ToBusUiState
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,5 +1,7 @@
 package com.tobus.data.model
 
+import com.tobus.core.LineCategory
+import com.tobus.core.lineCategory
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

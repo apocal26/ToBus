@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import com.tobus.ui.foundation.LocalClosesFromHandle
+import com.tobus.ui.foundation.sheetHandleClose
 import com.tobus.ui.theme.OverlayCardDarkBottom
 import com.tobus.ui.theme.OverlayCardDarkTop
 import com.tobus.ui.theme.OverlayCardLightBottom
@@ -79,14 +81,14 @@ import com.tobus.ui.theme.OverlayCardLightTop
 import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.SmokedGlassFill
 import com.tobus.ui.theme.ToBusThemeTokens
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /**
  * Exposes the 2D handle/header drag modifier for expanded Dynamic Island cards:

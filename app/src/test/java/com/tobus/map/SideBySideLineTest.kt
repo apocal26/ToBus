@@ -1,8 +1,8 @@
 package com.tobus.map
 
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
-import com.tobus.ui.components.buildRoutesFeatureCollection
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.ui.map.maplibre.buildRoutesFeatureCollection
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test

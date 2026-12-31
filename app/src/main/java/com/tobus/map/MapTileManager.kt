@@ -1,37 +1,37 @@
 package com.tobus.map
 
-import com.tobus.ui.components.TurinVectorStyleBuilder
-import org.json.JSONObject
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.Mutex
-import android.os.SystemClock
-import java.io.ByteArrayOutputStream
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ColorMatrix
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import com.tobus.BuildConfig
-import com.tobus.data.network.SourceSwitch
-import com.tobus.data.model.MapStyle
-import com.tobus.util.awaitResponse
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import com.tobus.core.awaitResponse
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.remote.SourceSwitch
+import com.tobus.ui.map.maplibre.TurinVectorStyleBuilder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 
 /**
  * 100% keyless, high-speed map tile manager:

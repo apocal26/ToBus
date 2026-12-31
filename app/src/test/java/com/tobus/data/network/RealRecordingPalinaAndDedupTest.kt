@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.arrivals.GttStopArrivalsParser
 import java.util.Calendar
 import java.util.TimeZone
 import org.json.JSONObject

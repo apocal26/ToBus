@@ -2,6 +2,7 @@ package com.tobus.data.network
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.tobus.data.timetable.GttStaticRouteStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException

@@ -1,9 +1,9 @@
 package com.tobus
 
 import androidx.lifecycle.Lifecycle
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.ui.components.MapViewLifecycleController
-import com.tobus.ui.components.MapViewLifecycleDelegate
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.ui.map.maplibre.MapViewLifecycleController
+import com.tobus.ui.map.maplibre.MapViewLifecycleDelegate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

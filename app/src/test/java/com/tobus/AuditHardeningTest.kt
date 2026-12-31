@@ -1,12 +1,12 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttVehicleMergeEngine
-import com.tobus.data.network.MatoMqttLiveClient
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.mato.MatoMqttLiveClient
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import com.tobus.map.WebMercator
 import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.widget.WidgetRefreshJobScheduler

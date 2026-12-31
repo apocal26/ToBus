@@ -1,31 +1,31 @@
 package com.tobus.data.preferences
 
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.CameraState
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.LivePollInterval
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RefreshInterval
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TimeWindow
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.data.model.WidgetStopConfig
-import com.tobus.data.model.WidgetThemeMode
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.arrivalalerts.TimeWindow
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.CameraState
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.LivePollInterval
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.settings.RefreshInterval
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.settings.WidgetStopConfig
+import com.tobus.data.model.settings.WidgetThemeMode
+import com.tobus.data.model.transit.FavoriteStop
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun ToBusPreferences.normalizeLineCode(rawLine: String): String? {
     val raw = rawLine.trim().uppercase()
     if (raw.isEmpty()) return null
-    return com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+    return com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
         .takeIf { it.isNotBlank() && it != "?" } ?: raw
 }
 
@@ -91,7 +91,7 @@ internal fun ToBusPreferences.parseWidgetStopConfigJson(raw: String): WidgetStop
 internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
     val rawSelected = prefs.getString(ToBusPreferences.KEY_LINE, "")?.trim()?.uppercase().orEmpty()
     val migratedSelected = if (rawSelected.isNotEmpty()) {
-        com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(rawSelected)
+        com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(rawSelected)
             .takeIf { it.isNotBlank() && it != "?" } ?: rawSelected
     } else {
         ""
@@ -216,7 +216,7 @@ internal fun ToBusPreferences.readFavoriteLines(): List<String> {
         for (i in 0 until arr.length()) {
             val rawCode = arr.optString(i).trim().uppercase()
             val code = if (rawCode.isNotEmpty()) {
-                com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(rawCode)
+                com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(rawCode)
                     .takeIf { it.isNotBlank() && it != "?" } ?: rawCode
             } else {
                 ""
@@ -246,7 +246,7 @@ internal fun ToBusPreferences.readFavoriteStops(): List<FavoriteStop> {
             if (stopId.isEmpty()) continue
             val rawStopLine = obj.optString("line", "").trim()
             val migratedStopLine = if (rawStopLine.isNotEmpty()) {
-                com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(rawStopLine)
+                com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(rawStopLine)
                     .takeIf { it.isNotBlank() && it != "?" } ?: rawStopLine.uppercase()
             } else {
                 ""

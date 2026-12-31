@@ -1,9 +1,12 @@
 package com.tobus.ui.viewmodel
 
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.LineSummary
-import com.tobus.data.network.GttRepositoryDiskCache
-import com.tobus.ui.components.lineTileUi
+import com.tobus.core.AppLocale
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.realtime.cache.GttRepositoryDiskCache
+import com.tobus.ui.linepicker.lineTileUi
+import com.tobus.ui.state.areLineCountsExpired
+import com.tobus.ui.state.keepCountsWithoutCitywideFeed
+import com.tobus.ui.state.withoutExpiredCounts
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals

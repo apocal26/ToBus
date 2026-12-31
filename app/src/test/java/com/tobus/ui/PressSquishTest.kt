@@ -17,11 +17,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.ui.glass.PressScale
-import com.tobus.ui.glass.pressSquish
-import com.tobus.ui.screens.NotifyAlertCategoriesChecklist
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.ui.foundation.PressScale
+import com.tobus.ui.foundation.pressSquish
+import com.tobus.ui.settings.NotifyAlertCategoriesChecklist
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

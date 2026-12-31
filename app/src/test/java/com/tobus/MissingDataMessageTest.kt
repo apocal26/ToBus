@@ -1,10 +1,10 @@
 package com.tobus
 
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.DataSourceStatus
-import com.tobus.ui.viewmodel.ToBusUiState
-import com.tobus.ui.viewmodel.liveDataErrorMessage
+import com.tobus.core.AppLocale
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.transit.DataSourceStatus
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.state.liveDataErrorMessage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

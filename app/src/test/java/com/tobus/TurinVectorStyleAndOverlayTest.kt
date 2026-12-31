@@ -1,12 +1,12 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.ui.components.MapLibreTransitIds
-import com.tobus.ui.components.TurinVectorStyleBuilder
-import com.tobus.ui.components.buildBusesFeatureCollection
-import com.tobus.ui.components.buildExternalBusFeatureCollection
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.ui.map.maplibre.MapLibreTransitIds
+import com.tobus.ui.map.maplibre.TurinVectorStyleBuilder
+import com.tobus.ui.map.maplibre.buildBusesFeatureCollection
+import com.tobus.ui.map.maplibre.buildExternalBusFeatureCollection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,19 +19,19 @@ class TurinVectorStyleAndOverlayTest {
     @Test
     fun allThemesAndSatelliteConfigurationAreValid() {
         try {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ITALIAN)
             assertEquals("Scuro", MapStyle.DARK.labelIt)
             assertEquals("Chiaro", MapStyle.POSITRON.labelIt)
             assertEquals("Classico", MapStyle.VOYAGER.labelIt)
             assertEquals("Satellite", MapStyle.SATELLITE.labelIt)
 
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ENGLISH)
             assertEquals("Dark", MapStyle.DARK.labelIt)
             assertEquals("Light", MapStyle.POSITRON.labelIt)
             assertEquals("Classic", MapStyle.VOYAGER.labelIt)
             assertEquals("Satellite", MapStyle.SATELLITE.labelIt)
         } finally {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.AUTO)
         }
         assertTrue(MapStyle.DARK.isDark)
         assertTrue(MapStyle.SATELLITE.isDark)
@@ -44,7 +44,7 @@ class TurinVectorStyleAndOverlayTest {
         assertTrue(TurinVectorStyleBuilder.SATELLITE_TILE_URL.endsWith("&BBOX={bbox-epsg-3857}"))
         assertEquals("tobus-minor-landmarks", MapLibreTransitIds.MINOR_LANDMARKS_LAYER)
 
-        val curated = com.tobus.ui.components.buildCuratedTurinLandmarksFeatureCollection().features().orEmpty()
+        val curated = com.tobus.ui.map.maplibre.buildCuratedTurinLandmarksFeatureCollection().features().orEmpty()
         assertTrue(curated.any { it.getStringProperty("name") == "Porta Nuova" && it.getNumberProperty("tier").toInt() == 1 })
         assertTrue(curated.any { it.getStringProperty("name") == "Porta Susa" && it.getNumberProperty("tier").toInt() == 1 })
         val moleFeature = curated.first { it.getStringProperty("name") == "Mole Antonelliana" }
@@ -52,9 +52,9 @@ class TurinVectorStyleAndOverlayTest {
         assertEquals(45.0691, molePt.latitude(), 1e-4)
         assertEquals(7.6932, molePt.longitude(), 1e-4)
         assertEquals("mole", moleFeature.getStringProperty("icon"))
-        assertTrue("museo nazionale del cinema" in com.tobus.ui.components.CURATED_EXCLUDED_VECTOR_POI_NAMES)
-        assertEquals(1.25f, com.tobus.ui.components.landmarkTextRadialOffset("mole"), 1e-4f)
-        assertEquals(0.95f, com.tobus.ui.components.landmarkTextRadialOffset(null), 1e-4f)
+        assertTrue("museo nazionale del cinema" in com.tobus.ui.map.maplibre.CURATED_EXCLUDED_VECTOR_POI_NAMES)
+        assertEquals(1.25f, com.tobus.ui.map.maplibre.landmarkTextRadialOffset("mole"), 1e-4f)
+        assertEquals(0.95f, com.tobus.ui.map.maplibre.landmarkTextRadialOffset(null), 1e-4f)
 
         assertTrue(curated.any { it.getStringProperty("name") == "Piazza Castello" })
         assertTrue(curated.any { it.getStringProperty("name") == "Parco del Valentino" })
@@ -99,7 +99,7 @@ class TurinVectorStyleAndOverlayTest {
             status = VehicleStopStatus.IN_TRANSIT_TO,
         )
         try {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ITALIAN)
             val fcArrow = buildExternalBusFeatureCollection(busWithBearing)
             val featuresArrow = fcArrow.features().orEmpty()
             assertEquals(1, featuresArrow.size)
@@ -113,11 +113,11 @@ class TurinVectorStyleAndOverlayTest {
             assertEquals(142.0, f1.getNumberProperty("bearing").toDouble(), 1e-3)
             assertEquals("Linea 46 · #859", f1.getStringProperty("label"))
 
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.ENGLISH)
             val fcArrowEn = buildExternalBusFeatureCollection(busWithBearing)
             assertEquals("Line 46 · #859", fcArrowEn.features()!!.first().getStringProperty("label"))
         } finally {
-            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+            com.tobus.core.AppLocale.setOverrideMode(com.tobus.core.DebugLocaleMode.AUTO)
         }
 
         val busNoBearing = busWithBearing.copy(bearing = null)
@@ -173,19 +173,19 @@ class TurinVectorStyleAndOverlayTest {
 
     @Test
     fun stopsPreserveTrueSidewalkCoordinatesAndTerminusNameStripsFermataPrefix() {
-        val p0 = com.tobus.data.model.RoutePattern(
+        val p0 = com.tobus.data.model.transit.RoutePattern(
             id = "p0",
             name = "Linea 12 verso Fermata 3428 - ALLASON CAP (3428)",
             directionId = 0,
             segments = listOf(
                 listOf(
-                    com.tobus.data.model.GeoPoint(45.0500, 7.6400),
-                    com.tobus.data.model.GeoPoint(45.0600, 7.6400),
+                    com.tobus.data.model.transit.GeoPoint(45.0500, 7.6400),
+                    com.tobus.data.model.transit.GeoPoint(45.0600, 7.6400),
                 ),
             ),
             stops = listOf(
-                com.tobus.data.model.TransitStop("100", "100", "Fermata 100 - GORIZIA", 45.0550, 7.64015, directionId = 0, sequence = 1),
-                com.tobus.data.model.TransitStop("3428", "3428", "Fermata 3428 - ALLASON CAP", 45.0600, 7.6400, directionId = 0, sequence = 2),
+                com.tobus.data.model.transit.TransitStop("100", "100", "Fermata 100 - GORIZIA", 45.0550, 7.64015, directionId = 0, sequence = 1),
+                com.tobus.data.model.transit.TransitStop("3428", "3428", "Fermata 3428 - ALLASON CAP", 45.0600, 7.6400, directionId = 0, sequence = 2),
             ),
         )
         assertEquals("Allason Cap", p0.terminusName())
@@ -194,7 +194,7 @@ class TurinVectorStyleAndOverlayTest {
         assertEquals("tobus-fav-stop-star", MapLibreTransitIds.ICON_FAV_STOP_STAR)
         assertTrue(MapLibreTransitIds.STOPS_MIN_ML_ZOOM in 10.5f..11.1f)
 
-        val fc = com.tobus.ui.components.buildStopsFeatureCollection(
+        val fc = com.tobus.ui.map.maplibre.buildStopsFeatureCollection(
             stops = p0.stops,
             routePatterns = listOf(p0),
             favoriteStopIds = setOf("100"),
@@ -218,25 +218,25 @@ class TurinVectorStyleAndOverlayTest {
     /** 30/12/2026: with the metro selected each station was drawn twice, by us and by the background map. */
     @Test
     fun metroStops_carryTheStationNameOnlyOnTheMetroLine() {
-        val paradiso = com.tobus.data.model.TransitStop("8211", "8211", "METRO PARADISO", 45.0790, 7.5910, directionId = 0, sequence = 1)
-        val pattern = com.tobus.data.model.RoutePattern(id = "m", name = "m", directionId = 0, segments = emptyList(), stops = listOf(paradiso))
-        fun station(line: String) = com.tobus.ui.components.buildStopsFeatureCollection(
+        val paradiso = com.tobus.data.model.transit.TransitStop("8211", "8211", "METRO PARADISO", 45.0790, 7.5910, directionId = 0, sequence = 1)
+        val pattern = com.tobus.data.model.transit.RoutePattern(id = "m", name = "m", directionId = 0, segments = emptyList(), stops = listOf(paradiso))
+        fun station(line: String) = com.tobus.ui.map.maplibre.buildStopsFeatureCollection(
             stops = pattern.stops + paradiso.copy(directionId = 1),
             routePatterns = listOf(pattern),
             favoriteStopIds = emptySet(),
             selectedStopId = null,
             colorByDirection = true,
-            metroStationIds = com.tobus.ui.components.metroStationIds(line, listOf(pattern)),
+            metroStationIds = com.tobus.ui.map.maplibre.metroStationIds(line, listOf(pattern)),
         ).features().orEmpty().filter { it.hasProperty("station") }.map { it.getStringProperty("station") }
 
         assertEquals("one name for the two directions", listOf("Paradiso"), station("METRO"))
         assertEquals(emptyList<String>(), station("33"))
-        assertTrue("until our stations are there, the background keeps its own", com.tobus.ui.components.metroStationIds("METRO", emptyList()).isEmpty())
+        assertTrue("until our stations are there, the background keeps its own", com.tobus.ui.map.maplibre.metroStationIds("METRO", emptyList()).isEmpty())
     }
 
     @Test
     fun buildStopsMarksBothStartAndEndTerminiAndPreservesRenderHierarchyOrder() {
-        val stopStart = com.tobus.data.model.TransitStop(
+        val stopStart = com.tobus.data.model.transit.TransitStop(
             stopId = "10",
             stopCode = "10",
             name = "CAPOLINEA PARTENZA",
@@ -245,7 +245,7 @@ class TurinVectorStyleAndOverlayTest {
             directionId = 0,
             sequence = 1,
         )
-        val stopMidNormal = com.tobus.data.model.TransitStop(
+        val stopMidNormal = com.tobus.data.model.transit.TransitStop(
             stopId = "20",
             stopCode = "20",
             name = "FERMATA INTERMEDIA",
@@ -254,7 +254,7 @@ class TurinVectorStyleAndOverlayTest {
             directionId = 0,
             sequence = 2,
         )
-        val stopMidFav = com.tobus.data.model.TransitStop(
+        val stopMidFav = com.tobus.data.model.transit.TransitStop(
             stopId = "30",
             stopCode = "30",
             name = "FERMATA PREFERITA",
@@ -263,7 +263,7 @@ class TurinVectorStyleAndOverlayTest {
             directionId = 0,
             sequence = 3,
         )
-        val stopMidSelected = com.tobus.data.model.TransitStop(
+        val stopMidSelected = com.tobus.data.model.transit.TransitStop(
             stopId = "40",
             stopCode = "40",
             name = "FERMATA SELEZIONATA",
@@ -272,7 +272,7 @@ class TurinVectorStyleAndOverlayTest {
             directionId = 0,
             sequence = 4,
         )
-        val stopEnd = com.tobus.data.model.TransitStop(
+        val stopEnd = com.tobus.data.model.transit.TransitStop(
             stopId = "50",
             stopCode = "50",
             name = "CAPOLINEA ARRIVO",
@@ -281,7 +281,7 @@ class TurinVectorStyleAndOverlayTest {
             directionId = 0,
             sequence = 5,
         )
-        val stopOtherDirNormal = com.tobus.data.model.TransitStop(
+        val stopOtherDirNormal = com.tobus.data.model.transit.TransitStop(
             stopId = "60",
             stopCode = "60",
             name = "FERMATA RITORNO",
@@ -290,26 +290,26 @@ class TurinVectorStyleAndOverlayTest {
             directionId = 1,
             sequence = 2,
         )
-        val patternDir0 = com.tobus.data.model.RoutePattern(
+        val patternDir0 = com.tobus.data.model.transit.RoutePattern(
             id = "p0",
             name = "Andata",
             directionId = 0,
             segments = listOf(
                 listOf(
-                    com.tobus.data.model.GeoPoint(45.0500, 7.6400),
-                    com.tobus.data.model.GeoPoint(45.0660, 7.6560),
+                    com.tobus.data.model.transit.GeoPoint(45.0500, 7.6400),
+                    com.tobus.data.model.transit.GeoPoint(45.0660, 7.6560),
                 ),
             ),
             stops = listOf(stopStart, stopMidNormal, stopMidFav, stopMidSelected, stopEnd),
         )
-        val patternDir1 = com.tobus.data.model.RoutePattern(
+        val patternDir1 = com.tobus.data.model.transit.RoutePattern(
             id = "p1",
             name = "Ritorno",
             directionId = 1,
             segments = listOf(
                 listOf(
-                    com.tobus.data.model.GeoPoint(45.0660, 7.6560),
-                    com.tobus.data.model.GeoPoint(45.0500, 7.6400),
+                    com.tobus.data.model.transit.GeoPoint(45.0660, 7.6560),
+                    com.tobus.data.model.transit.GeoPoint(45.0500, 7.6400),
                 ),
             ),
             stops = listOf(
@@ -320,7 +320,7 @@ class TurinVectorStyleAndOverlayTest {
         )
 
         // Pass stops in deliberately scrambled order to ensure explicit sorting governs output order
-        val fc = com.tobus.ui.components.buildStopsFeatureCollection(
+        val fc = com.tobus.ui.map.maplibre.buildStopsFeatureCollection(
             stops = listOf(
                 stopMidSelected,
                 stopEnd,
@@ -390,7 +390,7 @@ class TurinVectorStyleAndOverlayTest {
         val staleBus = mkBus("8011")
 
         val healthMap = mapOf(
-            depotBus.vehicleId to com.tobus.data.model.VehicleHealthAssessment(
+            depotBus.vehicleId to com.tobus.data.model.fleet.VehicleHealthAssessment(
                 depotName = "Deposito Nizza",
                 isStaleGps = false,
                 isStuck = false,
@@ -398,7 +398,7 @@ class TurinVectorStyleAndOverlayTest {
                 gpsAgeSeconds = 5L,
                 stationarySeconds = 120L,
             ),
-            offRouteBus.vehicleId to com.tobus.data.model.VehicleHealthAssessment(
+            offRouteBus.vehicleId to com.tobus.data.model.fleet.VehicleHealthAssessment(
                 depotName = null,
                 isStaleGps = false,
                 isStuck = false,
@@ -406,7 +406,7 @@ class TurinVectorStyleAndOverlayTest {
                 gpsAgeSeconds = 5L,
                 stationarySeconds = 0L,
             ),
-            staleBus.vehicleId to com.tobus.data.model.VehicleHealthAssessment(
+            staleBus.vehicleId to com.tobus.data.model.fleet.VehicleHealthAssessment(
                 depotName = null,
                 isStaleGps = true,
                 isStuck = false,

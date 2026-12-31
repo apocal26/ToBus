@@ -1,9 +1,11 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.LiveFeedSnapshot
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.LiveFeedSnapshot
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.realtime.rememberOfficialInputsOfWidgetRead
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -1,12 +1,13 @@
 package com.tobus.data.network
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import com.tobus.data.timetable.GttStaticRouteStore
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 /** The calendar of the day is remembered between two lines: never past midnight, never past a new timetable. */
 class ServicesOfDayTest {

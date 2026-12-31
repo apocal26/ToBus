@@ -1,9 +1,17 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.GttOutageKind
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.GttOutageKind
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.health.DeviceConnectivityInfo
+import com.tobus.data.realtime.health.GttServiceOutageDetector
+import com.tobus.data.realtime.health.NeutralInternetProbeResult
+import com.tobus.data.realtime.health.SourceHealthReport
+import com.tobus.data.realtime.health.SourceMotionStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

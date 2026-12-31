@@ -1,19 +1,19 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.ServiceAlertOrganizer
-import com.tobus.data.model.VehicleFreshness
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.servicealerts.ServiceAlertOrganizer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.VehicleFreshness
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.map.WebMercator
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayOutputStream
 
 class GtfsRtProtobufParserTest {
 

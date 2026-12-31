@@ -1,7 +1,10 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.isTurinTramLine
-import com.tobus.data.model.lineNameContains
+import com.tobus.core.lineNameContains
+import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.data.realtime.mato.MatoMqttCodec
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream

@@ -1,5 +1,7 @@
 package com.tobus.data.network
 
+import com.tobus.data.update.AppUpdateChecker
+import com.tobus.data.update.ReleaseAssetCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

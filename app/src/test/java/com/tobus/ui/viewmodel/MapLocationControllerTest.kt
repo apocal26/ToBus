@@ -6,6 +6,9 @@ import android.content.Context
 import android.location.LocationManager
 import android.location.LocationRequest
 import androidx.test.core.app.ApplicationProvider
+import com.tobus.ui.state.MapLocationController
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.state.UserLocationState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Test

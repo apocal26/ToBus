@@ -6,12 +6,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.FavoriteStop
+import com.tobus.core.AppLocale
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.testing.FakeCity
-import com.tobus.ui.viewmodel.ToBusUiState
-import com.tobus.ui.viewmodel.ToBusViewModel
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.state.ToBusViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,15 +1,17 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.ScheduledStopDeparture
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.ui.viewmodel.AlertNotificationsCoordinator
+import com.tobus.data.arrivals.GttStopArrivalsMatching
+import com.tobus.data.arrivals.GttStopArrivalsReconciler
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.ScheduledStopDeparture
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.ui.state.AlertNotificationsCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

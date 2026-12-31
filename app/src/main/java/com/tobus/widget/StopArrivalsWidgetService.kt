@@ -10,14 +10,14 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.tobus.R
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.lineDisplayName
-import com.tobus.data.model.tr
-import com.tobus.data.model.turinClockFormat
+import com.tobus.core.lineDisplayName
+import com.tobus.core.tr
+import com.tobus.core.turinClockFormat
+import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.preferences.ToBusPreferences
+import java.util.Date
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Date
 
 internal data class WidgetEtaChip(
     val arrivalEpochSeconds: Long,

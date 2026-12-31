@@ -3,7 +3,11 @@ package com.tobus.ui.components
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.map.ServiceArea
+import com.tobus.core.ServiceArea
+import com.tobus.ui.map.maplibre.SatelliteClouds
+import kotlin.math.PI
+import kotlin.math.ln
+import kotlin.math.tan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,9 +15,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.PI
-import kotlin.math.ln
-import kotlin.math.tan
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

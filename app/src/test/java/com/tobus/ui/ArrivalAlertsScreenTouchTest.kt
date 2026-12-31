@@ -10,8 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import com.tobus.data.model.AppLocale
-import com.tobus.ui.screens.StopArrivalAlertsScreen
+import com.tobus.core.AppLocale
+import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Assert.assertEquals

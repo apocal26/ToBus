@@ -14,7 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.screens.AlertsEmptyShelter
+import com.tobus.ui.illustration.AlertsEmptyShelter
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule

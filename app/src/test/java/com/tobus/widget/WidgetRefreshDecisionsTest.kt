@@ -13,12 +13,12 @@ import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import com.tobus.R
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.model.WidgetStopConfig
+import com.tobus.core.AppLocale
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.WidgetStopConfig
+import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.testing.FakeCity
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -144,7 +144,7 @@ class WidgetRefreshDecisionsTest {
         val rows = mutableListOf("rete | GTT | già disegnata | lettura -> linea | stato | punto | ora | linea disegnata | fermata | avvisi | riprova | posizioni | avvisi chiesti")
         for (network in listOf(true, false)) for (answer in listOf("mezzi", "nessuno", "muta")) for (drawn in listOf(false, true)) for (kind in listOf("sola", "a mano", "dai salvati", "subito dopo")) {
             newRow(network)
-            city.preferences.apply { toggleFavoriteStop(stop); toggleFavoriteLine("4"); setMapWidgetConfig(mapId, com.tobus.data.model.WidgetMapConfig("4")) }
+            city.preferences.apply { toggleFavoriteStop(stop); toggleFavoriteLine("4"); setMapWidgetConfig(mapId, com.tobus.data.model.settings.WidgetMapConfig("4")) }
             if (drawn) city.preferences.apply { setMapWidgetRenderedLine(mapId, "4"); setMapWidgetShownDataMillis(mapId, FakeCity.START - 60 * 60_000L) }
             if (answer != "muta") {
                 city.buses = if (answer == "mezzi") (0 until 20).map { FakeCity.Bus("80${10 + it}", if (it < 5) "4" else "15", 45.02 + it * 0.004, 7.64) } else emptyList()

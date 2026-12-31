@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient

@@ -1,5 +1,7 @@
 package com.tobus.ui.screens
 
+import com.tobus.ui.settings.SETTINGS_SECTION_KEYS
+import com.tobus.ui.settings.settingsTargetIndexForSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

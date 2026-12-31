@@ -1,9 +1,9 @@
 package com.tobus.map
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.CameraState
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.settings.CameraState
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
@@ -79,7 +79,7 @@ object WebMercator {
             pattern.points.ifEmpty { pattern.stops.map { GeoPoint(it.lat, it.lon) } }
         }.filter { it.isValidCoord() }
         val nonDepotVehicles = vehicles.filter {
-            com.tobus.data.model.GttFleetAnalyzer.resolveVehicleDepot(it) == null
+            com.tobus.data.model.fleet.GttFleetAnalyzer.resolveVehicleDepot(it) == null
         }
         val activeVehiclePoints = (nonDepotVehicles.ifEmpty { vehicles })
             .map { GeoPoint(it.latitude, it.longitude) }

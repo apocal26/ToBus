@@ -2,21 +2,25 @@ package com.tobus.notifications
 
 import android.content.Context
 import android.util.Log
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.LiveBusMatchResult
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.shortTurinPlaceName
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.runSuspendCatching
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
+import com.tobus.data.model.arrivalalerts.LiveBusMatchResult
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.util.runSuspendCatching
+import com.tobus.data.realtime.GttRealtimeRepository
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,10 +35,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Core evaluation engine for scheduled bus arrival Live Updates.

@@ -8,15 +8,15 @@ import android.location.LocationManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.tobus.BuildConfig
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.CameraState
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.tr
-import com.tobus.data.network.GttStopArrivalsMatching
+import com.tobus.core.tr
+import com.tobus.data.arrivals.GttStopArrivalsMatching
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.settings.CameraState
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.preferences.ToBusPreferences
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -170,7 +170,7 @@ object WidgetMapCameraAndScale {
     }
 
     /**
-     * Resolves which favorite stop should anchor [com.tobus.data.model.WidgetCameraMode.AROUND_FAVORITE_STOP].
+     * Resolves which favorite stop should anchor [com.tobus.data.model.settings.WidgetCameraMode.AROUND_FAVORITE_STOP].
      * Prefers an explicitly selected stop ID, then a favorite stop on the same line matching
      * the active direction filter, then any favorite stop on the same line.
      */

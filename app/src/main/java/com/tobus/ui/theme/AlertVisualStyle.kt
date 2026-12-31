@@ -7,7 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
 import com.tobus.ui.icons.ToBusIcons
 
 /**

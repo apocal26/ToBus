@@ -1,6 +1,7 @@
 package com.tobus.ui.screens
 
-import com.tobus.data.model.UserWidgetSettings
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.ui.map.showsVehicleChips
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

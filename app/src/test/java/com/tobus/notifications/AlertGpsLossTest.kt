@@ -1,7 +1,7 @@
 package com.tobus.notifications
 
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

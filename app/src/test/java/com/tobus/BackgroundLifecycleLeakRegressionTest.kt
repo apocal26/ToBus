@@ -5,11 +5,11 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.RefreshInterval
-import com.tobus.data.network.MatoMqttLiveClient
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.RefreshInterval
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.viewmodel.ToBusViewModel
+import com.tobus.data.realtime.mato.MatoMqttLiveClient
+import com.tobus.ui.state.ToBusViewModel
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import com.tobus.widget.WidgetInternalActionReceiver

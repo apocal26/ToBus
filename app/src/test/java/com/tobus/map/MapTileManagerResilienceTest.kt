@@ -3,8 +3,8 @@ package com.tobus.map
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import com.tobus.data.model.MapStyle
-import com.tobus.ui.components.TurinVectorStyleBuilder
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.ui.map.maplibre.TurinVectorStyleBuilder
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

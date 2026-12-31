@@ -13,8 +13,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -23,7 +21,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -40,13 +37,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,14 +56,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,70 +78,76 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.StopLineTimetableRequest
-import com.tobus.data.model.VehicleFreshness
+import com.tobus.app.AppDestination
+import com.tobus.app.GlassNavigationRail
+import com.tobus.app.LinePickerHost
+import com.tobus.app.ToBusAppOverlays
+import com.tobus.core.AppLocale
+import com.tobus.data.diagnostics.CrashDiagnosticsStore
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.transit.StopLineTimetableRequest
+import com.tobus.data.model.transit.VehicleFreshness
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.QuickAlertRequestSaver
-import com.tobus.ui.TimetableRequestSaver
+import com.tobus.map.MapTileManager
+import com.tobus.notifications.FavoriteAlertNotifier
+import com.tobus.notifications.StopArrivalLiveNotifier
+import com.tobus.ui.debug.CrashDiagnosticsDialog
+import com.tobus.ui.debug.PostCrashAlertBanner
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
-import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
-import com.tobus.ui.glass.LocalGlassQuality
-import com.tobus.ui.glass.glassBackdropSource
-import com.tobus.ui.glass.rememberGlassQuality
+import com.tobus.ui.foundation.hiddenFromTalkBack
 import com.tobus.ui.glass.AmbientGlowBackground
-import com.tobus.ui.glass.DarkScrims
 import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.hiddenFromTalkBack
+import com.tobus.ui.glass.LocalGlassQuality
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
+import com.tobus.ui.glass.glassBackdropSource
 import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.screens.MapScreen
-import com.tobus.ui.screens.WidgetStudioScreen
-import com.tobus.ui.screens.LocalUpdateProgress
-import com.tobus.ui.screens.rememberUserLocationTap
-import com.tobus.ui.screens.needsLoadingScreen
+import com.tobus.ui.glass.rememberGlassQuality
+import com.tobus.ui.map.CompactDynamicIslandDockAndInspector
+import com.tobus.ui.map.MapScreen
+import com.tobus.ui.map.QuickOneShotAlertRequest
+import com.tobus.ui.map.maplibre.LocalDrawnDetours
+import com.tobus.ui.map.maplibre.clearMapLibreSpriteCaches
+import com.tobus.ui.map.needsLoadingScreen
+import com.tobus.ui.map.rememberMapFleetSnapshot
+import com.tobus.ui.map.rememberUserLocationTap
+import com.tobus.ui.onboarding.ToBusOnboardingScreen
+import com.tobus.ui.settings.WidgetStudioScreen
+import com.tobus.ui.state.QuickAlertRequestSaver
+import com.tobus.ui.state.TimetableRequestSaver
+import com.tobus.ui.state.ToBusViewModel
+import com.tobus.ui.state.WidgetPreviewSize
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
+import com.tobus.ui.theme.DarkScrims
 import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.viewmodel.ToBusViewModel
-import com.tobus.map.MapTileManager
-import com.tobus.notifications.FavoriteAlertNotifier
-import com.tobus.notifications.StopArrivalLiveNotifier
-import com.tobus.ui.components.LocalDrawnDetours
-import com.tobus.ui.components.CrashDiagnosticsDialog
-import com.tobus.ui.components.PostCrashAlertBanner
-import com.tobus.ui.components.clearMapLibreSpriteCaches
-import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
-import com.tobus.ui.screens.QuickOneShotAlertRequest
-import com.tobus.ui.screens.rememberMapFleetSnapshot
-import com.tobus.ui.viewmodel.WidgetPreviewSize
-import com.tobus.util.CrashDiagnosticsStore
+import com.tobus.ui.update.LocalUpdateProgress
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import kotlinx.coroutines.Dispatchers
@@ -776,7 +780,7 @@ private fun ToBusApp(
     val refreshStopArrivals = remember(viewModel) { { viewModel.refreshSelectedStopArrivals(silent = false) } }
     val ensureWidgetPreviewRendered = remember(viewModel) { { viewModel.regenerateWidgetPreview(force = true) } }
     val selectSearchedStop = remember(viewModel, keyboardController) {
-        { entry: com.tobus.data.model.StopSearchEntry ->
+        { entry: com.tobus.data.model.transit.StopSearchEntry ->
             keyboardController?.hide()
             currentTab = AppDestination.MAP
             // Hold the Dynamic Island open until uiState.selectedStop arrives on the very next
@@ -978,7 +982,7 @@ private fun ToBusApp(
                     )
                 }
             }
-            val loadTimetable: suspend (StopLineTimetableRequest, Int) -> com.tobus.data.model.StopLineDayTimetable =
+            val loadTimetable: suspend (StopLineTimetableRequest, Int) -> com.tobus.data.model.transit.StopLineDayTimetable =
                 remember(viewModel) {
                     { req, dayOffset ->
                         viewModel.loadStopLineDayTimetable(
@@ -1436,7 +1440,7 @@ private fun ToBusApp(
                                     CrashDiagnosticsStore.markAllRead(appContext)
                                 }
                                 snackbarHostState.showSnackbar(
-                                    com.tobus.data.model.tr(
+                                    com.tobus.core.tr(
                                         "Report crash copiato negli appunti",
                                         "Crash report copied to clipboard",
                                     ),

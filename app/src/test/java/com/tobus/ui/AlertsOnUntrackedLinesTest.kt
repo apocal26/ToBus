@@ -7,11 +7,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TransitStop
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
 import com.tobus.notifications.StopArrivalLiveNotifier
-import com.tobus.ui.screens.QuickOneShotAlertDialog
+import com.tobus.ui.arrivalalerts.QuickOneShotAlertDialog
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

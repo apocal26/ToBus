@@ -5,7 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
-import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.ui.theme.DarkScrims
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

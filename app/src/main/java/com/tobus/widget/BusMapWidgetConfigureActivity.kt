@@ -28,22 +28,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.data.model.WidgetThemeMode
-import com.tobus.data.model.tr
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.core.tr
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.settings.WidgetThemeMode
+import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.components.WidgetLinePickerContent
-import com.tobus.ui.components.WidgetMapConfigStep
-import com.tobus.ui.components.widgetConfiguratorStepTransition
+import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.widgetconfig.WidgetLinePickerContent
+import com.tobus.ui.widgetconfig.WidgetMapConfigStep
+import com.tobus.ui.widgetconfig.widgetConfiguratorStepTransition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -142,7 +142,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val effectiveInitialDark = currentSettings.resolvedMapStyle(isInitialDark).isDark
-        val isInitialExpressiveLight = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark
+        val isInitialExpressiveLight = appVisualStyle == com.tobus.data.model.settings.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark
         window.decorView.setBackgroundColor(
             if (isInitialExpressiveLight) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
         )
@@ -188,7 +188,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         setContent {
             val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
             val effectiveDark = currentSettings.resolvedMapStyle(isSystemDark).isDark
-            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveDark
+            val useLightBars = appVisualStyle == com.tobus.data.model.settings.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveDark
             LaunchedEffect(useLightBars) {
                 val barStyle = if (useLightBars) {
                     SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)

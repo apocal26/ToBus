@@ -1,17 +1,17 @@
 package com.tobus.data.preferences
 
-import com.tobus.map.ServiceArea
 import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
 import com.tobus.BuildConfig
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.StopSearchEntry
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.data.model.WidgetStopConfig
+import com.tobus.core.ServiceArea
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.settings.WidgetStopConfig
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.StopSearchEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -357,8 +357,8 @@ class ToBusPreferences private constructor(context: Context) {
             for (token in vehicleTokens) {
                 val clean = token.trim().uppercase()
                 if (clean.isNotEmpty() &&
-                    !clean.startsWith(com.tobus.data.model.ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX) &&
-                    clean != com.tobus.data.model.ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL
+                    !clean.startsWith(com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX) &&
+                    clean != com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL
                 ) {
                     map["$cleanWin|V:$clean"] = nowMillis
                 }
@@ -382,7 +382,7 @@ class ToBusPreferences private constructor(context: Context) {
     fun toggleFavoriteLine(lineCode: String, atEnd: Boolean = false): Pair<List<String>, Boolean> {
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return _favoriteLines.value to false
-        val cleaned = com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val cleaned = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         synchronized(settingsLock) {
             val current = _favoriteLines.value.toMutableList()
@@ -411,7 +411,7 @@ class ToBusPreferences private constructor(context: Context) {
                 val cleaned = raw.trim().uppercase()
                     .takeIf { it.isNotEmpty() }
                     ?.let {
-                        com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(it)
+                        com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(it)
                             .takeIf { c -> c.isNotBlank() && c != "?" } ?: it
                     }
                     ?: continue
@@ -733,7 +733,7 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_INCLUDE_BETA_UPDATES, enabled).apply()
     }
 
-    /** Trial of the drawn detours before they are on for everybody: see [com.tobus.data.network.DetourFeed.IS_ON]. */
+    /** Trial of the drawn detours before they are on for everybody: see [com.tobus.data.remote.DetourFeed.IS_ON]. */
     fun isDetourTrialEnabled(): Boolean = prefs.getBoolean(KEY_DETOUR_TRIAL, false)
 
     fun setDetourTrialEnabled(enabled: Boolean) {
@@ -922,7 +922,7 @@ class ToBusPreferences private constructor(context: Context) {
         val raw = deviceLocalPrefs.getString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", null)?.trim()?.uppercase()
             ?: return null
         if (raw.isEmpty()) return null
-        return com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        return com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
     }
 
@@ -934,7 +934,7 @@ class ToBusPreferences private constructor(context: Context) {
         if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return
-        val clean = com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val clean = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         deviceLocalPrefs.edit()
             .putString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", clean)

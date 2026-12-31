@@ -7,9 +7,9 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.tobus.R
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.lineDisplayName
+import com.tobus.core.lineDisplayName
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.notifications.FavoriteAlertNotifier
 import org.json.JSONArray

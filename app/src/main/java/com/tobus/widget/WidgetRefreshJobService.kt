@@ -8,8 +8,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
-import com.tobus.data.model.RefreshInterval
+import com.tobus.data.model.settings.RefreshInterval
 import com.tobus.data.preferences.ToBusPreferences
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -19,7 +20,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Resilient network-aware periodic backup job for Home Screen Widgets via Android [JobScheduler].

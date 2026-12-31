@@ -1,24 +1,24 @@
 package com.tobus.notifications
 
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.LiveBusMatchResult
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TimeWindow
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
+import com.tobus.data.model.arrivalalerts.LiveBusMatchResult
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.arrivalalerts.TimeWindow
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
+import java.util.Calendar
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
-import java.util.TimeZone
 
 class StopArrivalAlertEngineTest {
 
@@ -306,7 +306,7 @@ class StopArrivalAlertEngineTest {
     fun antiRegressionGuardRejectsStaleAndBackwardCrossFeedJumps() {
         val now = epochAt(2026, 11, 27, 16, 9)
         val nowSec = now / 1000L
-        val existing = com.tobus.data.model.ActiveLiveTrackState(
+        val existing = com.tobus.data.model.arrivalalerts.ActiveLiveTrackState(
             ruleId = "r1",
             windowInstanceKey = "r1|2026-11-27|0765",
             lockedVehicleId = "9065",
@@ -484,7 +484,7 @@ class StopArrivalAlertEngineTest {
             fetchedAtMillis = nowMillis,
         )
 
-        val merged = com.tobus.data.network.GttVehicleMergeEngine.mergeMultiSourceVehicles(
+        val merged = com.tobus.data.realtime.merge.GttVehicleMergeEngine.mergeMultiSourceVehicles(
             matoVehicles = emptyList(),
             gttVehicles = listOf(officialGtt),
             busOneVehicles = emptyList(),
@@ -800,15 +800,15 @@ class StopArrivalAlertEngineTest {
 
     @Test
     fun metroSearchQueryDetectionIdentifiesMetroQueriesAccurately() {
-        assertTrue(com.tobus.ui.screens.isMetroLineSearchQuery("metro"))
-        assertTrue(com.tobus.ui.screens.isMetroLineSearchQuery("METRO"))
-        assertTrue(com.tobus.ui.screens.isMetroLineSearchQuery("metropolitana"))
-        assertTrue(com.tobus.ui.screens.isMetroLineSearchQuery("M1"))
-        assertTrue(com.tobus.ui.screens.isMetroLineSearchQuery("m1u"))
-        assertFalse(com.tobus.ui.screens.isMetroLineSearchQuery("12"))
-        assertFalse(com.tobus.ui.screens.isMetroLineSearchQuery("55"))
-        assertFalse(com.tobus.ui.screens.isMetroLineSearchQuery("M2"))
-        assertFalse(com.tobus.ui.screens.isMetroLineSearchQuery(""))
+        assertTrue(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("metro"))
+        assertTrue(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("METRO"))
+        assertTrue(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("metropolitana"))
+        assertTrue(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("M1"))
+        assertTrue(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("m1u"))
+        assertFalse(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("12"))
+        assertFalse(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("55"))
+        assertFalse(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery("M2"))
+        assertFalse(com.tobus.ui.arrivalalerts.isMetroLineSearchQuery(""))
     }
 
     @Test
@@ -1146,7 +1146,7 @@ class StopArrivalAlertEngineTest {
             sourceName = "GTT Ufficiale",
             contributingSources = setOf("GTT Ufficiale"),
         )
-        val staleNorthTripUpdate = com.tobus.data.model.TripDelayInfo(
+        val staleNorthTripUpdate = com.tobus.data.model.transit.TripDelayInfo(
             tripId = "trip_12_north_old",
             vehicleId = "9049",
             routeId = "12U",
@@ -1154,7 +1154,7 @@ class StopArrivalAlertEngineTest {
             nextStopId = "317",
             timestampSeconds = nowSec - 900L,
         )
-        val enriched9049 = com.tobus.data.network.GttVehicleMergeEngine.enrichWithTripUpdates(
+        val enriched9049 = com.tobus.data.realtime.merge.GttVehicleMergeEngine.enrichWithTripUpdates(
             vehicles = listOf(gtt9049SouthNewTrip),
             activeTripUpdates = listOf(staleNorthTripUpdate),
         ).first()
@@ -1170,7 +1170,7 @@ class StopArrivalAlertEngineTest {
             sourceName = "BusOne Proxy",
             contributingSources = setOf("BusOne Proxy"),
         )
-        val merged9049 = com.tobus.data.network.GttVehicleMergeEngine.mergeMultiSourceVehicles(
+        val merged9049 = com.tobus.data.realtime.merge.GttVehicleMergeEngine.mergeMultiSourceVehicles(
             matoVehicles = emptyList(),
             gttVehicles = listOf(enriched9049),
             busOneVehicles = listOf(laggingNorthBusOne),
@@ -1275,14 +1275,14 @@ class StopArrivalAlertEngineTest {
     fun movementTrackerClearsStaleHeadingAcrossTripsAndOverridesContradictedZeroBearing() {
         val tmpDir = java.nio.file.Files.createTempDirectory("tobus_mov_test").toFile()
         try {
-            val diskCache = com.tobus.data.network.GttRepositoryDiskCache(tmpDir)
-            val depotService = com.tobus.data.network.GttDepotGeometryService(
+            val diskCache = com.tobus.data.realtime.cache.GttRepositoryDiskCache(tmpDir)
+            val depotService = com.tobus.data.depots.GttDepotGeometryService(
                 cacheFileProvider = { java.io.File(tmpDir, "depots.json") },
                 httpClientProvider = { okhttp3.OkHttpClient() },
                 userAgent = "Test",
                 overpassEndpoints = emptyList(),
             )
-            val tracker = com.tobus.data.network.GttMovementTracker(diskCache, depotService)
+            val tracker = com.tobus.data.realtime.merge.GttMovementTracker(diskCache, depotService)
             val t0 = epochAt(2026, 11, 30, 16, 40)
 
             // 1. #9049 moves north (~7°) on trip_north -> infers northbound bearing
@@ -1355,7 +1355,7 @@ class StopArrivalAlertEngineTest {
         assertEquals(240L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(8))
         assertEquals(300L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(10))
         assertEquals(450L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(15))
-        val nearOrigin = com.tobus.data.model.OriginStopMetrics(
+        val nearOrigin = com.tobus.data.model.arrivalalerts.OriginStopMetrics(
             distanceMeters = 520.0,
             intermediateStops = 1,
             travelSeconds = 210L,

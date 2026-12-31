@@ -1,22 +1,22 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.StopTimePrediction
-import com.tobus.data.model.TerminusHysteresisTracker
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.TripDelayInfo
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.fleet.TerminusHysteresisTracker
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.StopTimePrediction
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.TripDelayInfo
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import kotlin.math.cos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
 
 class TerminusStabilityAndDepartureTest {
 

@@ -1,14 +1,16 @@
 package com.tobus.ui.viewmodel
 
 import android.app.Application
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TransitStop
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.testing.FakeCity
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.state.ToBusViewModel
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

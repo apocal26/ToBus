@@ -2,7 +2,7 @@ package com.tobus.widget
 
 import android.widget.RemoteViews
 import com.tobus.R
-import com.tobus.data.model.MapStyle
+import com.tobus.data.model.settings.MapStyle
 
 /**
  * Tiny map credit in the bottom-right corner of the map widgets.

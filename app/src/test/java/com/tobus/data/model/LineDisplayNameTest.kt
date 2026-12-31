@@ -1,6 +1,8 @@
 package com.tobus.data.model
 
-import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.core.lineDisplayName
+import com.tobus.core.lineNameContains
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

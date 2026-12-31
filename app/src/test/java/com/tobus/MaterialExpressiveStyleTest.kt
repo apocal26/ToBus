@@ -10,8 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,30 +44,26 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.VehicleHealthAssessment
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.data.model.WidgetThemeMode
+import com.tobus.app.AppDestination
+import com.tobus.app.SettingsReturnToMapPillContent
+import com.tobus.data.model.fleet.VehicleHealthAssessment
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.settings.WidgetThemeMode
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.components.EditLinesButton
-import com.tobus.ui.components.FavoriteLineCard
-import com.tobus.ui.components.LineGroupHeader
-import com.tobus.ui.components.WidgetMapConfigStep
-import com.tobus.ui.components.lineTileUi
-import com.tobus.ui.components.rememberLineTileStyle
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
@@ -87,13 +83,18 @@ import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
-import com.tobus.ui.screens.ActiveBusDirectionGlassPill
-import com.tobus.ui.screens.AppVisualStylePickerSection
-import com.tobus.ui.screens.GttAlertsGlassButton
-import com.tobus.ui.screens.MapScreenTopBar
-import com.tobus.ui.screens.SelectedBusInspectorCard
-import com.tobus.ui.screens.SelectedStopArrivalsCard
-import com.tobus.ui.screens.WidgetStudioScreen
+import com.tobus.ui.linepicker.EditLinesButton
+import com.tobus.ui.linepicker.FavoriteLineCard
+import com.tobus.ui.linepicker.LineGroupHeader
+import com.tobus.ui.linepicker.lineTileUi
+import com.tobus.ui.linepicker.rememberLineTileStyle
+import com.tobus.ui.map.ActiveBusDirectionGlassPill
+import com.tobus.ui.map.GttAlertsGlassButton
+import com.tobus.ui.map.MapScreenTopBar
+import com.tobus.ui.settings.AppVisualStylePickerSection
+import com.tobus.ui.settings.WidgetStudioScreen
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.AccentAmberLightMode
 import com.tobus.ui.theme.AccentCyanLightMode
 import com.tobus.ui.theme.AccentEmerald
@@ -105,7 +106,10 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.buildFallbackExpressiveScheme
 import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.theme.expressiveDirectionColors
-import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.ui.vehiclecard.SelectedBusInspectorCard
+import com.tobus.ui.widgetconfig.WidgetMapConfigStep
+import kotlin.math.max
+import kotlin.math.min
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,8 +122,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import kotlin.math.max
-import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
@@ -488,7 +490,7 @@ class MaterialExpressiveStyleTest {
                             onCheckedChange = { switchChecked = it },
                             modifier = Modifier.testTag("rtl_expressive_switch"),
                         )
-                        com.tobus.ui.screens.MapSettingsGlassButton(
+                        com.tobus.ui.map.MapSettingsGlassButton(
                             isLightBasemap = false,
                             onClick = { selectedDest = AppDestination.WIDGET },
                         )
@@ -1268,7 +1270,7 @@ class MaterialExpressiveStyleTest {
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
-                        com.tobus.ui.screens.SettingsAdvancedSections(
+                        com.tobus.ui.settings.SettingsAdvancedSections(
                             uiState = expressiveUiState,
                             onToggleRouteInWidget = {},
                             onToggleFavoriteStopsInWidget = {},
@@ -1838,21 +1840,21 @@ class MaterialExpressiveStyleTest {
             status = VehicleStopStatus.IN_TRANSIT_TO,
             delaySeconds = 240, // +4 min delay that previously triggered "+4 min ritardo" pill
         )
-        val health = com.tobus.data.model.GttFleetAnalyzer.assess(
+        val health = com.tobus.data.model.fleet.GttFleetAnalyzer.assess(
             bus = sampleBus,
             routePatterns = emptyList(),
             nowMillis = nowMillis,
         )
-        val activeCrowdAlert = com.tobus.data.model.ServiceAlertInfo(
+        val activeCrowdAlert = com.tobus.data.model.servicealerts.ServiceAlertInfo(
             id = "crowd_2430",
             headerText = "Capacità posti disponibili non garantita sul mezzo 2430",
             descriptionText = "La capacità massima dei posti disponibili è stata raggiunta.",
             affectedLines = emptySet(),
-            activePeriods = listOf(com.tobus.data.model.AlertTimeRange(nowSec - 60L, nowSec + 600L)),
+            activePeriods = listOf(com.tobus.data.model.servicealerts.AlertTimeRange(nowSec - 60L, nowSec + 600L)),
         )
 
         // Verify MapLibre GeoJSON feature property isCrowded
-        val fcCrowded = com.tobus.ui.components.buildBusesFeatureCollection(
+        val fcCrowded = com.tobus.ui.map.maplibre.buildBusesFeatureCollection(
             vehicles = listOf(sampleBus),
             poseForBus = { Triple(it.latitude, it.longitude, it.bearing) },
             selectedVehicleId = "2430",
@@ -1864,7 +1866,7 @@ class MaterialExpressiveStyleTest {
         )
         assertEquals(true, fcCrowded.features()?.firstOrNull()?.getBooleanProperty("isCrowded"))
 
-        val fcNormal = com.tobus.ui.components.buildBusesFeatureCollection(
+        val fcNormal = com.tobus.ui.map.maplibre.buildBusesFeatureCollection(
             vehicles = listOf(sampleBus),
             poseForBus = { Triple(it.latitude, it.longitude, it.bearing) },
             selectedVehicleId = "2430",
@@ -1876,7 +1878,7 @@ class MaterialExpressiveStyleTest {
         )
         assertEquals(false, fcNormal.features()?.firstOrNull()?.getBooleanProperty("isCrowded"))
 
-        var crowdAlertState by mutableStateOf<com.tobus.data.model.ServiceAlertInfo?>(activeCrowdAlert)
+        var crowdAlertState by mutableStateOf<com.tobus.data.model.servicealerts.ServiceAlertInfo?>(activeCrowdAlert)
         composeRule.setContent {
             CompositionLocalProvider(LocalToBusReducedMotion provides true) {
                 ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
@@ -1939,23 +1941,23 @@ class MaterialExpressiveStyleTest {
             status = VehicleStopStatus.IN_TRANSIT_TO,
             occupancyStatus = 5,
         )
-        val health = com.tobus.data.model.GttFleetAnalyzer.assess(
+        val health = com.tobus.data.model.fleet.GttFleetAnalyzer.assess(
             bus = baseBus,
             routePatterns = emptyList(),
             nowMillis = nowMillis,
         )
-        val activeCrowdAlert = com.tobus.data.model.ServiceAlertInfo(
+        val activeCrowdAlert = com.tobus.data.model.servicealerts.ServiceAlertInfo(
             id = "crowd_5026",
             headerText = "Capacità posti disponibili non garantita sul mezzo 5026",
             descriptionText = "La capacità massima dei posti disponibili è stata raggiunta.",
             affectedLines = setOf("15"),
-            activePeriods = listOf(com.tobus.data.model.AlertTimeRange(nowSec - 60L, nowSec + 540L)),
+            activePeriods = listOf(com.tobus.data.model.servicealerts.AlertTimeRange(nowSec - 60L, nowSec + 540L)),
             gtfsCause = 3,
             gtfsEffect = 2,
         )
 
         var busState by mutableStateOf(baseBus)
-        var crowdAlertState by mutableStateOf<com.tobus.data.model.ServiceAlertInfo?>(activeCrowdAlert)
+        var crowdAlertState by mutableStateOf<com.tobus.data.model.servicealerts.ServiceAlertInfo?>(activeCrowdAlert)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalToBusReducedMotion provides true) {

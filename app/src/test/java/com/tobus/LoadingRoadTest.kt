@@ -1,9 +1,9 @@
 package com.tobus
 
-import com.tobus.ui.screens.LeadVehicle
-import com.tobus.ui.screens.LeadVehicleModel
-import com.tobus.ui.screens.loadingRoadCreep
-import com.tobus.ui.screens.loadingRoadTarget
+import com.tobus.ui.illustration.LeadVehicle
+import com.tobus.ui.illustration.LeadVehicleModel
+import com.tobus.ui.map.loadingRoadCreep
+import com.tobus.ui.map.loadingRoadTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

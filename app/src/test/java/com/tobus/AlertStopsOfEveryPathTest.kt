@@ -1,8 +1,8 @@
 package com.tobus
 
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.mergeStopSequences
-import com.tobus.data.network.GtfsStaticRouteExtractor
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.mergeStopSequences
+import com.tobus.data.timetable.GtfsStaticRouteExtractor
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream

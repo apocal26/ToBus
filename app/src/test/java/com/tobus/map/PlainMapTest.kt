@@ -1,8 +1,9 @@
 package com.tobus.map
 
 import android.graphics.Color
-import com.tobus.data.model.MapStyle
-import com.tobus.ui.components.TurinVectorStyleBuilder
+import com.tobus.core.ServiceArea
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.ui.map.maplibre.TurinVectorStyleBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

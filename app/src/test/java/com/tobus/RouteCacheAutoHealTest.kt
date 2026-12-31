@@ -1,11 +1,11 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
-import com.tobus.data.network.GttRouteGeometryService
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.routes.GttRouteGeometryService
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -81,7 +81,7 @@ class RouteCacheAutoHealTest {
         speedKmh = speedKmh,
         timestampSeconds = nowMillis / 1000L - ageSec,
         stopId = null,
-        status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+        status = com.tobus.data.model.transit.VehicleStopStatus.IN_TRANSIT_TO,
         lastMovedAtMillis = nowMillis - ageSec * 1000L,
         fetchedAtMillis = nowMillis,
     )

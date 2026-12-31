@@ -1,20 +1,22 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttDepot
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleFreshness
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttDepotGeometryService
-import com.tobus.data.network.GttVehicleMergeEngine
-import com.tobus.data.network.MatoMqttLiveClient
+import com.tobus.data.depots.GttDepotGeometryService
+import com.tobus.data.model.fleet.GttDepot
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleFreshness
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.mato.MatoMqttLiveClient
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import com.tobus.notifications.FavoriteAlertsScheduler
-import com.tobus.ui.components.buildGttDepotsLabelCollection
-import com.tobus.ui.components.buildGttDepotsPolygonCollection
+import com.tobus.ui.map.maplibre.buildGttDepotsLabelCollection
+import com.tobus.ui.map.maplibre.buildGttDepotsPolygonCollection
 import com.tobus.widget.WidgetRefreshJobScheduler
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,8 +24,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.maplibre.geojson.Polygon
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
 
 /**
  * Comprehensive JVM lifecycle tests validating the deterministic ToBus vehicle tracking engine:

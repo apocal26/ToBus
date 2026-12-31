@@ -1,9 +1,9 @@
 package com.tobus
 
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import org.junit.Assert.assertEquals
@@ -56,25 +56,25 @@ class FavoriteAlertNotifierAndCatalogTest {
 
     @Test
     fun normalizeGttLineCode_unifiesM1ToMetroAndPreservesM1S() {
-        assertEquals("METRO", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M1"))
-        assertEquals("METRO", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M 1"))
-        assertEquals("METRO", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M01"))
-        assertEquals("METRO", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M1U"))
-        assertEquals("METRO", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("gtt:M1U"))
-        assertEquals("METRO", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("METRO"))
-        assertEquals("M1S", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M1S"))
-        assertEquals("M1S", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M1 S"))
-        assertEquals("M1S", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M1SU"))
-        assertEquals("M1S", com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode("M1SF"))
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine("METRO"))
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine("M1"))
-        assertTrue(!com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine("M1S"))
-        assertTrue(!com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine("4"))
+        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1"))
+        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M 1"))
+        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M01"))
+        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1U"))
+        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("gtt:M1U"))
+        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("METRO"))
+        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1S"))
+        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1 S"))
+        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1SU"))
+        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1SF"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("METRO"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("M1"))
+        assertTrue(!com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("M1S"))
+        assertTrue(!com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("4"))
     }
 
     @Test
     fun normalizeGttLineCode_unifiesBarratePlusSpacingSuffixesAndLeadingZerosWithoutFalseMerges() {
-        val norm = com.tobus.data.network.GtfsRtProtobufParser::normalizeGttLineCode
+        val norm = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser::normalizeGttLineCode
 
         // Barrate: slash, spaces, U/F/UF/E suffixes, BARRATO -> canonical B
         for (variant in listOf("17/", "17 /", "17/U", "17/F", "17/UF", "17/E", "17B", "17BU", "17BF", "17BUF", "17BE", "17 BARRATO", "17 BARR", "gtt:17BU", "1:17/")) {
@@ -122,11 +122,11 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertEquals("N4", norm("N04U"))
 
         // Alternate feed query codes for GraphQL / Overpass / MQTT fallback
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.alternateFeedQueryCodes("17B").contains("17/"))
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.alternateFeedQueryCodes("METRO").contains("M1"))
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.alternateFeedQueryCodes("STAR1").contains("STAR 1"))
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.alternateFeedQueryCodes("16CS").contains("16 CS"))
-        assertTrue(com.tobus.data.network.GtfsRtProtobufParser.alternateFeedQueryCodes("W1").contains("W01"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("17B").contains("17/"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("METRO").contains("M1"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("STAR1").contains("STAR 1"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("16CS").contains("16 CS"))
+        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("W1").contains("W01"))
     }
 
     @Test
@@ -322,7 +322,7 @@ class FavoriteAlertNotifierAndCatalogTest {
 
         assertTrue(!rows[1].isActiveNow)
         assertEquals(listOf("4"), rows[1].matchedLines)
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.DISRUPTION, rows[0].category)
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.DISRUPTION, rows[0].category)
     }
 
     @Test
@@ -371,24 +371,24 @@ class FavoriteAlertNotifierAndCatalogTest {
             affectedLines = setOf("4"),
         )
 
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.CRITICAL, strike.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.DISRUPTION, diversion.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.NOTICE, metroElevator.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.POSITIVE, extraBuses.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.POSITIVE, metroExtendedHours.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.POSITIVE, elevatorReopened.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.INFO, generalInfo.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL, strike.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.DISRUPTION, diversion.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.NOTICE, metroElevator.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.POSITIVE, extraBuses.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.POSITIVE, metroExtendedHours.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.POSITIVE, elevatorReopened.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.INFO, generalInfo.classifyCategory())
 
         // Highest priority selection for bell & dialog header
         assertEquals(
-            com.tobus.data.model.ServiceAlertCategory.NOTICE,
+            com.tobus.data.model.servicealerts.ServiceAlertCategory.NOTICE,
             listOf(generalInfo, metroExtendedHours, metroElevator).let {
-                com.tobus.data.model.ServiceAlertCategory.entries
+                com.tobus.data.model.servicealerts.ServiceAlertCategory.entries
                 it.maxByOrNull { a -> a.classifyCategory().priority }?.classifyCategory()
             },
         )
         assertEquals(
-            com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+            com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL,
             listOf(extraBuses, metroElevator, diversion, strike).maxByOrNull { it.classifyCategory().priority }?.classifyCategory(),
         )
     }
@@ -448,7 +448,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             ),
         )
 
-        val cleaned = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(rawAlerts, nowEpochSeconds = now)
+        val cleaned = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.cleanAndDeduplicate(rawAlerts, nowEpochSeconds = now)
         assertEquals(4, cleaned.size)
 
         val mergedDetour = cleaned.first { it.affectedLines.contains("4") }
@@ -457,7 +457,7 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertTrue(!mergedDetour.descriptionText.contains("<br>"))
         assertTrue(!mergedDetour.descriptionText.contains("&amp;"))
 
-        val organized = com.tobus.data.model.ServiceAlertOrganizer.organize(
+        val organized = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.organize(
             alerts = cleaned,
             selectedLine = "4",
             favoriteLines = listOf("4", "15"),
@@ -507,7 +507,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             favoriteLines = listOf("12"),
             seenFingerprints = emptySet(),
             nowEpochSeconds = now,
-            allowedCategories = setOf(com.tobus.data.model.ServiceAlertCategory.DISRUPTION),
+            allowedCategories = setOf(com.tobus.data.model.servicealerts.ServiceAlertCategory.DISRUPTION),
         )
         assertEquals(1, onlyDisruptions.size)
         assertEquals("cat_detour", onlyDisruptions.first().alert.id)
@@ -518,7 +518,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             favoriteLines = listOf("12"),
             seenFingerprints = emptySet(),
             nowEpochSeconds = now,
-            allowedCategories = setOf(com.tobus.data.model.ServiceAlertCategory.CRITICAL),
+            allowedCategories = setOf(com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL),
         )
         assertEquals(1, onlyCritical.size)
         assertEquals("cat_crit", onlyCritical.first().alert.id)
@@ -555,7 +555,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             gtfsEffect = 1, // NO_SERVICE sent by GTT on full vehicles!
         )
         assertEquals(
-            com.tobus.data.model.ServiceAlertCategory.INFO,
+            com.tobus.data.model.servicealerts.ServiceAlertCategory.INFO,
             exactScreenshotVehicle8008.classifyCategory(),
         )
         val bulkGenericNotice = ServiceAlertInfo(
@@ -578,7 +578,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             favoriteLines = listOf("12"),
             seenFingerprints = emptySet(),
             nowEpochSeconds = now,
-            allowedCategories = com.tobus.data.model.ServiceAlertCategory.entries.toSet(),
+            allowedCategories = com.tobus.data.model.servicealerts.ServiceAlertCategory.entries.toSet(),
         )
         assertEquals(listOf("real_detour_12"), matched.map { it.alert.id })
     }
@@ -638,8 +638,8 @@ class FavoriteAlertNotifierAndCatalogTest {
 
         val allRaw = listOf(capacity2426Exact, capacity2430, capacity9025Line12, expiredCapacity3010, normalDetour)
         // Simulate GttRealtimeHttpFeeds.fetchAlertsSource() -> cleanAndDeduplicate
-        val fetchedFromHttp = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(allRaw, nowEpochSeconds = now)
-        val filteredGeneral = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(fetchedFromHttp)
+        val fetchedFromHttp = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.cleanAndDeduplicate(allRaw, nowEpochSeconds = now)
+        val filteredGeneral = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(fetchedFromHttp)
         assertEquals(listOf("detour_17"), filteredGeneral.map { it.id })
 
         val widgetRows = FavoriteAlertsWidgetProvider.buildAlertRows(
@@ -649,13 +649,13 @@ class FavoriteAlertNotifierAndCatalogTest {
         )
         assertEquals(listOf("17"), widgetRows.map { it.primaryLine })
 
-        val activeCrowded = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+        val activeCrowded = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
             alerts = fetchedFromHttp,
             nowEpochSeconds = now,
         )
         assertEquals(setOf("2426", "2430", "9025"), activeCrowded.keys)
 
-        val bus2430 = com.tobus.data.model.BusVehicle(
+        val bus2430 = com.tobus.data.model.transit.BusVehicle(
             entityId = "e2430",
             vehicleId = "2430",
             label = "2430",
@@ -669,7 +669,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             speedKmh = 21.6f,
             timestampSeconds = now,
             stopId = null,
-            status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+            status = com.tobus.data.model.transit.VehicleStopStatus.IN_TRANSIT_TO,
         )
         val bus9025On12 = bus2430.copy(entityId = "e9025", vehicleId = "9025", label = "9025", lineCode = "12", rawRouteId = "12U")
         val bus9025OnWrongLine = bus9025On12.copy(lineCode = "4", rawRouteId = "4U")
@@ -677,22 +677,22 @@ class FavoriteAlertNotifierAndCatalogTest {
 
         assertEquals(
             "cap_2430",
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now)?.id,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now)?.id,
         )
         assertEquals(
             "cap_9025",
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9025On12, activeCrowded, now)?.id,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9025On12, activeCrowded, now)?.id,
         )
         assertTrue(
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9025OnWrongLine, activeCrowded, now) == null,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9025OnWrongLine, activeCrowded, now) == null,
         )
         assertTrue(
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus3010Expired, activeCrowded, now) == null,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus3010Expired, activeCrowded, now) == null,
         )
 
         // When time advances past activePeriod end, matching automatically clears
         assertTrue(
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now + 1200L) == null,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now + 1200L) == null,
         )
     }
 
@@ -745,7 +745,7 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertTrue(gttCapacityCause3OnLine55.isSingleVehicleCapacityNotice())
         assertEquals(setOf("2430"), gttCapacityCause3OnLine55.extractSingleVehicleCapacityIds())
         assertEquals(
-            com.tobus.data.model.ServiceAlertCategory.INFO,
+            com.tobus.data.model.servicealerts.ServiceAlertCategory.INFO,
             gttCapacityCause3OnLine55.classifyCategory(),
         )
         assertTrue(gttCapacityCause3NoLine.isSingleVehicleCapacityNotice())
@@ -753,7 +753,7 @@ class FavoriteAlertNotifierAndCatalogTest {
 
         assertFalse(realStrikeCause4.isSingleVehicleCapacityNotice())
         assertEquals(
-            com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+            com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL,
             realStrikeCause4.classifyCategory(),
         )
 
@@ -761,11 +761,11 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertFalse(stationCrowdingNoVehicle.isSingleVehicleCapacityNotice())
         assertTrue(stationCrowdingNoVehicle.extractSingleVehicleCapacityIds().isEmpty())
 
-        val cleaned = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(
+        val cleaned = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.cleanAndDeduplicate(
             rawAlerts = listOf(gttCapacityCause3OnLine55, realStrikeCause4, stationCrowdingNoVehicle, detourOnLine55),
             nowEpochSeconds = now,
         )
-        val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(cleaned)
+        val general = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(cleaned)
         assertEquals(setOf("strike_4", "station_crowd_2026", "detour_55"), general.map { it.id }.toSet())
 
         val widgetRows = FavoriteAlertsWidgetProvider.buildAlertRows(
@@ -781,15 +781,15 @@ class FavoriteAlertNotifierAndCatalogTest {
             favoriteLines = listOf("55"),
             seenFingerprints = emptySet(),
             nowEpochSeconds = now,
-            allowedCategories = com.tobus.data.model.ServiceAlertCategory.entries.toSet(),
+            allowedCategories = com.tobus.data.model.servicealerts.ServiceAlertCategory.entries.toSet(),
         )
         assertEquals(setOf("strike_4", "detour_55"), pushMatches.map { it.alert.id }.toSet())
 
-        val crowdedMap = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+        val crowdedMap = com.tobus.data.model.servicealerts.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
             alerts = cleaned,
             nowEpochSeconds = now,
         )
-        val bus2430On55 = com.tobus.data.model.BusVehicle(
+        val bus2430On55 = com.tobus.data.model.transit.BusVehicle(
             entityId = "e2430",
             vehicleId = "2430",
             label = "2430",
@@ -803,15 +803,15 @@ class FavoriteAlertNotifierAndCatalogTest {
             speedKmh = 20f,
             timestampSeconds = now,
             stopId = null,
-            status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+            status = com.tobus.data.model.transit.VehicleStopStatus.IN_TRANSIT_TO,
         )
         val bus2430OnWrongLine = bus2430On55.copy(lineCode = "4", rawRouteId = "4U")
         assertEquals(
             "155008701",
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430On55, crowdedMap, now)?.id,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430On55, crowdedMap, now)?.id,
         )
         assertTrue(
-            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430OnWrongLine, crowdedMap, now) == null,
+            com.tobus.data.model.servicealerts.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430OnWrongLine, crowdedMap, now) == null,
         )
     }
 
@@ -819,7 +819,7 @@ class FavoriteAlertNotifierAndCatalogTest {
     fun multiSourceMerge_preservesFreshGttOccupancyWithoutResurrectingStaleBusOne() {
         val nowSec = 1_796_922_600L
         val nowMillis = nowSec * 1000L
-        val base = com.tobus.data.model.BusVehicle(
+        val base = com.tobus.data.model.transit.BusVehicle(
             entityId = "5026",
             vehicleId = "5026",
             label = "5026",
@@ -833,7 +833,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             speedKmh = 20f,
             timestampSeconds = nowSec - 2L,
             stopId = "317",
-            status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+            status = com.tobus.data.model.transit.VehicleStopStatus.IN_TRANSIT_TO,
         )
 
         val mato = base.copy(
@@ -908,14 +908,14 @@ class FavoriteAlertNotifierAndCatalogTest {
             gtfsCause = 3,
             gtfsEffect = 2,
         )
-        val stateOccOnly = com.tobus.ui.viewmodel.ToBusUiState(
+        val stateOccOnly = com.tobus.ui.state.ToBusUiState(
             nowMillis = nowMillis,
             crowdedVehicleAlerts = emptyMap(),
         )
         assertTrue(stateOccOnly.isVehicleCrowded(gttFull))
         assertFalse(stateOccOnly.isVehicleCrowded(gttCleared))
 
-        val stateAlertOnly = com.tobus.ui.viewmodel.ToBusUiState(
+        val stateAlertOnly = com.tobus.ui.state.ToBusUiState(
             nowMillis = nowMillis,
             crowdedVehicleAlerts = mapOf("5026" to activeAlert),
         )
@@ -951,9 +951,9 @@ class FavoriteAlertNotifierAndCatalogTest {
             gtfsEffect = 1,
         )
 
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.CRITICAL, tram15Suspended.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.DISRUPTION, bus68Detour.classifyCategory())
-        assertEquals(com.tobus.data.model.ServiceAlertCategory.INFO, singleVehicleCapacity2430.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL, tram15Suspended.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.DISRUPTION, bus68Detour.classifyCategory())
+        assertEquals(com.tobus.data.model.servicealerts.ServiceAlertCategory.INFO, singleVehicleCapacity2430.classifyCategory())
 
         assertFalse(FavoriteAlertNotifier.isLowValueVehicleOrGenericPushNoise(tram15Suspended))
         assertFalse(FavoriteAlertNotifier.isLowValueVehicleOrGenericPushNoise(bus68Detour))
@@ -964,7 +964,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             favoriteLines = listOf("15", "68"),
             seenFingerprints = emptySet(),
             nowEpochSeconds = now,
-            allowedCategories = com.tobus.data.model.ServiceAlertCategory.entries.toSet(),
+            allowedCategories = com.tobus.data.model.servicealerts.ServiceAlertCategory.entries.toSet(),
         )
         assertEquals(setOf("tram_15_susp", "bus_68_detour"), matches.map { it.alert.id }.toSet())
     }

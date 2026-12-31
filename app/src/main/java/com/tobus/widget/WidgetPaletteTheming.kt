@@ -3,7 +3,7 @@ package com.tobus.widget
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import com.tobus.R
-import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.settings.RouteColorPalette
 
 @get:DrawableRes
 internal val RouteColorPalette.widgetPrimaryBadgeRes: Int

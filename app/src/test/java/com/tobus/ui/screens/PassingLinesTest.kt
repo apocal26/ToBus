@@ -1,5 +1,7 @@
 package com.tobus.ui.screens
 
+import com.tobus.ui.map.LINE_SWIPE_SETTLE_MS
+import com.tobus.ui.map.PassingLines
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy

@@ -14,8 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,38 +23,38 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.ScheduledStopDeparture
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.StopLineDayTimetable
-import com.tobus.data.model.StopLineTimetableRequest
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.WidgetMapConfig
-import com.tobus.ui.components.WidgetLinePickerSheet
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.settings.WidgetMapConfig
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.ScheduledStopDeparture
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.StopLineDayTimetable
+import com.tobus.data.model.transit.StopLineTimetableRequest
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.ui.arrivalalerts.GlassTimePickerDialog
+import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
 import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.GlassModalDialog
-import com.tobus.ui.screens.GlassTimePickerDialog
-import com.tobus.ui.screens.GttAlertsDialog
-import com.tobus.ui.screens.MapInspectorTarget
-import com.tobus.ui.screens.SelectedStopArrivalsCard
-import com.tobus.ui.screens.StopArrivalAlertsScreen
-import com.tobus.ui.screens.WideInspectorCardSlot
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.map.MapInspectorTarget
+import com.tobus.ui.map.WideInspectorCardSlot
+import com.tobus.ui.servicealerts.GttAlertsDialog
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.ToBusTheme
-import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.ui.widgetconfig.WidgetLinePickerSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
-import com.tobus.ui.glass.glassInteractive
-import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -548,7 +548,7 @@ class FullAuditUiRegressionTest {
     /** 24/12/2026: with the GTT server blocked the window said there were no detours, line 35 had one. */
     @Test
     fun alertsWindowNeverClaimsNoDetoursWhenGttDidNotAnswer() {
-        com.tobus.data.model.AppLocale.setTestLocaleOverride(true)
+        com.tobus.core.AppLocale.setTestLocaleOverride(true)
         try {
             var known by androidx.compose.runtime.mutableStateOf(false)
             composeRule.setContent {
@@ -571,7 +571,7 @@ class FullAuditUiRegressionTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Nessuna deviazione", substring = true).assertIsDisplayed()
         } finally {
-            com.tobus.data.model.AppLocale.setTestLocaleOverride(null)
+            com.tobus.core.AppLocale.setTestLocaleOverride(null)
         }
     }
 
@@ -587,9 +587,9 @@ class FullAuditUiRegressionTest {
                         com.tobus.ui.glass.performLightHaptic(view, com.tobus.ui.glass.LightHapticKind.TOGGLE_ON)
                     }
                 }
-                com.tobus.ui.components.UpdateAvailableDialog(
-                    update = com.tobus.data.network.AppUpdateInfo("v9.9.9", "ToBus", "", "https://example.org", null),
-                    installState = com.tobus.data.network.UpdateInstallState.Idle,
+                com.tobus.ui.update.UpdateAvailableDialog(
+                    update = com.tobus.data.update.AppUpdateInfo("v9.9.9", "ToBus", "", "https://example.org", null),
+                    installState = com.tobus.data.update.UpdateInstallState.Idle,
                     onDownloadClick = {},
                     onCancelDownload = {},
                     onOpenInstallPermission = {},

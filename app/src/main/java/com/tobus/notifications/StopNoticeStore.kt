@@ -1,11 +1,11 @@
 package com.tobus.notifications
 
 import android.content.Context
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.model.tr
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.ui.screens.stopNotices
-import com.tobus.util.runSuspendCatching
+import com.tobus.core.runSuspendCatching
+import com.tobus.core.tr
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.ui.servicealerts.stopNotices
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 

@@ -1,5 +1,6 @@
 package com.tobus.ui.screens
 
+import com.tobus.ui.servicealerts.titleNamesEveryLine
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

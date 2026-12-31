@@ -1,9 +1,11 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before

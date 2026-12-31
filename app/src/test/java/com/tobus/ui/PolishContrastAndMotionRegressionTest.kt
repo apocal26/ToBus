@@ -1,6 +1,7 @@
 package com.tobus.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -13,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,25 +24,23 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.tobus.AppDestination
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleHealthAssessment
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.AppUpdateInfo
-import com.tobus.ui.components.UpdateAvailableBanner
+import com.tobus.app.AppDestination
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.fleet.VehicleHealthAssessment
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.update.AppUpdateInfo
+import com.tobus.ui.arrivalalerts.GlassTimePickerDialog
+import com.tobus.ui.arrivalalerts.QuickOneShotAlertDialog
 import com.tobus.ui.glass.GlassBottomSheetDialog
 import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.screens.ActiveBusDirectionGlassPill
-import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
-import com.tobus.ui.screens.GlassTimePickerDialog
-import com.tobus.ui.screens.MapFleetSnapshot
-import com.tobus.ui.screens.QuickOneShotAlertDialog
-import com.tobus.ui.screens.SelectedBusInspectorCard
-import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.ui.map.ActiveBusDirectionGlassPill
+import com.tobus.ui.map.CompactDynamicIslandDockAndInspector
+import com.tobus.ui.map.MapFleetSnapshot
+import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.theme.GlassTextBody
 import com.tobus.ui.theme.GlassTextHero
 import com.tobus.ui.theme.GlassTextSubtitle
@@ -51,6 +49,8 @@ import com.tobus.ui.theme.OverlayBusPillLightTop
 import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.buildFallbackExpressiveScheme
+import com.tobus.ui.update.UpdateAvailableBanner
+import com.tobus.ui.vehiclecard.SelectedBusInspectorCard
 import kotlin.math.max
 import kotlin.math.min
 import org.junit.Assert.assertEquals
@@ -155,11 +155,11 @@ class PolishContrastAndMotionRegressionTest {
                 ToBusTheme(visualStyle = style, darkThemeOverride = true) {
                     CompactDynamicIslandDockAndInspector(
                         uiState = ToBusUiState(
-                            settings = com.tobus.data.model.UserWidgetSettings(selectedLine = "68B"),
+                            settings = com.tobus.data.model.settings.UserWidgetSettings(selectedLine = "68B"),
                             favoriteLines = listOf("68B", "4"),
                         ),
-                        fleetSnapshot = com.tobus.ui.screens.MapFleetSnapshot(
-                            summary = com.tobus.ui.screens.LineFleetSummary(activeReliableCount = 8),
+                        fleetSnapshot = com.tobus.ui.map.MapFleetSnapshot(
+                            summary = com.tobus.ui.map.LineFleetSummary(activeReliableCount = 8),
                         ),
                         isMapTabActive = isMapTab,
                         isLightBasemap = false,

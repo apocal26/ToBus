@@ -1,6 +1,6 @@
 package com.tobus.widget
 
-import com.tobus.data.model.StopArrival
+import com.tobus.data.model.transit.StopArrival
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

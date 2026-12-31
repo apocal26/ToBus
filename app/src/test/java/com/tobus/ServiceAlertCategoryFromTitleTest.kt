@@ -1,8 +1,8 @@
 package com.tobus
 
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.notifications.FavoriteAlertNotifier
 import org.junit.Assert.assertEquals
 import org.junit.Test

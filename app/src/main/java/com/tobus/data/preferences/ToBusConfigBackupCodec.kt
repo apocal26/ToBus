@@ -2,29 +2,29 @@ package com.tobus.data.preferences
 
 import androidx.compose.runtime.Immutable
 import com.tobus.BuildConfig
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.CameraState
-import com.tobus.data.model.DataSourceMode
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.LivePollInterval
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RefreshInterval
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.TimeWindow
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
-import com.tobus.data.model.tr
-import com.tobus.data.network.GtfsRtProtobufParser
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
+import com.tobus.core.tr
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.arrivalalerts.TimeWindow
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.CameraState
+import com.tobus.data.model.settings.DataSourceMode
+import com.tobus.data.model.settings.LivePollInterval
+import com.tobus.data.model.settings.MapStyle
+import com.tobus.data.model.settings.RefreshInterval
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.settings.WidgetCameraMode
+import com.tobus.data.model.settings.WidgetDirectionFilter
+import com.tobus.data.model.settings.WidgetFramingRadius
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 @Immutable
 data class ToBusBackupSummary(

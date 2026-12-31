@@ -15,24 +15,24 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.StopSearchEntry
-import com.tobus.data.model.TerminusDepartureInfo
-import com.tobus.data.model.VehicleHealthAssessment
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.model.WidgetStopConfig
-import com.tobus.ui.components.LinePickerSheet
-import com.tobus.ui.components.WidgetStopConfigurator
-import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
-import com.tobus.ui.screens.LineFleetSummary
-import com.tobus.ui.screens.MapFleetSnapshot
-import com.tobus.ui.screens.MapScreenTopBar
-import com.tobus.ui.screens.SelectedBusInspectorCard
-import com.tobus.ui.theme.ToBusTheme
-import com.tobus.ui.viewmodel.ToBusUiState
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.fleet.VehicleHealthAssessment
+import com.tobus.data.model.settings.WidgetStopConfig
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.StopSearchEntry
+import com.tobus.data.model.transit.TerminusDepartureInfo
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.ui.linepicker.LinePickerSheet
+import com.tobus.ui.map.CompactDynamicIslandDockAndInspector
+import com.tobus.ui.map.LineFleetSummary
+import com.tobus.ui.map.MapFleetSnapshot
+import com.tobus.ui.map.MapScreenTopBar
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.vehiclecard.SelectedBusInspectorCard
+import com.tobus.ui.widgetconfig.WidgetStopConfigurator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -58,7 +58,7 @@ class BrainstormFeaturesUiTest {
         var pickerOpenedCount = 0
 
         val state = ToBusUiState(
-            settings = com.tobus.data.model.UserWidgetSettings(selectedLine = "12"),
+            settings = com.tobus.data.model.settings.UserWidgetSettings(selectedLine = "12"),
             favoriteLines = listOf("12", "55", "5B"),
         )
 
@@ -113,7 +113,7 @@ class BrainstormFeaturesUiTest {
         var locationTapCount = 0
 
         val state = ToBusUiState(
-            settings = com.tobus.data.model.UserWidgetSettings(selectedLine = "12"),
+            settings = com.tobus.data.model.settings.UserWidgetSettings(selectedLine = "12"),
             favoriteLines = listOf("12", "55", "5B"),
         )
 

@@ -3,11 +3,11 @@ package com.tobus.testing
 import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.MatoEndpointHealth
-import com.tobus.data.network.SourceSwitch
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.realtime.mato.MatoEndpointHealth
+import com.tobus.data.remote.SourceSwitch
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException

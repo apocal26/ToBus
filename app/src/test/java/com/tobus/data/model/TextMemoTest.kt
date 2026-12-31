@@ -1,5 +1,9 @@
 package com.tobus.data.model
 
+import com.tobus.core.TextMemo
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.servicealerts.ServiceAlertOrganizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test

@@ -9,11 +9,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.StopSearchEntry
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.linesCallingAt
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.transit.StopSearchEntry
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.linesCallingAt
 import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.stopcard.SelectedStopArrivalsCard
+import com.tobus.ui.stopcard.timetableLinesForEmptyStop
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

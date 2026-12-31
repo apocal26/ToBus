@@ -1,9 +1,9 @@
 package com.tobus.map
 
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test

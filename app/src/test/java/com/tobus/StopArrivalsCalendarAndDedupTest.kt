@@ -1,25 +1,25 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.GttFleetAnalyzer
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.GttStaticRouteStore
+import com.tobus.data.model.fleet.GttFleetAnalyzer
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.timetable.GttStaticRouteStore
+import java.io.File
+import java.util.Calendar
+import java.util.TimeZone
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.util.Calendar
-import java.util.TimeZone
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 class StopArrivalsCalendarAndDedupTest {
 
@@ -824,14 +824,14 @@ class StopArrivalsCalendarAndDedupTest {
 
         // Must resolve exact capolinea "Siccardi Cap", NEVER generic "Centro"!
         assertEquals("Siccardi Cap", line5Pattern.terminusName())
-        assertEquals("Siccardi Cap", com.tobus.data.model.shortTurinPlaceName("SICCARDI CAP"))
+        assertEquals("Siccardi Cap", com.tobus.data.model.transit.shortTurinPlaceName("SICCARDI CAP"))
 
         // Non-essential boilerplate cleaned, specific street/square ALWAYS preserved:
-        assertEquals("Via Siccardi", com.tobus.data.model.shortTurinPlaceName("CENTRO, Via Siccardi"))
-        assertEquals("Piazza Arbarello", com.tobus.data.model.shortTurinPlaceName("TORINO, Piazza Arbarello"))
-        assertEquals("Mirafiori Nord, Via Allason", com.tobus.data.model.shortTurinPlaceName("MIRAFIORI NORD, Via Allason"))
-        assertEquals("Politecnico", com.tobus.data.model.shortTurinPlaceName("Fermata 3284 - POLITECNICO"))
-        assertEquals("Porta Nuova", com.tobus.data.model.shortTurinPlaceName("PORTA NUOVA (TO)"))
+        assertEquals("Via Siccardi", com.tobus.data.model.transit.shortTurinPlaceName("CENTRO, Via Siccardi"))
+        assertEquals("Piazza Arbarello", com.tobus.data.model.transit.shortTurinPlaceName("TORINO, Piazza Arbarello"))
+        assertEquals("Mirafiori Nord, Via Allason", com.tobus.data.model.transit.shortTurinPlaceName("MIRAFIORI NORD, Via Allason"))
+        assertEquals("Politecnico", com.tobus.data.model.transit.shortTurinPlaceName("Fermata 3284 - POLITECNICO"))
+        assertEquals("Porta Nuova", com.tobus.data.model.transit.shortTurinPlaceName("PORTA NUOVA (TO)"))
 
         // Reconciliation upgrades generic GTT Palina "CENTRO" arrival for Line 5 to "Siccardi Cap"
         val nowMillis = 1_795_334_400_000L
@@ -1701,7 +1701,7 @@ class StopArrivalsCalendarAndDedupTest {
               }
             ]
         """.trimIndent()
-        val parsed = com.tobus.data.network.GttStopArrivalsParser.parseGttPalinaJson(palinaJson, nowMillis)
+        val parsed = com.tobus.data.arrivals.GttStopArrivalsParser.parseGttPalinaJson(palinaJson, nowMillis)
         assertEquals("Parser must keep all 3 bunched back-to-back star-RT passages", 3, parsed.size)
 
         // 2. Pre-reconcile deduplicateArrivals must preserve all 3 bunched GTT Palina live rows
@@ -1927,7 +1927,7 @@ class StopArrivalsCalendarAndDedupTest {
                           }
                         ]
                     """.trimIndent()
-                    val palinaArrivals = com.tobus.data.network.GttStopArrivalsParser.parseGttPalinaJson(
+                    val palinaArrivals = com.tobus.data.arrivals.GttStopArrivalsParser.parseGttPalinaJson(
                         jsonText = palinaJson,
                         nowMillis = nowMillis,
                     )
@@ -2029,7 +2029,7 @@ class StopArrivalsCalendarAndDedupTest {
                   }
                 ]
             """.trimIndent()
-            val parsed = com.tobus.data.network.GttStopArrivalsParser.parseGttPalinaJson(
+            val parsed = com.tobus.data.arrivals.GttStopArrivalsParser.parseGttPalinaJson(
                 jsonText = json,
                 nowMillis = case.nowSec * 1000L,
             )

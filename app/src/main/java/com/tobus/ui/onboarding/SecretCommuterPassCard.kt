@@ -71,7 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.BuildConfig
-import com.tobus.data.model.tr
+import com.tobus.core.tr
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.ToBusThemeTokens

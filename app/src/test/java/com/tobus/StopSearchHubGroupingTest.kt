@@ -1,10 +1,10 @@
 package com.tobus
 
-import com.tobus.data.model.StopSearchEntry
-import com.tobus.data.network.GtfsStaticScheduleAndSearch
-import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
-import com.tobus.ui.components.StopLineChipTier
-import com.tobus.ui.components.StopSearchGrouping
+import com.tobus.data.model.transit.StopSearchEntry
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.ui.stopsearch.StopLineChipTier
+import com.tobus.ui.stopsearch.StopSearchGrouping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

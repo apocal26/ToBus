@@ -7,7 +7,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.R
-import com.tobus.data.model.AppLocale
+import com.tobus.core.AppLocale
 import com.tobus.data.preferences.ToBusPreferences
 import org.junit.After
 import org.junit.Assert.assertEquals

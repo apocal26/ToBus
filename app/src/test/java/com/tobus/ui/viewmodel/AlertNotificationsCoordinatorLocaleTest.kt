@@ -1,9 +1,12 @@
 package com.tobus.ui.viewmodel
 
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.core.AppLocale
+import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.ui.state.AlertNotificationsCoordinator
+import com.tobus.ui.state.ToBusUiState
+import com.tobus.ui.state.WidgetPreviewCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

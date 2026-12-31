@@ -7,11 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
-import com.tobus.data.model.AlertTimeRange
-import com.tobus.data.model.LiveFeedSnapshot
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.model.servicealerts.AlertTimeRange
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.settings.LiveFeedSnapshot
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.widget.FavoriteAlertsWidgetCache
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.WidgetFavoriteAlertRow

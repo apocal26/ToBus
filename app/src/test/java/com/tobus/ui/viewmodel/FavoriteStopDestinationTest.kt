@@ -1,7 +1,8 @@
 package com.tobus.ui.viewmodel
 
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.StopSearchEntry
+import com.tobus.ui.state.AlertNotificationsCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

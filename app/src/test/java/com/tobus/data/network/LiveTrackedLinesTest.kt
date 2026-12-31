@@ -1,9 +1,12 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.arrivals.GttStopArrivalsReconciler
+import com.tobus.data.arrivals.LiveTrackedLines
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.VehicleStopStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -8,12 +8,12 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.runSuspendCatching
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.util.runSuspendCatching
+import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

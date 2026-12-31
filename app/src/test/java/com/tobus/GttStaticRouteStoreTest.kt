@@ -1,14 +1,14 @@
 package com.tobus
 
-import com.tobus.data.network.GttStaticRouteStore
+import com.tobus.data.timetable.GttStaticRouteStore
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 class GttStaticRouteStoreTest {
 
@@ -134,16 +134,16 @@ class GttStaticRouteStoreTest {
     @Test
     fun mergesLiveVehicleCountsIntoStaticCatalogWithoutDuplicates() {
         val catalog = listOf(
-            com.tobus.data.model.LineSummary("4", setOf("4U"), 0),
-            com.tobus.data.model.LineSummary("55", setOf("55U"), 0),
-            com.tobus.data.model.LineSummary("VE1", setOf("VE1U"), 0),
+            com.tobus.data.model.transit.LineSummary("4", setOf("4U"), 0),
+            com.tobus.data.model.transit.LineSummary("55", setOf("55U"), 0),
+            com.tobus.data.model.transit.LineSummary("VE1", setOf("VE1U"), 0),
         )
         val live = listOf(
-            com.tobus.data.model.LineSummary("55", setOf("55"), 4),
-            com.tobus.data.model.LineSummary("15", setOf("15U"), 2),
+            com.tobus.data.model.transit.LineSummary("55", setOf("55"), 4),
+            com.tobus.data.model.transit.LineSummary("15", setOf("15U"), 2),
         )
 
-        val merged = com.tobus.data.network.GttRealtimeRepository.mergeLineSummariesWithCatalog(live, catalog)
+        val merged = com.tobus.data.realtime.GttRealtimeRepository.mergeLineSummariesWithCatalog(live, catalog)
         assertEquals(listOf("METRO", "4", "15", "55", "VE1"), merged.map { it.lineCode })
         assertEquals(4, merged.first { it.lineCode == "55" }.activeVehicleCount)
         assertEquals(2, merged.first { it.lineCode == "15" }.activeVehicleCount)
@@ -167,7 +167,7 @@ class GttStaticRouteStoreTest {
         sb.append("t_hit_2,250,2,Crocetta")
 
         val matched = mutableListOf<String>()
-        com.tobus.data.network.GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
+        com.tobus.data.timetable.GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
             inputStream = sb.toString().toByteArray(Charsets.UTF_8).inputStream(),
             targetColumnName = "trip_id",
             wantedValues = listOf("t_hit_1", "t_hit_2"),
@@ -183,7 +183,7 @@ class GttStaticRouteStoreTest {
         // Verify fallback when target column is NOT column 0
         val reorderedCsv = "stop_id,trip_id,stop_sequence\n250,t_hit_2,1\n251,skip,2\n"
         val nonZeroRows = mutableListOf<String>()
-        com.tobus.data.network.GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
+        com.tobus.data.timetable.GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
             inputStream = reorderedCsv.toByteArray(Charsets.UTF_8).inputStream(),
             targetColumnName = "trip_id",
             wantedValues = listOf("t_hit_2"),

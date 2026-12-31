@@ -1,7 +1,7 @@
 package com.tobus
 
-import com.tobus.data.model.TransitStop
-import com.tobus.ui.screens.matchesStopFilter
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.ui.arrivalalerts.matchesStopFilter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

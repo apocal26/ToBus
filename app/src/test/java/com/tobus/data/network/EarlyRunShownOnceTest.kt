@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.arrivals.GttStopArrivalsParser
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

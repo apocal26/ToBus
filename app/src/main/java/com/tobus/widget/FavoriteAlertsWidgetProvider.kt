@@ -17,27 +17,27 @@ import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
-import com.tobus.data.model.ServiceAlertInfo
-import com.tobus.data.model.ServiceAlertOrganizer
-import com.tobus.data.model.lineDisplayName
-import com.tobus.data.model.tr
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.lineDisplayName
+import com.tobus.core.runSuspendCatching
+import com.tobus.core.tr
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.servicealerts.ServiceAlertOrganizer
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.notifications.FavoriteAlertNotifier
-import com.tobus.util.runSuspendCatching
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Scalable Home Screen Widget ("ToBus · Avvisi Preferite"):
@@ -371,7 +371,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                             context = context,
                             views = loading,
                             state = loadingHeaderState,
-                            hasCriticalAlert = loadingTopCategory == com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+                            hasCriticalAlert = loadingTopCategory == com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL,
                             topAlertCategory = loadingTopCategory,
                         )
                     } else {
@@ -603,8 +603,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 hasAlerts -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.HAS_ALERTS
                     val iconGlyph = when (topCategory) {
-                        com.tobus.data.model.ServiceAlertCategory.POSITIVE -> "✓"
-                        com.tobus.data.model.ServiceAlertCategory.INFO -> "i"
+                        com.tobus.data.model.servicealerts.ServiceAlertCategory.POSITIVE -> "✓"
+                        com.tobus.data.model.servicealerts.ServiceAlertCategory.INFO -> "i"
                         else -> "!"
                     }
                     views.setTextViewText(R.id.alerts_widget_icon, iconGlyph)
@@ -684,7 +684,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     context = context,
                     views = views,
                     state = headerState,
-                    hasCriticalAlert = topCategory == com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+                    hasCriticalAlert = topCategory == com.tobus.data.model.servicealerts.ServiceAlertCategory.CRITICAL,
                     topAlertCategory = topCategory,
                 )
             } else {
@@ -697,7 +697,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 )
             }
             // The barrier of the app's notices takes the place of the "!" while a detour is in force on a favourite line
-            val hasBarrier = topCategory == com.tobus.data.model.ServiceAlertCategory.DISRUPTION &&
+            val hasBarrier = topCategory == com.tobus.data.model.servicealerts.ServiceAlertCategory.DISRUPTION &&
                 rows.any { it.category == topCategory && it.isActiveNow }
             if (hasBarrier) WidgetMiniatures.showDetourBarrier(context, views, R.id.alerts_widget_barrier, settings)
             views.setViewVisibility(R.id.alerts_widget_barrier, if (hasBarrier) View.VISIBLE else View.GONE)

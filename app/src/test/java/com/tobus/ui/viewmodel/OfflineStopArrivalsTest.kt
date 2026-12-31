@@ -1,6 +1,7 @@
 package com.tobus.ui.viewmodel
 
-import com.tobus.data.model.StopArrival
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.ui.state.arrivalsToShow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

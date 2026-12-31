@@ -7,11 +7,11 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import com.tobus.R
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.UserWidgetSettings
-import com.tobus.data.model.WidgetThemeMode
+import com.tobus.data.model.servicealerts.ServiceAlertCategory
+import com.tobus.data.model.settings.AppVisualStyle
+import com.tobus.data.model.settings.RouteColorPalette
+import com.tobus.data.model.settings.UserWidgetSettings
+import com.tobus.data.model.settings.WidgetThemeMode
 
 /**
  * Unified Home Screen widget styling engine supporting both:

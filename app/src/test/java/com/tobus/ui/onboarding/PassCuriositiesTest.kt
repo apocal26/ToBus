@@ -1,10 +1,10 @@
 package com.tobus.ui.onboarding
 
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
+import com.tobus.core.AppLocale
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.preferences.ToBusPreferences.CommuterStats
 import org.junit.After
 import org.junit.Assert.assertEquals

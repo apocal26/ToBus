@@ -1,10 +1,10 @@
 package com.tobus
 
-import com.tobus.data.model.TransitStop
-import com.tobus.data.network.AppUpdateChecker
-import com.tobus.data.network.AppUpdateDownloader
-import com.tobus.ui.screens.buildExactStopMapsGeoUriString
-import com.tobus.ui.screens.buildExactStopMapsWebUrl
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.update.AppUpdateChecker
+import com.tobus.data.update.AppUpdateDownloader
+import com.tobus.ui.stopcard.buildExactStopMapsGeoUriString
+import com.tobus.ui.stopcard.buildExactStopMapsWebUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -1,23 +1,23 @@
 package com.tobus.notifications
 
 import android.content.Context
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.LiveBusMatchResult
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.StopArrivalAlertRule
-import com.tobus.data.model.shortTurinPlaceName
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.runSuspendCatching
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
+import com.tobus.data.model.arrivalalerts.LiveBusMatchResult
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.util.runSuspendCatching
-import kotlinx.coroutines.withTimeoutOrNull
+import com.tobus.data.realtime.GttRealtimeRepository
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val ARRIVAL_BOARD_POLL_INTERVAL_MS = 22_000L
 private const val PRE_DEPARTURE_OVERDUE_GRACE_SEC = 180L
@@ -286,7 +286,7 @@ internal suspend fun StopArrivalAlertEngine.evaluateOneShotEmptyLineGuard(
     val activeLineVehicles = liveVehicles.count { v ->
         (v.lineCode.equals(rule.lineCode, ignoreCase = true) ||
             v.rawRouteId.equals(rule.lineCode, ignoreCase = true)) &&
-            !com.tobus.data.model.GttFleetAnalyzer.assess(v, routePatterns, nowMillis).isInDepot
+            !com.tobus.data.model.fleet.GttFleetAnalyzer.assess(v, routePatterns, nowMillis).isInDepot
     }
     if (activeLineVehicles > 0) {
         prefs.clearOneShotEmptySince(rule.id)

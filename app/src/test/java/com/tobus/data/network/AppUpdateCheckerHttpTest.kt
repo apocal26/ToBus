@@ -1,6 +1,8 @@
 package com.tobus.data.network
 
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.update.AppUpdateChecker
+import com.tobus.data.update.UpdateCheckResult
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol

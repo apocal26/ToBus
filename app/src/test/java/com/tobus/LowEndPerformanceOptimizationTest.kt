@@ -1,11 +1,11 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.StopSearchEntry
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.GttStaticRouteStore
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.StopSearchEntry
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.GttRealtimeRepository
+import com.tobus.data.timetable.GttStaticRouteStore
 import com.tobus.ui.icons.ToBusIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,6 +1,17 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.routes.GttRouteGeometryService
+import com.tobus.data.timetable.GttStaticRouteStore
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,15 +27,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
-import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
-import kotlin.random.Random
 
 /**
  * With GTT unreachable and no saved timetable a line is drawn from OpenStreetMap, without stops (seen with line 35 on

@@ -1,31 +1,31 @@
 package com.tobus
 
-import com.tobus.data.model.BusVehicle
-import com.tobus.data.model.GeoPoint
-import com.tobus.data.model.LineSummary
-import com.tobus.data.model.RoutePattern
-import com.tobus.data.model.TransitStop
-import com.tobus.data.model.TripDelayInfo
-import com.tobus.data.model.VehicleStopStatus
-import com.tobus.data.network.AppUpdateChecker
-import com.tobus.data.network.GttRouteGeometryService
-import com.tobus.data.network.GttStopArrivalsParser
-import com.tobus.data.network.GttStopArrivalsReconciler
-import com.tobus.data.network.GttVehicleMergeEngine
-import com.tobus.data.network.MinimalJsonParser
-import com.tobus.data.network.MinimalJsonParser.optArray
-import com.tobus.data.network.MinimalJsonParser.optBoolean
-import com.tobus.data.network.MinimalJsonParser.optLong
-import com.tobus.data.network.MinimalJsonParser.optString
-import com.tobus.data.network.ReleaseAssetCandidate
+import com.tobus.core.MinimalJsonParser
+import com.tobus.core.MinimalJsonParser.optArray
+import com.tobus.core.MinimalJsonParser.optBoolean
+import com.tobus.core.MinimalJsonParser.optLong
+import com.tobus.core.MinimalJsonParser.optString
+import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.arrivals.GttStopArrivalsReconciler
+import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.transit.GeoPoint
+import com.tobus.data.model.transit.LineSummary
+import com.tobus.data.model.transit.RoutePattern
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.model.transit.TripDelayInfo
+import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.realtime.merge.GttVehicleMergeEngine
+import com.tobus.data.routes.GttRouteGeometryService
+import com.tobus.data.update.AppUpdateChecker
+import com.tobus.data.update.ReleaseAssetCandidate
+import java.util.Calendar
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Calendar
-import java.util.TimeZone
 
 /**
  * Safety-net unit tests covering the modularized repository/updater engines directly

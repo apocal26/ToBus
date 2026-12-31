@@ -5,8 +5,8 @@ import android.app.AlarmManager
 import android.app.Application
 import android.content.Context
 import android.content.pm.ServiceInfo
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.After

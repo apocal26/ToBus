@@ -9,9 +9,9 @@ import android.os.SystemClock
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.R
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.turinClockFormat
+import com.tobus.core.AppLocale
+import com.tobus.core.turinClockFormat
+import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.preferences.ToBusPreferences
 import java.util.Date
 import kotlinx.coroutines.runBlocking

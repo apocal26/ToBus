@@ -7,12 +7,12 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import com.tobus.data.model.ScheduledStopDeparture
-import com.tobus.data.model.StopLineDayTimetable
-import com.tobus.data.model.StopLineTimetableRequest
-import com.tobus.data.model.TransitStop
-import com.tobus.ui.screens.StopLineTimetableContent
+import com.tobus.data.model.transit.ScheduledStopDeparture
+import com.tobus.data.model.transit.StopLineDayTimetable
+import com.tobus.data.model.transit.StopLineTimetableRequest
+import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.timetable.StopLineTimetableContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test

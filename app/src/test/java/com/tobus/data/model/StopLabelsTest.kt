@@ -1,6 +1,10 @@
 package com.tobus.data.model
 
-import com.tobus.ui.screens.headerTerminus
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.formatTurinLabel
+import com.tobus.data.model.transit.rowHeadsign
+import com.tobus.data.model.transit.shortTurinPlaceName
+import com.tobus.ui.stopcard.headerTerminus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

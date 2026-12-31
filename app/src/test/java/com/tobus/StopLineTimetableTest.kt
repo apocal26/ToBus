@@ -1,9 +1,9 @@
 package com.tobus
 
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.TransitStop
-import com.tobus.data.network.GtfsStaticStopTimetableExtractor
-import com.tobus.ui.screens.buildTimetableHourGroups
+import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
+import com.tobus.data.model.transit.TransitStop
+import com.tobus.data.timetable.GtfsStaticStopTimetableExtractor
+import com.tobus.ui.timetable.buildTimetableHourGroups
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
@@ -194,7 +194,7 @@ class StopLineTimetableTest {
     fun typicalHeadwayComputesMedianIntervalAcrossUpcomingWindow() {
         val baseSec = romeEpochMillis(2026, 12, 5, 10, 0) / 1000L
         val departures = listOf(5, 26, 47, 68, 88).mapIndexed { idx, mins ->
-            com.tobus.data.model.ScheduledStopDeparture(
+            com.tobus.data.model.transit.ScheduledStopDeparture(
                 epochSeconds = baseSec + mins * 60L,
                 hourOfDay = (10 + mins / 60) % 24,
                 minuteOfHour = mins % 60,
@@ -203,14 +203,14 @@ class StopLineTimetableTest {
                 tripId = "T$idx",
             )
         }
-        assertEquals(21, com.tobus.ui.screens.computeTypicalHeadwayMinutes(departures, baseSec))
-        assertNull(com.tobus.ui.screens.computeTypicalHeadwayMinutes(departures.take(2), baseSec))
+        assertEquals(21, com.tobus.ui.timetable.computeTypicalHeadwayMinutes(departures, baseSec))
+        assertNull(com.tobus.ui.timetable.computeTypicalHeadwayMinutes(departures.take(2), baseSec))
     }
 
     @Test
     fun dstFallBackSundayProducesValidNonInvertedWindowBounds() {
         // Sunday 2026-10-25 is the Europe/Rome DST fall-back day (25 hours; 03:00 CEST -> 02:00 CET).
-        val rule = com.tobus.data.model.StopArrivalAlertRule(
+        val rule = com.tobus.data.model.arrivalalerts.StopArrivalAlertRule(
             id = "dst_rule",
             stopId = "gtt:317",
             stopCode = "317",
@@ -220,7 +220,7 @@ class StopLineTimetableTest {
             lon = 7.6380,
             lineCode = "12",
             daysOfWeek = setOf(7), // ISO Sunday
-            defaultWindow = com.tobus.data.model.TimeWindow(
+            defaultWindow = com.tobus.data.model.arrivalalerts.TimeWindow(
                 startMinuteOfDay = 8 * 60, // 08:00
                 endMinuteOfDay = 8 * 60 + 20, // 08:20
             ),
@@ -331,14 +331,14 @@ class StopLineTimetableTest {
         assertEquals(listOf("09:05", "09:28", "09:53", "10:18"), timetable.departures.map { it.clockTime })
         assertEquals("MIRAFIORI NORD VIA ALLASON", timetable.primaryHeadsign)
         // Headway reflects the true ~25 min interval, never the bogus 3 min layover gap
-        val headway = com.tobus.ui.screens.computeTypicalHeadwayMinutes(
+        val headway = com.tobus.ui.timetable.computeTypicalHeadwayMinutes(
             departures = timetable.departures,
             fromEpochSec = tuesdayMorning / 1000L,
         )
         assertEquals(25, headway)
 
         // Static fallback stop arrivals must also exclude the 09:02 / 09:25 incoming terminal arrivals
-        val fallbackArrivals = com.tobus.data.network.GtfsStaticScheduleAndSearch.extractScheduledArrivalsFromZip(
+        val fallbackArrivals = com.tobus.data.timetable.GtfsStaticScheduleAndSearch.extractScheduledArrivalsFromZip(
             zipFile = zip,
             stopId = "3588",
             preferredLine = "12",

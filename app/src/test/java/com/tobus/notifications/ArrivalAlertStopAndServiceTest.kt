@@ -7,8 +7,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import com.tobus.data.model.ActiveLiveTrackState
-import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.testing.FakeCity
 import org.junit.After
 import org.junit.Assert.assertEquals

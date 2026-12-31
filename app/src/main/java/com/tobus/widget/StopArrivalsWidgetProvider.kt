@@ -19,23 +19,24 @@ import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
-import com.tobus.data.model.FavoriteStop
-import com.tobus.data.model.StopArrival
-import com.tobus.data.model.WidgetStopConfig
-import com.tobus.data.model.lineDisplayName
-import com.tobus.data.model.rowHeadsign
-import com.tobus.data.model.shortTurinPlaceName
-import com.tobus.data.model.tr
-import com.tobus.data.model.turinClockFormat
-import com.tobus.data.network.DiagCategory
-import com.tobus.data.network.DiagSeverity
-import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.network.ToBusDiagnosticsLog
+import com.tobus.core.lineDisplayName
+import com.tobus.core.runSuspendCatching
+import com.tobus.core.tr
+import com.tobus.core.turinClockFormat
+import com.tobus.data.diagnostics.DiagCategory
+import com.tobus.data.diagnostics.DiagSeverity
+import com.tobus.data.diagnostics.ToBusDiagnosticsLog
+import com.tobus.data.model.settings.WidgetStopConfig
+import com.tobus.data.model.transit.FavoriteStop
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.rowHeadsign
+import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.notifications.StopNoticeKind
 import com.tobus.notifications.StopNoticeStore
-import com.tobus.ui.components.sortStopWidgetLineCodes
-import com.tobus.util.runSuspendCatching
+import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Date
 
 /**
  * Text of a stop widget without rows. "No departures" is a claim about GTT's service, so it is used only when
@@ -681,7 +681,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     R.id.stop_widget_sign,
                     settings,
                     useSecondaryAccent = settings.colorByDirection && fav.directionId == 1,
-                    isMetro = groupedRows.isNotEmpty() && groupedRows.all { com.tobus.data.model.isTurinMetroLine(it.lineCode) },
+                    isMetro = groupedRows.isNotEmpty() && groupedRows.all { com.tobus.data.model.transit.isTurinMetroLine(it.lineCode) },
                 )
                 if (groupedRows.isEmpty() && isTallEnoughForShelter(context, options)) {
                     WidgetMiniatures.showShelter(context, views, R.id.stop_widget_shelter, settings)
@@ -802,7 +802,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             val savedLine = fav.lineCode.trim().uppercase()
             val savedTerminus = fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
 
-            return com.tobus.data.model.boardRows(arrivals)
+            return com.tobus.data.model.transit.boardRows(arrivals)
                 .sortedWith(
                     compareByDescending<Pair<String, List<StopArrival>>> { (line, _) ->
                         savedLine.isNotEmpty() && line.equals(savedLine, ignoreCase = true)
@@ -822,7 +822,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     WidgetStopLineRow(
                         stopId = fav.stopId,
                         lineCode = lineCode,
-                        headsign = com.tobus.data.model.headsignBesideLineBadge(lineCode, headsign),
+                        headsign = com.tobus.data.model.transit.headsignBesideLineBadge(lineCode, headsign),
                         isPrimaryLine = isPrimary,
                         useCyanBadge = isPrimary && colorByDirection && fav.directionId == 1,
                         arrivals = sorted.map {

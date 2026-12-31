@@ -7,9 +7,9 @@ import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.R
-import com.tobus.data.model.AppLocale
-import com.tobus.data.model.DataSourceStatus
-import com.tobus.data.model.LiveFeedSnapshot
+import com.tobus.core.AppLocale
+import com.tobus.data.model.settings.LiveFeedSnapshot
+import com.tobus.data.model.transit.DataSourceStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

@@ -1,7 +1,7 @@
 package com.tobus.map
 
 import androidx.core.graphics.ColorUtils
-import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.settings.RouteColorPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tobus.data.model.tr
+import com.tobus.core.tr
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlin.math.PI
 import kotlin.math.cos

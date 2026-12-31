@@ -1,6 +1,7 @@
 package com.tobus.data.network
 
-import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.transit.StopSearchEntry
+import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
