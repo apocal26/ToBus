@@ -126,9 +126,9 @@ import kotlinx.coroutines.launch
 
 // The 16 only exists as its two circular directions
 private val CURATED_POPULAR_TURIN_LINES = listOf(
-    "4", "METRO", "10", "13", "15", "16CD", "16CS",
-    "18", "3", "9", "11", "12", "33",
-    "42", "55", "56", "68",
+    "4", "3", "9", "10", "13",
+    "15", "16CD", "16CS", "18", "2",
+    "5", "55", "56", "68", "42",
 )
 
 // ═══════════════════════════════════════════════════════════════════════════
