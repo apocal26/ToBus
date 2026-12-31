@@ -119,6 +119,18 @@ import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.theme.visualStyle
 
 /**
+ * The loading screen covers the map only when there is nothing under it: at the opening, until the first line is drawn, and
+ * while the map itself is being built. On a change of line the map is there and stays in use: the screen went dark for 0.7 s
+ * at every swipe between favourites (video of 31/12/2026). The line pill says what is still coming.
+ */
+internal fun needsLoadingScreen(
+    isMapReady: Boolean,
+    isRoutePending: Boolean,
+    isFeedPending: Boolean,
+    hasShownFirstLine: Boolean,
+): Boolean = !isMapReady || (!hasShownFirstLine && (isRoutePending || isFeedPending))
+
+/**
  * Floating Liquid Glass controls overlaid on [MapScreen]:
  * - [StartupGlassLoadingOverlay] shown while cold-boot route and live feeds hydrate.
  * - [ActiveBusDirectionGlassPill] bottom fleet chips colored by direction and health.
@@ -152,10 +164,6 @@ internal fun StartupGlassLoadingOverlay(
         !isMapReady -> tr("Inizializzazione mappa…", "Initializing map…")
         else -> tr("Mappa pronta", "Map ready")
     }
-
-    // On a line change the map is already there. Decided once, when the card appears: the map gets ready while it is open
-    val isLineChange = remember { isMapReady }
-    val title = if (isLineChange) tr("Cambio linea", "Switching line") else tr("Preparazione mappa", "Preparing map")
 
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
@@ -225,7 +233,7 @@ internal fun StartupGlassLoadingOverlay(
                             }
                         }
                         Text(
-                            text = title,
+                            text = tr("Preparazione mappa", "Preparing map"),
                             style = MaterialTheme.typography.titleMedium,
                             color = TextHero,
                             maxLines = 1,
@@ -247,28 +255,25 @@ internal fun StartupGlassLoadingOverlay(
                         overflow = TextOverflow.Ellipsis,
                     )
 
-                    // On a line change the wait is short: the vehicle and one line of text are enough
-                    if (!isLineChange) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            StartupStepChip(
-                                label = tr("Percorso", "Route"),
-                                done = isRouteReady,
-                                modifier = Modifier.weight(1f),
-                            )
-                            StartupStepChip(
-                                label = tr("Fonti", "Feeds"),
-                                done = isFeedReady,
-                                modifier = Modifier.weight(1f),
-                            )
-                            StartupStepChip(
-                                label = tr("Mappa", "Map"),
-                                done = isMapReady,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        StartupStepChip(
+                            label = tr("Percorso", "Route"),
+                            done = isRouteReady,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StartupStepChip(
+                            label = tr("Fonti", "Feeds"),
+                            done = isFeedReady,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StartupStepChip(
+                            label = tr("Mappa", "Map"),
+                            done = isMapReady,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }

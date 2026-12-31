@@ -123,6 +123,7 @@ import com.tobus.ui.screens.MapScreen
 import com.tobus.ui.screens.WidgetStudioScreen
 import com.tobus.ui.screens.LocalUpdateProgress
 import com.tobus.ui.screens.rememberUserLocationTap
+import com.tobus.ui.screens.needsLoadingScreen
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
@@ -647,8 +648,17 @@ private fun ToBusApp(
             isFeedWaitOver = true
         }
     }
-    val needsBlockingLoadOverlay = uiState.settings.hasSelectedLine &&
-        (isRoutePending || (isFeedPending && !isFeedWaitOver) || !isMapStyleReady)
+    // Saveable: turning the phone is not a new opening
+    var hasShownFirstLine by rememberSaveable { mutableStateOf(false) }
+    val needsBlockingLoadOverlay = uiState.settings.hasSelectedLine && needsLoadingScreen(
+        isMapReady = isMapStyleReady,
+        isRoutePending = isRoutePending,
+        isFeedPending = isFeedPending && !isFeedWaitOver,
+        hasShownFirstLine = hasShownFirstLine,
+    )
+    LaunchedEffect(needsBlockingLoadOverlay, uiState.settings.hasSelectedLine, showOnboarding) {
+        if (uiState.settings.hasSelectedLine && !needsBlockingLoadOverlay && !showOnboarding) hasShownFirstLine = true
+    }
 
     var overlayTimedOutForKey by rememberSaveable(overlayKey) { mutableStateOf(false) }
     var overlayGraceElapsed by remember(overlayKey) { mutableStateOf(false) }

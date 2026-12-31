@@ -776,7 +776,8 @@ private fun LineSelectorZoneBody(
                             LineStatusText(tr("Scegli una linea", "Select a line"), tr("Scegli", "Select"))
                         isPassing ->
                             LineStatusText(tr("Cambio linea…", "Changing line…"), tr("Cambio…", "Changing…"))
-                        uiState.isLoadingFeed ->
+                        // The route too: since the map is no longer covered on a change of line, only this says it is on its way
+                        uiState.isLoadingFeed || (uiState.isLoadingInitialRoute && uiState.routePatterns.isEmpty()) ->
                             LineStatusText(tr("Connessione…", "Connecting…"), tr("Attendi…", "Wait…"))
                         isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
                             LineStatusText(tr("Orari", "Schedule"), tr("Orari", "Times"))
