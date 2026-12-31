@@ -235,7 +235,7 @@ internal fun LazyListScope.widgetControlsItems(
     onReportBug: () -> Unit = {},
     onOpenCredits: () -> Unit = {},
     itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
-    widgetShowcaseContent: (@Composable () -> Unit)? = null,
+    onOpenWidgetSettings: (() -> Unit)? = null,
 ) {
     // What the user follows comes first (line, favourite stops, alerts): it changes often and was below a whole page of
     // appearance options, chosen once.
@@ -308,7 +308,7 @@ internal fun LazyListScope.widgetControlsItems(
         onReportBug = onReportBug,
         onOpenCredits = onOpenCredits,
         itemWrapper = itemWrapper,
-        widgetShowcaseContent = widgetShowcaseContent,
+        onOpenWidgetSettings = onOpenWidgetSettings,
     )
 }
 

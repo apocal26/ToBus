@@ -1582,10 +1582,19 @@ class MaterialExpressiveStyleTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("widget_studio_scroll_list").performScrollToNode(hasTestTag("widget_live_preview_card"))
-        composeRule.onNodeWithTag("widget_live_preview_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("widget_studio_scroll_list").performScrollToNode(hasText("12"))
+        // On a phone the widgets have a page of their own, opened from their row
+        composeRule.onNodeWithTag("widget_studio_scroll_list").performScrollToNode(hasTestTag("settings_open_widgets_row"))
+        composeRule.onNodeWithTag("settings_open_widgets_row").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_live_preview_card").assertIsDisplayed()
         composeRule.onNodeWithText("12").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_settings_page").performScrollToNode(hasTestTag("toggle_route_in_widget"))
+
+        // Back to the settings, at the row it was opened from
+        composeRule.onNodeWithTag("widget_settings_page").performScrollToNode(hasTestTag("widget_settings_back_button"))
+        composeRule.onNodeWithTag("widget_settings_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_open_widgets_row").assertIsDisplayed()
     }
 
     @Test

@@ -152,17 +152,20 @@ internal fun LazyListScope.settingsAdvancedItems(
     onReportBug: () -> Unit,
     onOpenCredits: () -> Unit,
     itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
-    widgetShowcaseContent: (@Composable () -> Unit)? = null,
+    onOpenWidgetSettings: (() -> Unit)? = null,
 ) {
     item(key = "settings_section_widgets", contentType = "settings_section") {
         itemWrapper {
+            if (onOpenWidgetSettings != null) {
+                WidgetSettingsEntrySection(onOpen = onOpenWidgetSettings)
+                return@itemWrapper
+            }
             HomeWidgetsSettingsSection(
                 uiState = uiState,
                 onToggleRouteInWidget = onToggleRouteInWidget,
                 onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
                 onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
                 onSelectRefreshInterval = onSelectRefreshInterval,
-                widgetShowcaseContent = widgetShowcaseContent,
             )
         }
     }
@@ -207,6 +210,7 @@ internal fun HomeWidgetsSettingsSection(
     onToggleFavoriteStopsInWidget: (Boolean) -> Unit,
     onToggleHideInactiveInWidget: (Boolean) -> Unit,
     onSelectRefreshInterval: (RefreshInterval) -> Unit,
+    title: String = tr("WIDGET HOME", "HOME WIDGETS"),
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
@@ -218,7 +222,7 @@ internal fun HomeWidgetsSettingsSection(
     // 4. WIDGET HOME (anteprima opzionale su smartphone + opzioni globali)
     // ═══════════════════════════════════════════════════════════════════════
     SettingsSection(
-        title = tr("WIDGET HOME", "HOME WIDGETS"),
+        title = title,
         icon = ToBusIcons.Widgets,
     ) {
         if (widgetShowcaseContent != null) {

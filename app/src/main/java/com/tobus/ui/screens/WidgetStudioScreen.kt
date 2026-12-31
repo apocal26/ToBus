@@ -2,6 +2,9 @@ package com.tobus.ui.screens
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -39,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -249,6 +253,7 @@ fun WidgetStudioScreen(
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
     var showPassEasterEgg by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
+    var showWidgetPage by rememberSaveable { mutableStateOf(false) }
     var pendingImportBackup by rememberSaveable(stateSaver = PendingImportBackupSaver) {
         mutableStateOf<ToBusConfigBackup?>(null)
     }
@@ -791,7 +796,6 @@ fun WidgetStudioScreen(
                             onOpenArrivalAlerts = onOpenArrivalAlerts,
                             onReportBug = { showBugReportDialog = true },
                             onOpenCredits = { showCreditsDialog = true },
-                            widgetShowcaseContent = null,
                         )
                     }
 
@@ -811,7 +815,6 @@ fun WidgetStudioScreen(
                                 uiState = uiState,
                                 onSelectPreviewSize = onSelectPreviewSize,
                                 onRefreshPreview = onSyncWidgetNow,
-                                embeddedInSection = false,
                             )
                         }
                         item(key = "widget_pin_button") {
@@ -834,7 +837,6 @@ fun WidgetStudioScreen(
                         uiState = uiState,
                         onSelectPreviewSize = onSelectPreviewSize,
                         onRefreshPreview = onSyncWidgetNow,
-                        embeddedInSection = true,
                     )
                     PinWidgetActionButton(
                         previewSize = uiState.previewSize,
@@ -854,74 +856,114 @@ fun WidgetStudioScreen(
             val compactPullConnection = remember(compactListState, rawBreakThresholdPx, maxVisualPullPx, isReducedMotion) {
                 makeBottomPullConnection { compactListState.canScrollForward }
             }
-            LazyColumn(
-                state = compactListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
-                    )
-                    .then(fingerTrackerModifier)
-                    .nestedScroll(compactPullConnection)
-                    .graphicsLayer {
-                        translationY = -bottomPullPx * 0.52f
-                        translationX = tensionShakeX * 0.25f
-                    }
-                    .testTag("widget_studio_scroll_list"),
-                contentPadding = PaddingValues(
+            BackHandler(enabled = showWidgetPage) { showWidgetPage = false }
+            val compactPadding = PaddingValues(
                     start = leftRailClearance + 16.dp,
                     end = 16.dp,
                     top = statusBarTop + 12.dp,
                     bottom = bottomNavClearance + navBarBottom + 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                item(key = "studio_top_bar", contentType = "studio_header") {
-                    compactSectionWrapper {
-                        StudioTopBar()
+                )
+            val slidePx = with(density) { 48.dp.roundToPx() }
+            AnimatedContent(
+                targetState = showWidgetPage,
+                transitionSpec = {
+                    if (isReducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        // The page comes from the side its arrow points to, and goes back there
+                        val from = if (targetState) slidePx else -slidePx
+                        (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 440f)) { from })
+                            .togetherWith(fadeOut(tween(110)) + slideOutHorizontally(tween(160)) { -from })
+                    }
+                },
+                label = "settings_widget_page",
+            ) { isWidgetPage ->
+                if (isWidgetPage) {
+                    WidgetSettingsPage(
+                        contentPadding = compactPadding,
+                        onBack = { showWidgetPage = false },
+                        preview = phoneShowcaseContent,
+                        options = {
+                            HomeWidgetsSettingsSection(
+                                uiState = uiState,
+                                onToggleRouteInWidget = onToggleRouteInWidget,
+                                onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+                                onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+                                onSelectRefreshInterval = onSelectRefreshInterval,
+                                title = tr("CONTENUTO", "CONTENT"),
+                            )
+                        },
+                        modifier = Modifier.windowInsetsPadding(
+                            WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
+                        ),
+                    )
+                } else {
+                    LazyColumn(
+                        state = compactListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(
+                                WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
+                            )
+                            .then(fingerTrackerModifier)
+                            .nestedScroll(compactPullConnection)
+                            .graphicsLayer {
+                                translationY = -bottomPullPx * 0.52f
+                                translationX = tensionShakeX * 0.25f
+                            }
+                            .testTag("widget_studio_scroll_list"),
+                        contentPadding = compactPadding,
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        item(key = "studio_top_bar", contentType = "studio_header") {
+                            compactSectionWrapper {
+                                StudioTopBar()
+                            }
+                        }
+                        widgetControlsItems(
+                            uiState = uiState,
+                            showAdvanced = showAdvanced,
+                            onToggleAdvanced = { showAdvanced = !showAdvanced },
+                            onOpenLinePicker = onOpenLinePicker,
+                            onSelectAppVisualStyle = onSelectAppVisualStyle,
+                            onSelectMapStyle = onSelectMapStyle,
+                            onToggleAutoMapStyle = onToggleAutoMapStyle,
+                            onToggleVehicleLabels = onToggleVehicleLabels,
+                            onToggleNearbyVehicles = onToggleNearbyVehicles,
+                            onToggleRouteLine = onToggleRouteLine,
+                            onToggleStopsOnMap = onToggleStopsOnMap,
+                            onToggleDepotsOnMap = onToggleDepotsOnMap,
+                            onToggleColorByDirection = onToggleColorByDirection,
+                            onSelectRouteColorPalette = onSelectRouteColorPalette,
+                            onToggleRouteInWidget = onToggleRouteInWidget,
+                            onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+                            onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+                            onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+                            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+                            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+                            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+                            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+                            onToggleKeepScreenOn = onToggleKeepScreenOn,
+                            onSelectDataSourceMode = onSelectDataSourceMode,
+                            onSelectLivePollInterval = onSelectLivePollInterval,
+                            onSelectRefreshInterval = onSelectRefreshInterval,
+                            onOpenFavoriteStop = onOpenFavoriteStop,
+                            onRemoveFavoriteStop = onRemoveFavoriteStop,
+                            onCheckUpdates = onCheckUpdates,
+                            onClearAppCaches = onClearAppCaches,
+                            onExportConfigBackup = triggerExportBackup,
+                            onImportConfigBackup = triggerImportBackup,
+                            onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
+                            onOpenArrivalAlerts = onOpenArrivalAlerts,
+                            onReportBug = { showBugReportDialog = true },
+                            onOpenCredits = { showCreditsDialog = true },
+                            itemWrapper = compactSectionWrapper,
+                            onOpenWidgetSettings = { showWidgetPage = true },
+                        )
                     }
                 }
-                widgetControlsItems(
-                    uiState = uiState,
-                    showAdvanced = showAdvanced,
-                    onToggleAdvanced = { showAdvanced = !showAdvanced },
-                    onOpenLinePicker = onOpenLinePicker,
-                    onSelectAppVisualStyle = onSelectAppVisualStyle,
-                    onSelectMapStyle = onSelectMapStyle,
-                    onToggleAutoMapStyle = onToggleAutoMapStyle,
-                    onToggleVehicleLabels = onToggleVehicleLabels,
-                    onToggleNearbyVehicles = onToggleNearbyVehicles,
-                    onToggleRouteLine = onToggleRouteLine,
-                    onToggleStopsOnMap = onToggleStopsOnMap,
-                    onToggleDepotsOnMap = onToggleDepotsOnMap,
-                    onToggleColorByDirection = onToggleColorByDirection,
-                    onSelectRouteColorPalette = onSelectRouteColorPalette,
-                    onToggleRouteInWidget = onToggleRouteInWidget,
-                    onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
-                    onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
-                    onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
-                    onToggleShowServiceAlerts = onToggleShowServiceAlerts,
-                    onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
-                    onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
-                    onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
-                    onToggleKeepScreenOn = onToggleKeepScreenOn,
-                    onSelectDataSourceMode = onSelectDataSourceMode,
-                    onSelectLivePollInterval = onSelectLivePollInterval,
-                    onSelectRefreshInterval = onSelectRefreshInterval,
-                    onOpenFavoriteStop = onOpenFavoriteStop,
-                    onRemoveFavoriteStop = onRemoveFavoriteStop,
-                    onCheckUpdates = onCheckUpdates,
-                    onClearAppCaches = onClearAppCaches,
-                    onExportConfigBackup = triggerExportBackup,
-                    onImportConfigBackup = triggerImportBackup,
-                    onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
-                    onOpenArrivalAlerts = onOpenArrivalAlerts,
-                    onReportBug = { showBugReportDialog = true },
-                    onOpenCredits = { showCreditsDialog = true },
-                    itemWrapper = compactSectionWrapper,
-                    widgetShowcaseContent = phoneShowcaseContent,
-                )
             }
             Box(
                 modifier = Modifier
@@ -1102,7 +1144,6 @@ private fun LiveWidgetShowcaseBand(
     uiState: ToBusUiState,
     onSelectPreviewSize: (WidgetPreviewSize) -> Unit,
     onRefreshPreview: () -> Unit,
-    embeddedInSection: Boolean = false,
 ) {
     val timeFormatter = remember { turinClockFormat() }
     val timeLabel = uiState.lastUpdatedMillis?.let { timeFormatter.format(Date(it)) } ?: "--:--"
@@ -1124,7 +1165,7 @@ private fun LiveWidgetShowcaseBand(
                 .then(
                     if (isExpressive) Modifier else Modifier.border(1.dp, GlassBandBorder, stageShape),
                 )
-                .padding(if (embeddedInSection) 12.dp else 16.dp),
+                .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Only the widget card inside the stage reflects the device's OS theme,
@@ -1222,20 +1263,11 @@ private fun LiveWidgetShowcaseBand(
         )
     }
 
-    if (embeddedInSection) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("widget_live_preview_card"),
-            content = showcaseContent,
-        )
-    } else {
-        GlassBand(
-            modifier = Modifier.testTag("widget_live_preview_card"),
-            contentPadding = 14.dp,
-            content = showcaseContent,
-        )
-    }
+    GlassBand(
+        modifier = Modifier.testTag("widget_live_preview_card"),
+        contentPadding = 14.dp,
+        content = showcaseContent,
+    )
 }
 
 @Composable
@@ -1293,7 +1325,7 @@ private fun PinWidgetActionButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isExpressive) 56.dp else 54.dp)
+                .heightIn(min = if (isExpressive) 56.dp else 54.dp)
                 .glassInteractive(
                     interactionSource = interaction,
                     hapticKind = LightHapticKind.TAP_SOFT,
@@ -1323,7 +1355,7 @@ private fun PinWidgetActionButton(
                     WidgetPreviewSize.ALERTS_LIVE -> tr("Aggiungi widget Avvisi alla Home", "Add Alerts widget to Home")
                 }
                 Row(
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -1361,7 +1393,7 @@ private fun PinWidgetActionButton(
                             fontWeight = if (isExpressive) FontWeight.Bold else FontWeight.SemiBold,
                         ),
                         color = if (isExpressive) colorScheme.onPrimary else TextPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
