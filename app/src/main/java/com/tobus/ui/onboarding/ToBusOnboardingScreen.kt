@@ -601,10 +601,7 @@ private fun OnboardingStepAnimatedBody(
                                 )
                                 else -> tr("Ultimo passo", "Last step")
                             },
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.4).sp,
-                            ),
+                            style = MaterialTheme.typography.headlineMedium,
                             color = TextHero,
                         )
                         Text(

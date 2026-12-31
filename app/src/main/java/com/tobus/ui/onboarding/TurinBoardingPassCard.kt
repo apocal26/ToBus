@@ -16,7 +16,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
@@ -44,7 +43,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -399,7 +397,6 @@ internal fun TurinBoardingPassCard(
     isStampRuined: Boolean = false,
     enableTouchTilt: Boolean = true,
     freeFlipAndSpin: Boolean = false,
-    isTucked: Boolean = false,
     insertProgressProvider: () -> Float = { 0f },
     pulseAccent: Color? = null,
     pulseSeq: Int = 0,
@@ -965,11 +962,6 @@ internal fun TurinBoardingPassCard(
     val showStampOverlay by remember {
         derivedStateOf { stampProgress.value > 0.01f }
     }
-    val tuckedProgressState = animateFloatAsState(
-        targetValue = if (isTucked) 1f else 0f,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220),
-        label = "ticket_tucked_progress",
-    )
 
     Box(
         modifier = modifier
@@ -1159,29 +1151,11 @@ internal fun TurinBoardingPassCard(
                         alpha = rimAlpha,
                         style = if (isValidated || pointerDown) activeStroke else borderStroke,
                     )
-                    val tp = tuckedProgressState.value
-                    if (tp > 0.05f) {
-                        val edgeInset = 1.5.dp.toPx()
-                        val cornerInset = cornerRadius.toPx()
-                        val glintX = size.width - edgeInset
-                        val glintTop = cornerInset.coerceAtMost(size.height * 0.45f)
-                        val glintBottom = (size.height - cornerInset).coerceAtLeast(size.height * 0.55f)
-                        drawLine(
-                            color = Color.White.copy(alpha = (0.36f * tp).coerceIn(0f, 1f)),
-                            start = Offset(glintX, glintTop),
-                            end = Offset(glintX, glintBottom),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
                 }
             },
     ) {
         if (!isBackFace) {
             TurinTicketFrontFace(
-                visualStyle = visualStyle,
-                routeDir0Color = routeDir0Color,
-                routeDir1Color = routeDir1Color,
                 favoriteLines = favoriteLines,
                 primaryAccent = primaryAccent,
                 secondaryAccent = secondaryAccent,
@@ -1199,7 +1173,6 @@ internal fun TurinBoardingPassCard(
                 formattedTime = formattedTime,
                 formattedDate = formattedDate,
                 insertPulseState = insertPulseState,
-                tuckedProgressState = tuckedProgressState,
                 showStampOverlay = showStampOverlay,
                 stampProgressProvider = { stampProgress.value },
                 parallaxXProvider = { computeTicketParallaxX(computeRotY(), isBackFace = false) },
@@ -1237,9 +1210,6 @@ internal fun TurinBoardingPassCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BoxScope.TurinTicketFrontFace(
-    visualStyle: AppVisualStyle,
-    routeDir0Color: Color,
-    routeDir1Color: Color,
     favoriteLines: List<String>,
     primaryAccent: Color,
     secondaryAccent: Color,
@@ -1257,7 +1227,6 @@ private fun BoxScope.TurinTicketFrontFace(
     formattedTime: String,
     formattedDate: String,
     insertPulseState: State<Float>,
-    tuckedProgressState: State<Float>,
     showStampOverlay: Boolean,
     stampProgressProvider: () -> Float,
     parallaxXProvider: () -> Float,
@@ -1268,12 +1237,10 @@ private fun BoxScope.TurinTicketFrontFace(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                val tp = tuckedProgressState.value
                 if (!isReducedMotion) {
                     translationX = parallaxXProvider()
                     translationY = parallaxYProvider()
                 }
-                alpha = (1f - tp * 0.96f).coerceIn(0f, 1f)
             }
             .padding(horizontal = 20.dp, vertical = if (isCompact) 13.dp else 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -1409,60 +1376,15 @@ private fun BoxScope.TurinTicketFrontFace(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (isCompact) 5.dp else 7.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = tr("LE TUE LINEE", "YOUR LINES"),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp,
-                        ),
-                        color = ticketTextSecondary,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier
-                            .background(
-                                color = if (isExpressive) {
-                                    colorScheme.secondaryContainer.copy(alpha = 0.82f)
-                                } else {
-                                    Color.White.copy(alpha = 0.09f)
-                                },
-                                shape = RoundedCornerShape(999.dp),
-                            )
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(routeDir0Color, CircleShape),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(routeDir1Color, CircleShape),
-                        )
-                        Text(
-                            // The ticket shrinks at the validator: "Material Expressive" wrapped and lost its second word
-                            text = if (showInsertCue && visualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) {
-                                "Expressive"
-                            } else {
-                                visualStyle.labelIt
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = if (isExpressive) colorScheme.onSecondaryContainer else ticketTextPrimary,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                Text(
+                    text = tr("LE TUE LINEE", "YOUR LINES"),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                    ),
+                    color = ticketTextSecondary,
+                )
 
                 AnimatedContent(
                     targetState = favoriteLines,
@@ -1564,7 +1486,6 @@ private fun BoxScope.TurinTicketFrontFace(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Same rule as the header: the cue on the right stays whole, the coordinates give way
             Column(
                 modifier = Modifier.weight(1f).padding(end = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1576,17 +1497,6 @@ private fun BoxScope.TurinTicketFrontFace(
                         .width(if (isCompact) 116.dp else 136.dp)
                         .height(if (isCompact) 15.dp else 18.dp),
                 )
-                Text(
-                    text = "TORINO · 45.07°N 7.69°E",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                    ),
-                    color = ticketTextSecondary.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
 
             val cueActive = showInsertCue && !isValidated && !isReducedMotion
@@ -1595,51 +1505,52 @@ private fun BoxScope.TurinTicketFrontFace(
             } else {
                 liveEmerald
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
-                    .background(
-                        color = when {
-                            isValidated -> stubValidatedAccent.copy(alpha = 0.18f)
-                            showInsertCue -> primaryAccent.copy(alpha = 0.20f)
-                            isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-                            else -> Color.White.copy(alpha = 0.07f)
+            if (isValidated || showInsertCue) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
+                        .background(
+                            color = when {
+                                isValidated -> stubValidatedAccent.copy(alpha = 0.18f)
+                                showInsertCue -> primaryAccent.copy(alpha = 0.20f)
+                                isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                                else -> Color.White.copy(alpha = 0.07f)
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = when {
+                                isValidated -> stubValidatedAccent.copy(alpha = 0.58f)
+                                showInsertCue -> primaryAccent.copy(alpha = 0.54f)
+                                else -> Color.Transparent
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = when {
+                            isValidated && isStampRuined -> tr("SALVATA?", "SAVED?")
+                            isValidated -> tr("SALVATA", "SAVED")
+                            else -> tr("▲ INSERISCI", "▲ INSERT")
                         },
-                        shape = RoundedCornerShape(999.dp),
-                    )
-                    .border(
-                        width = 1.dp,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                        ),
                         color = when {
-                            isValidated -> stubValidatedAccent.copy(alpha = 0.58f)
-                            showInsertCue -> primaryAccent.copy(alpha = 0.54f)
-                            else -> Color.Transparent
+                            isValidated -> stubValidatedAccent
+                            showInsertCue -> primaryAccent
+                            else -> ticketTextSecondary
                         },
-                        shape = RoundedCornerShape(999.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = when {
-                        isValidated && isStampRuined -> tr("SALVATA?", "SAVED?")
-                        isValidated -> tr("SALVATA", "SAVED")
-                        showInsertCue -> tr("▲ INSERISCI", "▲ INSERT")
-                        else -> "ToBus v${BuildConfig.VERSION_NAME}"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.7.sp,
-                    ),
-                    color = when {
-                        isValidated -> stubValidatedAccent
-                        showInsertCue -> primaryAccent
-                        else -> ticketTextSecondary
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                }
             }
         }
     }

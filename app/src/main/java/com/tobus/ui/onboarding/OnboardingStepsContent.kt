@@ -1,7 +1,6 @@
 package com.tobus.ui.onboarding
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -16,8 +15,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import com.tobus.data.model.lineNameContains
-import kotlinx.coroutines.Job
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,12 +23,11 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +45,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,7 +75,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
@@ -90,10 +85,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -104,24 +95,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tobus.data.model.LineSummary
+import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.tr
+import com.tobus.ui.components.LineTileGap
+import com.tobus.ui.components.LineTileSize
+import com.tobus.ui.components.LineTilesRow
+import com.tobus.ui.components.lineTileRows
+import com.tobus.ui.components.lineTileUi
+import com.tobus.ui.components.rememberLineTileStyle
+import com.tobus.ui.components.rememberLineTileWidth
+import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.GlassCardBorder
-import com.tobus.ui.theme.GlassCardFill
+import com.tobus.ui.screens.InteractiveStopSignBadge
+import com.tobus.ui.screens.InteractiveVehicleBadge
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
-import androidx.compose.ui.graphics.lerp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -153,10 +152,7 @@ internal fun OnboardingWelcomeStepContent(
     ) {
         Text(
             text = tr("Ti diamo il benvenuto", "Welcome to ToBus"),
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.4).sp,
-            ),
+            style = MaterialTheme.typography.headlineMedium,
             color = TextHero,
         )
         Text(
@@ -172,8 +168,20 @@ internal fun OnboardingWelcomeStepContent(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             WelcomeFeatureHighlightRow(
                 index = 0,
-                icon = ToBusIcons.DirectionsBus,
-                accent = primaryAccent,
+                badge = {
+                    // The same miniatures as the cards that open on the map: what one is told to tap is what one will see
+                    InteractiveVehicleBadge(
+                        isTram = true,
+                        badgeAccent = primaryAccent,
+                        isMoving = true,
+                        speedKmh = null,
+                        isAtTerminus = false,
+                        isInDepot = false,
+                        hasWarning = false,
+                        isCrowded = false,
+                        vehicleKey = "onboarding",
+                    )
+                },
                 title = tr("Tocca un bus o un tram", "Tap a bus or a tram"),
                 subtitle = tr("Vedi dov'è adesso e dove sta andando", "See where it is now and where it is heading"),
                 isReducedMotion = isReducedMotion,
@@ -184,8 +192,15 @@ internal fun OnboardingWelcomeStepContent(
             )
             WelcomeFeatureHighlightRow(
                 index = 1,
-                icon = ToBusIcons.Schedule,
-                accent = secondaryAccent,
+                badge = {
+                    InteractiveStopSignBadge(
+                        badgeAccent = primaryAccent,
+                        isFavorite = false,
+                        isLoading = false,
+                        hasImminentArrival = true,
+                        stopKey = "onboarding",
+                    )
+                },
                 title = tr("Tocca una fermata", "Tap a stop"),
                 subtitle = tr("Leggi quanto manca e fatti avvisare", "Check the minutes left and get an alert"),
                 isReducedMotion = isReducedMotion,
@@ -198,15 +213,14 @@ internal fun OnboardingWelcomeStepContent(
             val isWideScreen = config.screenWidthDp >= 680 && config.screenHeightDp >= 480
             WelcomeFeatureHighlightRow(
                 index = 2,
-                icon = Icons.Rounded.Search,
-                accent = liveEmerald,
+                badge = { AccentIconBadge(icon = Icons.Rounded.Search, accent = secondaryAccent, size = 42.dp, iconSize = 21.dp) },
                 title = tr("Cerca una linea o una fermata", "Search a line or a stop"),
                 subtitle = if (isWideScreen) {
                     tr("Per numero o per nome, in alto sulla mappa", "By number or name, at the top of the map")
                 } else {
                     tr(
-                        "In basso: tocca per cambiare linea o cercare fermate, o scorri tra le preferite",
-                        "At the bottom: tap to change line or find stops, or swipe favorites",
+                        "Dal riquadro in basso; scorrilo per passare tra le preferite",
+                        "From the panel at the bottom; swipe it to go through your favorites",
                     )
                 },
                 isReducedMotion = isReducedMotion,
@@ -222,8 +236,7 @@ internal fun OnboardingWelcomeStepContent(
 @Composable
 private fun WelcomeFeatureHighlightRow(
     index: Int,
-    icon: ImageVector,
-    accent: Color,
+    badge: @Composable () -> Unit,
     title: String,
     subtitle: String,
     isReducedMotion: Boolean,
@@ -283,19 +296,11 @@ private fun WelcomeFeatureHighlightRow(
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .graphicsLayer {
-                    rotationZ = iconWiggle.value
-                }
-                .background(accent.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                .size(48.dp)
+                .graphicsLayer { rotationZ = iconWiggle.value },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(23.dp),
-            )
+            badge()
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -320,7 +325,6 @@ private fun WelcomeFeatureHighlightRow(
 // STEP 2: LE TUE LINEE PREFERITE (OPZIONALE)
 // ═══════════════════════════════════════════════════════════════════════════
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OnboardingLinesStepContent(
     allActiveLines: List<LineSummary>,
@@ -385,10 +389,7 @@ internal fun OnboardingLinesStepContent(
         ) {
             Text(
                 text = tr("Le tue linee preferite", "Your favorite lines"),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.4).sp,
-                ),
+                style = MaterialTheme.typography.headlineMedium,
                 color = TextHero,
                 modifier = Modifier.weight(1f),
             )
@@ -499,90 +500,40 @@ internal fun OnboardingLinesStepContent(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
             )
         } else {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            displayedLines.forEach { code ->
-                val isFav = favoriteLines.any { it.equals(code, ignoreCase = true) }
-                val interaction = remember(code) { MutableInteractionSource() }
-                val chipScale = remember(code) { Animatable(1f) }
-                var prevFav by remember(code) { mutableStateOf(isFav) }
-                LaunchedEffect(isFav, isReducedMotion) {
-                    if (isFav != prevFav && !isReducedMotion) {
-                        chipScale.snapTo(if (isFav) 1.14f else 0.91f)
-                        chipScale.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
-                        )
-                    }
-                    prevFav = isFav
-                }
-                val chipShape = RoundedCornerShape(14.dp)
-                val bg by animateColorAsState(
-                    targetValue = when {
-                        isFav && isExpressive -> colorScheme.primaryContainer
-                        isFav -> primaryAccent.copy(alpha = 0.22f)
-                        isExpressive -> colorScheme.surfaceContainerLow
-                        else -> GlassCardFill
-                    },
-                    animationSpec = if (isReducedMotion) snap() else tween(160),
-                    label = "onboarding_line_bg_$code",
-                )
-                val border by animateColorAsState(
-                    targetValue = when {
-                        isFav && isExpressive -> colorScheme.primary
-                        isFav -> primaryAccent.copy(alpha = 0.82f)
-                        isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        else -> GlassCardBorder
-                    },
-                    animationSpec = if (isReducedMotion) snap() else tween(160),
-                    label = "onboarding_line_border_$code",
-                )
-
-                Row(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 58.dp, minHeight = 48.dp)
-                        .graphicsLayer {
-                            scaleX = chipScale.value
-                            scaleY = chipScale.value
-                        }
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Checkbox
-                            selected = isFav
-                        }
-                        .glassInteractive(interaction, enableHoverScale = false, hapticKind = null) {
-                            haptics.playLineStamp(added = !isFav)
-                            onToggleFavoriteLine(code)
-                        }
-                        .background(bg, chipShape)
-                        .border(if (isFav) 1.5.dp else 1.dp, border, chipShape)
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                        .testTag("onboarding_line_chip_$code"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isFav) Icons.Rounded.Star else ToBusIcons.vehicleForLine(code),
-                        contentDescription = null,
-                        tint = when {
-                            isFav && isExpressive -> colorScheme.onPrimaryContainer
-                            isFav -> primaryAccent
-                            else -> TextSubtitle
-                        },
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = code,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = if (isFav && isExpressive) colorScheme.onPrimaryContainer else TextPrimary,
-                    )
+            // The buttons of the line list while "Modifica" is on: here one learns the gesture, there one finds it again
+            val style = rememberLineTileStyle()
+            val widthOf = rememberLineTileWidth(LineTileSize.MEDIUM, style)
+            val gap = with(LocalDensity.current) { LineTileGap.roundToPx() }
+            val favoriteCodes = remember(favoriteLines) { favoriteLines.mapTo(HashSet()) { it.trim().uppercase() } }
+            val tiles = remember(displayedLines, allActiveLines) {
+                val byCode = allActiveLines.associateBy { it.lineCode.trim().uppercase() }
+                displayedLines.map { code ->
+                    lineTileUi(byCode[code] ?: LineSummary(lineCode = code, rawRouteIds = emptySet(), activeVehicleCount = 0), areCountsUnavailable = true)
                 }
             }
-        }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val rows = remember(tiles, constraints.maxWidth, gap, widthOf) {
+                    lineTileRows("onboarding", tiles, constraints.maxWidth, gap, widthOf)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(LineTileGap)) {
+                    rows.forEach { row ->
+                        LineTilesRow(
+                            row = row,
+                            size = LineTileSize.MEDIUM,
+                            selectedLine = "",
+                            favoriteCodes = favoriteCodes,
+                            isEditing = true,
+                            isResting = false,
+                            style = style,
+                            onSelectLine = {},
+                            onToggleFavorite = { code ->
+                                haptics.playLineStamp(added = code.uppercase() !in favoriteCodes)
+                                onToggleFavoriteLine(code)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

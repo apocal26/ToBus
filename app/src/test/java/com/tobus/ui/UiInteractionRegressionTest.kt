@@ -374,6 +374,29 @@ class UiInteractionRegressionTest {
         assertTrue("Skip must not be triggered", !skipped)
     }
 
+    /** The lines of the introduction are the buttons of the line list: a tap on the whole button adds the line, once. */
+    @Test
+    fun onboardingLines_tapOnALineAddsItToTheFavourites() {
+        val toggled = mutableListOf<String>()
+        composeRule.setContent {
+            ToBusTheme {
+                ToBusOnboardingScreen(
+                    uiState = ToBusUiState(favoriteLines = emptyList()),
+                    onToggleFavoriteLine = { toggled += it },
+                    onEnsureLineCatalogLoaded = {},
+                    onFinishOnboarding = {},
+                    onSkipOnboarding = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("line_tile_10").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("10"), toggled)
+    }
+
     /** 31/12/2026: "INSERISCI" on the card looks like a button, and nothing happened when it was tapped. */
     @Test
     fun onboardingReader_tappingTheCardOpensTheMapToo() {
