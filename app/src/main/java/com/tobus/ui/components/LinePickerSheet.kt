@@ -1597,19 +1597,10 @@ fun LinePickerSheet(
                         val hasNotice = isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()
                         val favoriteRows = remember(favoriteTiles, cardColumns) { favoriteTiles.chunked(cardColumns) }
                         val hasEditingHint = favoriteTiles.isNotEmpty() && !isLineQueryActive
-                        val favoritesHeaderIndex = if (hasNotice) 1 else 0
-                        val editingScope = rememberCoroutineScope()
                         val startAdding: () -> Unit = {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
                             isEditingLines = true
                             reorderingLineCode = null
-                            // With many favourites the lines to choose from are below the fold: brings them up
-                            val firstSection = favoritesHeaderIndex + 1 + (if (hasEditingHint) 1 else 0) +
-                                (if (currentTile != null) 1 else 0) + favoriteRows.size
-                            editingScope.launch {
-                                withFrameNanos { }
-                                if (isReducedMotion) linesListState.scrollToItem(firstSection) else linesListState.animateScrollToItem(firstSection)
-                            }
                         }
                         LazyColumn(
                             state = linesListState,
@@ -1684,9 +1675,9 @@ fun LinePickerSheet(
                                     } else {
                                         LinesHint(
                                             if (canReorderFavorites) {
-                                                tr("Tocca una linea per spostarla, la stella per toglierla.", "Tap a line to move it, its star to remove it.")
+                                                tr("Tocca una linea per spostarla. La stella la toglie, o la aggiunge dall'elenco sotto.", "Tap a line to move it. The star removes it, or adds one from the list below.")
                                             } else {
-                                                tr("Tocca la stella per toglierla.", "Tap the star to remove it.")
+                                                tr("La stella toglie la linea, o la aggiunge dall'elenco sotto.", "The star removes the line, or adds one from the list below.")
                                             },
                                         )
                                     }
@@ -1735,17 +1726,13 @@ fun LinePickerSheet(
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
-                                    val holes = cardColumns - row.size
-                                    val hasAddButton = holes > 0 && !isEditingLines && !isLineQueryActive
-                                    if (hasAddButton) {
-                                        AddFavoriteLineButton(isCard = true, style = tileStyle, onClick = startAdding, modifier = Modifier.weight(1f))
-                                    }
-                                    repeat(if (hasAddButton) holes - 1 else holes) { Spacer(modifier = Modifier.weight(1f)) }
+                                    repeat(cardColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                                 }
                             }
-                            if (!isEditingLines && !isLineQueryActive && favoriteTiles.size % cardColumns == 0) {
+                            // Only while there are none: then "Modifica" above does the same, and two buttons for one thing confuse
+                            if (!isEditingLines && !isLineQueryActive && favoriteTiles.isEmpty()) {
                                 item(key = "add_favorite_line", contentType = "add_favorite_line") {
-                                    AddFavoriteLineButton(isCard = false, style = tileStyle, onClick = startAdding)
+                                    AddFavoriteLineButton(style = tileStyle, onClick = startAdding)
                                 }
                             }
 

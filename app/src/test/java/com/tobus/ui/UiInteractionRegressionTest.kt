@@ -436,8 +436,9 @@ class UiInteractionRegressionTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("active_lines_grid").performScrollToNode(hasTestTag("add_favorite_line_button"))
-        composeRule.onNodeWithTag("add_favorite_line_button").performClick()
+        // With favourites there is one button only: "Aggiungi linea" and "Modifica" did the same thing
+        composeRule.onNodeWithTag("add_favorite_line_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_lines_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("done_reorder_favorites_button").assertIsDisplayed()
 

@@ -757,22 +757,22 @@ internal fun runningLinesLabel(count: Int, isRest: Boolean, areCountsUnavailable
 }
 
 /**
- * The visible way to add a favourite: before it there was only the long press, which nobody could guess. It sits where the
- * new line will appear, as big as a card when it fills a hole in the last row.
+ * The visible way to add the first favourite: before it there was only the long press, which nobody could guess. From then on
+ * [EditLinesButton] adds, moves and removes.
  */
 @Composable
-internal fun AddFavoriteLineButton(isCard: Boolean, style: LineTileStyle, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AddFavoriteLineButton(style: LineTileStyle, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = if (isCard) 66.dp else 48.dp)
+            .heightIn(min = 48.dp)
             .clickable(interactionSource = null, indication = pressSquish(PressScale.ROW), role = Role.Button, onClick = onClick)
             .background(style.tileFillResting, style.cardShape)
             .then(style.tileRim?.let { Modifier.border(it, style.cardShape) } ?: Modifier)
             .testTag("add_favorite_line_button")
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (isCard) Alignment.Start else Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         Icon(imageVector = ToBusIcons.StarOutline, contentDescription = null, tint = style.star, modifier = Modifier.size(20.dp))
         Text(text = tr("Aggiungi linea", "Add a line"), style = MaterialTheme.typography.labelLarge, color = style.number)
