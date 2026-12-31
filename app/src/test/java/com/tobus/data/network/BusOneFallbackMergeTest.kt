@@ -345,4 +345,59 @@ class BusOneFallbackMergeTest {
         }
         assertEquals(45.05000, poses.getValue("6017").busOneGap.lastRealLat!!, 0.000001)
     }
+
+    @Test
+    fun staleMatoOlderThanDroppedGtt_doesNotPingPongBackAfterBusOneTakesOver_line4Tram8021() {
+        // Real case 31/12/2026 15:40:12-15:40:18: GTT had ts=15:39:30, then dropped out while
+        // MaTO still held ts=15:39:02 (age 70s <= 75s) 339 m behind BusOne (ts=15:40:07).
+        // Poll 1 picked BusOne; 1 s later on the overlay tick prevPose was BusOne Proxy, losing
+        // prevRealTs and letting the 71s-old MaTO yank #8021 backwards 339 m before expiring at 75 s.
+        val poses = mutableMapOf(
+            "8021" to GttVehicleMergeEngine.VehicleKinematicPose(
+                lineCode = "4",
+                lat = 45.12671,
+                lon = 7.71538,
+                timestampSeconds = nowSec - 42L,
+                observedAtMillis = nowMillis - 4_000L,
+                sourceName = "GTT Ufficiale",
+            ),
+        )
+        val staleMato = bus("8021", "4", 45.12671, 7.71538, ageSec = 70L, source = "MaTO Live")
+        val aheadBusOne = bus("8021", "4", 45.12812, 7.71156, ageSec = 5L, source = "BusOne Proxy")
+
+        val tick1 = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(staleMato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(aheadBusOne),
+            nowMillis = nowMillis,
+            focusLine = "4",
+            previousPoses = poses,
+        )
+        assertEquals("BusOne Proxy", tick1.single().sourceName)
+        GttVehicleMergeEngine.evaluateKinematicAnomalies(tick1, poses, nowMillis)
+
+        // Overlay tick 1 s later: MaTO is still 71 s old (<= 75 s), must NOT yank #8021 back
+        val tick2 = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(staleMato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(aheadBusOne),
+            nowMillis = nowMillis + 1_000L,
+            focusLine = "4",
+            previousPoses = poses,
+        ).single()
+        assertEquals("BusOne Proxy", tick2.sourceName)
+        assertEquals(45.12812, tick2.latitude, 0.0001)
+
+        // A genuinely fresh MaTO fix (newer than the dropped GTT fix) still takes over at once
+        val freshMato = bus("8021", "4", 45.12830, 7.71110, ageSec = -2L, source = "MaTO Live")
+        val tick3 = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(freshMato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(aheadBusOne),
+            nowMillis = nowMillis + 2_000L,
+            focusLine = "4",
+            previousPoses = poses,
+        ).single()
+        assertEquals("MaTO Live", tick3.sourceName)
+    }
 }

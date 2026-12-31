@@ -102,7 +102,17 @@ internal object GttVehicleMergeKinematics {
         val gap = prev?.busOneGap ?: return GttVehicleMergeEngine.BusOneGap()
         val wasBusOne = prev.sourceName == "BusOne Proxy"
         val isBusOne = bus.sourceName == "BusOne Proxy"
-        if (isBusOne) return if (wasBusOne) gap else gap.copy(lastRealLat = prev.lat, lastRealLon = prev.lon)
+        if (isBusOne) {
+            return if (wasBusOne) {
+                gap
+            } else {
+                gap.copy(
+                    lastRealLat = prev.lat,
+                    lastRealLon = prev.lon,
+                    lastRealTimestampSeconds = prev.timestampSeconds,
+                )
+            }
+        }
         if (!wasBusOne || gap.lastRealLat == null || gap.lastRealLon == null) return gap
         val isFreshFix = bus.timestampSeconds > 0L &&
             nowMillis / 1000L - bus.timestampSeconds <= GttVehicleMergeEngine.REAL_GPS_SILENT_AFTER_SECONDS

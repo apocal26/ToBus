@@ -59,6 +59,7 @@ internal object GttVehicleMergeEngine {
     data class BusOneGap(
         val lastRealLat: Double? = null,
         val lastRealLon: Double? = null,
+        val lastRealTimestampSeconds: Long = 0L,
         val distrustedUntilMillis: Long = 0L,
     )
 
@@ -768,7 +769,13 @@ internal object GttVehicleMergeEngine {
                 val isBusOneAlreadyFillingTheGap = prevPose?.sourceName == "BusOne Proxy"
                 val isBusOneTrusted = nowMillis >= (prevPose?.busOneGap?.distrustedUntilMillis ?: 0L)
                 if (isGpsSilent && isBusOneNewer && isBusOneTrusted && (wasTravelling || isBusOneAlreadyFillingTheGap)) return false
-                val prevRealTs = prevPose?.takeIf { isRealGpsSource(it.sourceName) && it.timestampSeconds > 0L }?.timestampSeconds
+                val prevRealTs = prevPose?.let {
+                    when {
+                        isRealGpsSource(it.sourceName) && it.timestampSeconds > 0L -> it.timestampSeconds
+                        it.sourceName == "BusOne Proxy" && it.busOneGap.lastRealTimestampSeconds > 0L -> it.busOneGap.lastRealTimestampSeconds
+                        else -> null
+                    }
+                }
                 if (prevRealTs != null && !hasGtt &&
                     real.timestampSeconds < prevRealTs - 15L &&
                     (busOne.timestampSeconds <= 0L || busOne.timestampSeconds >= prevRealTs)
