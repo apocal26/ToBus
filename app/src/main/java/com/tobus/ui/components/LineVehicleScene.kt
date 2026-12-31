@@ -61,6 +61,7 @@ internal fun LineVehicleScene(
     colors: LineSceneColors,
     motion: LineVehicleMotion,
     endInset: Dp,
+    maxScale: Float = 1.12f,
     modifier: Modifier = Modifier,
 ) {
     val kind = LeadVehicleModel.kindOf(tile.lineCode)
@@ -73,7 +74,7 @@ internal fun LineVehicleScene(
             // As big as the words on the left allow: on a narrow phone the vehicle gives way, not "Orari stimati"
             val end = size.width - endInset.toPx() - 10f * dp
             val natural = LeadVehicleModel(kind, dp, palette).length
-            val scale = ((end - WORDS_ROOM * dp * fontScale) / natural).coerceIn(0.58f, 1.12f)
+            val scale = ((end - WORDS_ROOM * dp * fontScale) / natural).coerceIn(0.58f, maxScale)
             val u = dp * scale
             val model = LeadVehicleModel(kind, u, palette)
             val ground = size.height - 9f * dp

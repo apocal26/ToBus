@@ -350,7 +350,6 @@ internal fun ToBusOnboardingScreen(
                                 currentStep = currentStep,
                                 isValidated = isValidated,
                                 isValidatorBroken = validatorController.isBroken,
-                                hasFavorites = uiState.favoriteLines.isNotEmpty(),
                                 onPrimaryClick = {
                                     if (currentStep < TOTAL_ONBOARDING_STEPS - 1) {
                                         haptics.playStepTransition(forward = true)
@@ -462,7 +461,6 @@ internal fun ToBusOnboardingScreen(
                                 currentStep = currentStep,
                                 isValidated = isValidated,
                                 isValidatorBroken = validatorController.isBroken,
-                                hasFavorites = uiState.favoriteLines.isNotEmpty(),
                                 onPrimaryClick = {
                                     if (currentStep < TOTAL_ONBOARDING_STEPS - 1) {
                                         haptics.playStepTransition(forward = true)
@@ -803,7 +801,6 @@ private fun OnboardingPrimaryCtaBar(
     currentStep: Int,
     isValidated: Boolean,
     isValidatorBroken: Boolean = false,
-    hasFavorites: Boolean,
     onPrimaryClick: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -818,11 +815,7 @@ private fun OnboardingPrimaryCtaBar(
         isValidated && isValidatorBroken -> tr("Si parte!", "Let's go!")
         isValidated -> tr("Buon viaggio!", "Enjoy your ride!")
         currentStep == STEP_WELCOME -> tr("Inizia", "Get started")
-        currentStep == STEP_LINES -> if (hasFavorites) {
-            tr("Continua", "Continue")
-        } else {
-            tr("Continua senza preferite", "Continue without favorites")
-        }
+        currentStep == STEP_LINES -> tr("Continua", "Continue")
         else -> tr("Apri la mappa", "Open the map")
     }
 

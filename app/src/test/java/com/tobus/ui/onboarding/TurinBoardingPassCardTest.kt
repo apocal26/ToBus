@@ -90,8 +90,7 @@ class TurinBoardingPassCardTest {
                 }
             }
         }
-        val styleName = if (style == AppVisualStyle.MATERIAL_EXPRESSIVE) "Expressive" else "Liquid Glass"
-        listOf("01:54", "▲ INSERISCI", "TORINO", styleName).forEach { text ->
+        listOf("01:54", "▲ INSERISCI", "TORINO").forEach { text ->
             val layout = layoutOf(text)
             assertEquals("lines of $text", 1, layout.lineCount)
             assertFalse("$text ends with dots", layout.isLineEllipsized(0))

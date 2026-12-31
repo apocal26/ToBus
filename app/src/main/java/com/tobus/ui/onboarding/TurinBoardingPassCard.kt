@@ -25,7 +25,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -74,7 +73,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -82,6 +80,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,9 +94,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.BuildConfig
 import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
+import com.tobus.ui.components.LineVehicleMotion
+import com.tobus.ui.components.LineVehicleScene
+import com.tobus.ui.components.lineTileUi
+import com.tobus.ui.components.rememberLineTileStyle
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -111,6 +115,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -751,7 +756,6 @@ internal fun TurinBoardingPassCard(
             perforationFraction = perforationFraction,
         )
     }
-    val reusableWavePath = remember { Path() }
 
     val formattedTime = remember(nowMillis / 30_000L) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
@@ -913,7 +917,8 @@ internal fun TurinBoardingPassCard(
 
     val routeDir0Color = Color(routePalette.primaryArgb)
     val routeDir1Color = Color(routePalette.secondaryArgb)
-    val cardHeight = if (isCompact) 182.dp else 224.dp
+    // Taller with large text: the lines and "INSERISCI" would end up on the vehicle
+    val cardHeight = (if (isCompact) 176.dp else 208.dp) + 52.dp * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)
     val ticketBgBrush = remember(ticketBgTop, ticketBgBottom) {
         Brush.linearGradient(
             colors = listOf(ticketBgTop, ticketBgBottom),
@@ -1043,10 +1048,6 @@ internal fun TurinBoardingPassCard(
                     center = Offset.Zero,
                     radius = glareRadius.coerceAtLeast(1f),
                 )
-                val guillocheStroke = Stroke(width = 1.dp.toPx())
-                val notchRadiusPx = notchRadius.toPx()
-                val perfInsetPx = notchRadiusPx + 10.dp.toPx()
-                val perfStrokeWidthPx = 1.3.dp.toPx()
                 onDrawBehind {
                     val pointerDown = isPointerDownState.value
                     val phase = ambientPhaseState.value
@@ -1073,9 +1074,7 @@ internal fun TurinBoardingPassCard(
                         glow1Radius = glow1Radius,
                         glow2Radius = glow2Radius,
                         glareRadius = glareRadius,
-                        guillocheStroke = guillocheStroke,
                         insertProgress = insertProgressProvider(),
-                        ambientWave = ambientWave,
                         sheenBiasX = activeSheenX,
                         sheenBiasY = activeSheenY,
                         isTouching = pointerDown,
@@ -1084,9 +1083,6 @@ internal fun TurinBoardingPassCard(
                         shockwaveColor = shockwaveColor,
                         printScanProgress = printScanProgress.value,
                         perforationFraction = perforationFraction,
-                        perfInsetPx = perfInsetPx,
-                        perfStrokeWidthPx = perfStrokeWidthPx,
-                        reusableWavePath = reusableWavePath,
                     )
                 }
             }
@@ -1169,7 +1165,6 @@ internal fun TurinBoardingPassCard(
                 isCompact = isCompact,
                 showInsertCue = showInsertCue,
                 isReducedMotion = isReducedMotion,
-                perforationFraction = perforationFraction,
                 formattedTime = formattedTime,
                 formattedDate = formattedDate,
                 insertPulseState = insertPulseState,
@@ -1183,16 +1178,12 @@ internal fun TurinBoardingPassCard(
                 isExpressive = isExpressive,
                 isDarkSurface = isDarkSurface,
                 primaryAccent = primaryAccent,
-                secondaryAccent = secondaryAccent,
                 liveEmerald = liveEmerald,
                 ticketTextPrimary = ticketTextPrimary,
                 ticketTextSecondary = ticketTextSecondary,
                 isValidated = isValidated,
                 isStampRuined = isStampRuined,
                 isCompact = isCompact,
-                perforationFraction = perforationFraction,
-                formattedTime = formattedTime,
-                formattedDate = formattedDate,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1223,7 +1214,6 @@ private fun BoxScope.TurinTicketFrontFace(
     isCompact: Boolean,
     showInsertCue: Boolean,
     isReducedMotion: Boolean,
-    perforationFraction: Float,
     formattedTime: String,
     formattedDate: String,
     insertPulseState: State<Float>,
@@ -1248,9 +1238,8 @@ private fun BoxScope.TurinTicketFrontFace(
         // ── UPPER TICKET BODY (above the perforation tear line) ──
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(perforationFraction),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 18.dp),
         ) {
             // Header Row: TOBUS TORINO emblem + Live time & status
             Row(
@@ -1264,35 +1253,6 @@ private fun BoxScope.TurinTicketFrontFace(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(if (isCompact) 32.dp else 36.dp)
-                            .background(
-                                color = if (isExpressive) {
-                                    colorScheme.primaryContainer
-                                } else {
-                                    primaryAccent.copy(alpha = 0.20f)
-                                },
-                                shape = RoundedCornerShape(11.dp),
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isExpressive) {
-                                    colorScheme.primary.copy(alpha = 0.32f)
-                                } else {
-                                    primaryAccent.copy(alpha = 0.52f)
-                                },
-                                shape = RoundedCornerShape(11.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ToBusIcons.DirectionsBus,
-                            contentDescription = null,
-                            tint = if (isExpressive) colorScheme.onPrimaryContainer else primaryAccent,
-                            modifier = Modifier.size(if (isCompact) 18.dp else 20.dp),
-                        )
-                    }
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1300,7 +1260,7 @@ private fun BoxScope.TurinTicketFrontFace(
                         ) {
                             Text(
                                 text = "TOBUS",
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 1.2.sp,
                                 ),
@@ -1311,41 +1271,34 @@ private fun BoxScope.TurinTicketFrontFace(
                                 isValidated -> liveEmerald
                                 else -> primaryAccent
                             }
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        color = headerPillAccent.copy(alpha = if (isValidated) 0.20f else 0.18f),
-                                        shape = RoundedCornerShape(999.dp),
+                            // With very large text there is no room for it beside the time, and it is the least useful word here
+                            if (isValidated || LocalDensity.current.fontScale < 1.5f) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            color = headerPillAccent.copy(alpha = if (isValidated) 0.20f else 0.18f),
+                                            shape = RoundedCornerShape(999.dp),
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = when {
+                                            isValidated && isStampRuined -> tr("PRONTA?", "READY?")
+                                            isValidated -> tr("PRONTA", "READY")
+                                            else -> "TORINO"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp,
+                                        ),
+                                        color = headerPillAccent,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = when {
-                                        isValidated && isStampRuined -> tr("PRONTA?", "READY?")
-                                        isValidated -> tr("PRONTA", "READY")
-                                        else -> "TORINO"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp,
-                                    ),
-                                    color = headerPillAccent,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                }
                             }
                         }
-                        Text(
-                            text = tr("Bus, tram e metro in tempo reale", "Live buses, trams & metro"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                letterSpacing = 0.6.sp,
-                            ),
-                            color = ticketTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
 
@@ -1476,82 +1429,70 @@ private fun BoxScope.TurinTicketFrontFace(
                 }
             }
         }
+    }
 
-        // ── LOWER TICKET STUB (below the perforation tear line) ──
+    // The foot: the road of the last line chosen, with its vehicle coming in, as on the card of a favourite
+    CardLineScene(
+        lineCode = favoriteLines.lastOrNull() ?: "4",
+        isLit = true,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(if (isCompact) 64.dp else 78.dp),
+    )
+    val cueActive = showInsertCue && !isValidated && !isReducedMotion
+    val stubValidatedAccent = if (isStampRuined) {
+        if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
+    } else {
+        liveEmerald
+    }
+    if (isValidated || showInsertCue) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f - perforationFraction)
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                CardRouteStrip(
-                    outbound = primaryAccent.copy(alpha = 0.9f),
-                    inbound = secondaryAccent.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .width(if (isCompact) 116.dp else 136.dp)
-                        .height(if (isCompact) 15.dp else 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 18.dp, bottom = 22.dp)
+                .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
+                .background(
+                    color = when {
+                        isValidated -> stubValidatedAccent.copy(alpha = 0.18f)
+                        showInsertCue -> primaryAccent.copy(alpha = 0.20f)
+                        isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                        else -> Color.White.copy(alpha = 0.07f)
+                    },
+                    shape = RoundedCornerShape(999.dp),
                 )
-            }
-
-            val cueActive = showInsertCue && !isValidated && !isReducedMotion
-            val stubValidatedAccent = if (isStampRuined) {
-                if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
-            } else {
-                liveEmerald
-            }
-            if (isValidated || showInsertCue) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
-                        .background(
-                            color = when {
-                                isValidated -> stubValidatedAccent.copy(alpha = 0.18f)
-                                showInsertCue -> primaryAccent.copy(alpha = 0.20f)
-                                isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-                                else -> Color.White.copy(alpha = 0.07f)
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = when {
-                                isValidated -> stubValidatedAccent.copy(alpha = 0.58f)
-                                showInsertCue -> primaryAccent.copy(alpha = 0.54f)
-                                else -> Color.Transparent
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = when {
-                            isValidated && isStampRuined -> tr("SALVATA?", "SAVED?")
-                            isValidated -> tr("SALVATA", "SAVED")
-                            else -> tr("▲ INSERISCI", "▲ INSERT")
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.7.sp,
-                        ),
-                        color = when {
-                            isValidated -> stubValidatedAccent
-                            showInsertCue -> primaryAccent
-                            else -> ticketTextSecondary
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                .border(
+                    width = 1.dp,
+                    color = when {
+                        isValidated -> stubValidatedAccent.copy(alpha = 0.58f)
+                        showInsertCue -> primaryAccent.copy(alpha = 0.54f)
+                        else -> Color.Transparent
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                )
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = when {
+                    isValidated && isStampRuined -> tr("SALVATA?", "SAVED?")
+                    isValidated -> tr("SALVATA", "SAVED")
+                    else -> tr("▲ INSERISCI", "▲ INSERT")
+                },
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
+                ),
+                color = when {
+                    isValidated -> stubValidatedAccent
+                    showInsertCue -> primaryAccent
+                    else -> ticketTextSecondary
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 
@@ -1639,122 +1580,72 @@ private fun TurinTicketBackFace(
     isExpressive: Boolean,
     isDarkSurface: Boolean,
     primaryAccent: Color,
-    secondaryAccent: Color,
     liveEmerald: Color,
     ticketTextPrimary: Color,
     ticketTextSecondary: Color,
     isValidated: Boolean,
     isStampRuined: Boolean = false,
     isCompact: Boolean,
-    perforationFraction: Float,
-    formattedTime: String,
-    formattedDate: String,
     modifier: Modifier = Modifier,
 ) {
-    val stripeBrush = remember(primaryAccent) {
-        Brush.horizontalGradient(
-            colors = listOf(
-                Color(0xFF0A0E17),
-                Color(0xFF1E293B),
-                primaryAccent.copy(alpha = 0.32f),
-                Color(0xFF0F172A),
-            ),
-        )
-    }
-    Column(
-        modifier = modifier.padding(vertical = if (isCompact) 12.dp else 14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
+    Box(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(perforationFraction),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 20.dp, vertical = if (isCompact) 13.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Glossy transit magnetic stripe spanning full card width
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isCompact) 24.dp else 28.dp)
-                    .background(stripeBrush),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "TOBUS · TORINO",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.sp,
-                        ),
-                        color = ticketTextPrimary,
-                    )
-                    val compactPillAccent = when {
-                        isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
-                        isValidated -> liveEmerald
-                        else -> primaryAccent
-                    }
-                    Text(
-                        text = when {
-                            isValidated && isStampRuined -> tr("PRONTA?", "READY?")
-                            isValidated -> tr("PRONTA", "READY")
-                            else -> "v${BuildConfig.VERSION_NAME}"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                        ),
-                        color = compactPillAccent,
-                    )
+                Text(
+                    text = "TOBUS · TORINO",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp,
+                    ),
+                    color = ticketTextPrimary,
+                )
+                val compactPillAccent = when {
+                    isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
+                    isValidated -> liveEmerald
+                    else -> primaryAccent
                 }
                 Text(
-                    text = tr(
-                        "App indipendente, non affiliata a GTT. Non è un titolo di viaggio.",
-                        "Independent app, not affiliated with GTT. Not a travel ticket.",
+                    text = when {
+                        isValidated && isStampRuined -> tr("PRONTA?", "READY?")
+                        isValidated -> tr("PRONTA", "READY")
+                        else -> "v${BuildConfig.VERSION_NAME}"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ticketTextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    color = compactPillAccent,
                 )
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f - perforationFraction)
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CardRouteStrip(
-                outbound = primaryAccent.copy(alpha = 0.9f),
-                inbound = secondaryAccent.copy(alpha = 0.9f),
-                modifier = Modifier
-                    .width(if (isCompact) 116.dp else 136.dp)
-                    .height(if (isCompact) 15.dp else 18.dp),
-            )
             Text(
-                text = "$formattedDate · $formattedTime",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
-                    letterSpacing = 0.6.sp,
+                text = tr(
+                    "App indipendente, non affiliata a GTT. Non è un titolo di viaggio.",
+                    "Independent app, not affiliated with GTT. Not a travel ticket.",
                 ),
-                color = secondaryAccent,
+                style = MaterialTheme.typography.labelSmall,
+                color = ticketTextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        // Bus and tram are on the front: who turns the card finds the metro
+        CardLineScene(
+            lineCode = "METRO",
+            isLit = true,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (isCompact) 64.dp else 78.dp),
+        )
     }
 }
 
@@ -1806,46 +1697,34 @@ private fun TicketPrintedLineBadge(
 }
 
 /**
- * The two directions of a line with their stops, as the map draws them. There was a barcode here: together with a stamp
- * that said "VALID" it made a first user ask whether the app sells tickets (27/12/2026).
+ * The road at the foot of the card. There was a barcode here once: with a stamp that said "VALID" it made a first user ask
+ * whether the app sells tickets (27/12/2026). A vehicle that comes in when its line is chosen says what the app is for.
  */
 @Composable
-private fun CardRouteStrip(
-    outbound: Color,
-    inbound: Color,
-    modifier: Modifier = Modifier,
-) {
+private fun CardLineScene(lineCode: String, isLit: Boolean, modifier: Modifier = Modifier) {
     val isReducedMotion = LocalToBusReducedMotion.current
-    // Each direction is drawn the way it runs, and a stop lights up when the line reaches it. Read only while drawing.
-    val drawn = remember { Animatable(if (isReducedMotion) 1f else 0f) }
-    LaunchedEffect(isReducedMotion) {
-        if (isReducedMotion) {
-            drawn.snapTo(1f)
-        } else {
-            drawn.animateTo(1f, tween(durationMillis = 1_300, delayMillis = 420, easing = FastOutSlowInEasing))
+    val style = rememberLineTileStyle()
+    val tile = remember(lineCode) {
+        lineTileUi(LineSummary(lineCode = lineCode, rawRouteIds = emptySet(), activeVehicleCount = 0), areCountsUnavailable = true)
+    }
+    val motion = remember(lineCode) { LineVehicleMotion(startsAway = !isReducedMotion) }
+    LaunchedEffect(motion) {
+        if (!isReducedMotion) {
+            delay(260L)
+            motion.rollIn()
         }
     }
-    Canvas(modifier = modifier) {
-        val stroke = 2.4.dp.toPx()
-        val dot = 2.9.dp.toPx()
-        val run = size.width - 2f * dot
-        listOf(outbound to size.height * 0.26f, inbound to size.height * 0.76f).forEachIndexed { row, (color, y) ->
-            // The way back leaves a little later
-            val reach = ((drawn.value - row * 0.18f) / 0.82f).coerceIn(0f, 1f)
-            if (reach <= 0f) return@forEachIndexed
-            fun x(at: Float) = dot + run * if (row == 0) at else 1f - at
-            drawLine(color, Offset(x(0f), y), Offset(x(reach), y), strokeWidth = stroke, cap = StrokeCap.Round)
-            val stops = if (row == 0) floatArrayOf(0f, 0.22f, 0.52f, 0.78f, 1f) else floatArrayOf(0f, 0.14f, 0.40f, 0.66f, 1f)
-            stops.forEach { at ->
-                // Up to full size over a short stretch, a little larger on the way; the last stop ends exactly at 1
-                val grown = ((reach - at * 0.88f) / 0.12f).coerceIn(0f, 1f)
-                val radius = dot * (grown + 0.45f * grown * (1f - grown) * 4f * 0.5f)
-                val center = Offset(x(at), y)
-                drawCircle(color, radius = radius, center = center)
-                drawCircle(Color(0xFF0E1420), radius = radius * 0.42f, center = center)
-            }
-        }
-    }
+    LineVehicleScene(
+        tile = tile,
+        isLit = isLit,
+        palette = style.vehicle,
+        // The card is a light or dark surface in Material, not the full colour of a chosen favourite
+        colors = if (style.isExpressive) style.scene else style.sceneSelected,
+        motion = motion,
+        endInset = 8.dp,
+        maxScale = 1.6f,
+        modifier = modifier.clearAndSetSemantics {},
+    )
 }
 
 private fun DrawScope.drawTicketSurfaceDetails(
@@ -1859,9 +1738,7 @@ private fun DrawScope.drawTicketSurfaceDetails(
     glow1Radius: Float,
     glow2Radius: Float,
     glareRadius: Float,
-    guillocheStroke: Stroke,
     insertProgress: Float,
-    ambientWave: Float,
     sheenBiasX: Float,
     sheenBiasY: Float,
     isTouching: Boolean,
@@ -1870,9 +1747,6 @@ private fun DrawScope.drawTicketSurfaceDetails(
     shockwaveColor: Color,
     printScanProgress: Float,
     perforationFraction: Float,
-    perfInsetPx: Float,
-    perfStrokeWidthPx: Float,
-    reusableWavePath: Path,
 ) {
     val w = size.width
     val h = size.height
@@ -1904,37 +1778,9 @@ private fun DrawScope.drawTicketSurfaceDetails(
         )
     }
 
-    // 2. Animated guilloché security wave lines (classic Turin transit ticket micro-texture)
-    val guillocheColor = when {
-        !isExpressive -> Color.White.copy(alpha = 0.055f)
-        isDarkSurface -> Color.White.copy(alpha = 0.05f)
-        else -> primaryAccent.copy(alpha = 0.075f)
-    }
-    val wavePhaseShift = (ambientWave - 0.5f) * 0.55f + (sheenBiasX - 0.5f) * 0.6f
-    val wavePath = reusableWavePath
-    val steps = 20
-    val invSteps = 1f / steps
-    for (row in 0..2) {
-        wavePath.reset()
-        val baseY = h * (0.28f + row * 0.14f)
-        val rowPhase = row * 0.45f + wavePhaseShift
-        val amp = 5.8f + row * 1.4f
-        for (i in 0..steps) {
-            val t = i * invSteps
-            val x = t * w
-            val y = baseY + sin((t * 3.5f + rowPhase) * PI).toFloat() * amp
-            if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
-        }
-        drawPath(
-            path = wavePath,
-            color = guillocheColor,
-            style = guillocheStroke,
-        )
-    }
-
     // 3. Prismatic iridescent holographic foil band using cached linear shader (zero allocations/frame)
     val foilAlpha = when {
-        !isExpressive -> if (isTouching) 0.24f else 0.15f
+        !isExpressive -> if (isTouching) 0.22f else 0.09f
         isDarkSurface -> if (isTouching) 0.18f else 0.11f
         else -> if (isTouching) 0.28f else 0.18f
     }
@@ -2014,19 +1860,4 @@ private fun DrawScope.drawTicketSurfaceDetails(
             size = Size(40.dp.toPx(), (scanBottom - scanTop).coerceAtLeast(8f)),
         )
     }
-
-    // 8. Thin line between the body and the foot of the card
-    val perfY = h * perforationFraction
-    val perfColor = when {
-        !isExpressive -> Color.White.copy(alpha = 0.22f)
-        isDarkSurface -> Color.White.copy(alpha = 0.18f)
-        else -> primaryAccent.copy(alpha = 0.32f)
-    }
-    drawLine(
-        color = perfColor,
-        start = Offset(perfInsetPx, perfY),
-        end = Offset(w - perfInsetPx, perfY),
-        strokeWidth = perfStrokeWidthPx,
-        cap = StrokeCap.Round,
-    )
 }
