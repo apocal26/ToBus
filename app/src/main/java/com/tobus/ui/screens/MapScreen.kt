@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tobus.map.ServiceArea
 import com.tobus.CompactDockHeight
 import com.tobus.computeCompactDockHeight
 import com.tobus.data.model.BusVehicle
@@ -329,7 +330,8 @@ internal fun MapScreen(
         }
     }
     val distanceByVehicleId = remember(visibleMapVehicles, uiState.userLocation) {
-        val loc = uiState.userLocation ?: return@remember emptyMap()
+        // From another city every vehicle is "795 km" away: a row of numbers of no use (video of 31/12/2026)
+        val loc = uiState.userLocation?.takeIf { ServiceArea.contains(it.lat, it.lon) } ?: return@remember emptyMap()
         visibleMapVehicles.associate { bus ->
             bus.vehicleId to kotlin.math.round(
                 GttFleetAnalyzer.haversineMeters(
