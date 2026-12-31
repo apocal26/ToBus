@@ -280,6 +280,11 @@ internal class LineTileStyle(
     val tileFillResting: Brush,
     val tileRim: BorderStroke?,
     val tileFillSelected: Brush,
+    /** A favourite while the stars are on: the star alone, 14 dp in a corner, was not seen (video of 31/12/2026). */
+    val tileFillPicked: Brush,
+    val tileRimPicked: BorderStroke?,
+    val numberPicked: Color,
+    val starPicked: Color,
     val number: Color,
     val numberResting: Color,
     val count: Color,
@@ -337,6 +342,10 @@ internal fun rememberLineTileStyle(): LineTileStyle {
             tileFillResting = SolidColor(if (isExpressive) scheme.surfaceContainer else white.copy(alpha = 0.04f)),
             tileRim = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.SubtleRowRimBrush),
             tileFillSelected = SolidColor(if (isExpressive) scheme.primary else accent),
+            tileFillPicked = SolidColor(if (isExpressive) scheme.primaryContainer else accent.copy(alpha = 0.24f)),
+            tileRimPicked = if (isExpressive) null else BorderStroke(1.4.dp, accent.copy(alpha = 0.90f)),
+            numberPicked = if (isExpressive) scheme.onPrimaryContainer else text,
+            starPicked = if (isExpressive) scheme.onPrimaryContainer else accent,
             number = if (isExpressive) scheme.onSurface else text,
             numberResting = subtitle,
             count = subtitle,
@@ -586,8 +595,10 @@ internal fun LineTile(
     val isMedium = size == LineTileSize.MEDIUM
     val addLabel = favoriteActionLabel(tile.name, isFavorite)
     val spoken = if (isEditing) addLabel else tile.spokenDescription
+    val isPicked = isEditing && isFavorite && !isSelected
     val numberColor = when {
         isSelected -> style.discTextSelected
+        isPicked -> style.numberPicked
         isResting -> style.numberResting
         else -> style.number
     }
@@ -602,8 +613,23 @@ internal fun LineTile(
                 onLongClick = { onToggleFavorite(tile.lineCode) },
                 onClick = { if (isEditing) onToggleFavorite(tile.lineCode) else onSelectLine(tile.lineCode) },
             )
-            .background(if (isSelected) style.tileFillSelected else if (isResting) style.tileFillResting else style.tileFill, style.tileShape)
-            .then((if (isSelected) style.cardRimSelected else if (isResting) null else style.tileRim)?.let { Modifier.border(it, style.tileShape) } ?: Modifier)
+            .background(
+                when {
+                    isSelected -> style.tileFillSelected
+                    isPicked -> style.tileFillPicked
+                    isResting -> style.tileFillResting
+                    else -> style.tileFill
+                },
+                style.tileShape,
+            )
+            .then(
+                when {
+                    isSelected -> style.cardRimSelected
+                    isPicked -> style.tileRimPicked
+                    isResting -> null
+                    else -> style.tileRim
+                }?.let { Modifier.border(it, style.tileShape) } ?: Modifier,
+            )
             .semantics { contentDescription = spoken }
             .selectedForAccessibility(isSelected, longList = true)
             // A favourite is on screen twice while editing: its card and this
@@ -636,7 +662,7 @@ internal fun LineTile(
             Icon(
                 imageVector = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
                 contentDescription = null,
-                tint = if (isSelected) style.discTextSelected else if (isFavorite) style.star else style.starOff,
+                tint = if (isSelected) style.discTextSelected else if (isFavorite) style.starPicked else style.starOff,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 4.dp, end = 8.dp)
