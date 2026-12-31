@@ -121,6 +121,7 @@ import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.screens.MapScreen
 import com.tobus.ui.screens.WidgetStudioScreen
+import com.tobus.ui.screens.LocalUpdateProgress
 import com.tobus.ui.screens.rememberUserLocationTap
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
@@ -797,6 +798,7 @@ private fun ToBusApp(
             isGlassActive = uiState.settings.appVisualStyle == AppVisualStyle.LIQUID_GLASS,
         ),
         LocalDrawnDetours provides drawnDetours,
+        LocalUpdateProgress provides viewModel.updateProgress,
     ) {
     key(debugLocaleMode) {
     ToBusTheme(

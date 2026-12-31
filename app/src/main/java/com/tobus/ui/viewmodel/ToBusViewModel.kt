@@ -96,6 +96,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     /** Of every line, not only the one on the map: a stop card also speaks of the others. */
     val drawnDetours: StateFlow<List<com.tobus.data.model.DrawnDetour>> = _drawnDetours.asStateFlow()
 
+    // Apart from the state, or the whole map would recompose every second for a ring of a few dp
+    private val _updateProgress = MutableStateFlow(0f)
+    val updateProgress: StateFlow<Float> = _updateProgress.asStateFlow()
+
     internal var hasAutoCenteredCurrentLine = false
     internal var needsRouteRefit = true
     internal var loadedRouteDateYyyyMmDd: String? = null
@@ -495,6 +499,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                     while (isActive) {
                         val pollIntervalMs = _uiState.value.settings.livePollInterval.millis
                         val elapsed = System.currentTimeMillis() - startMs
+                        _updateProgress.value = (elapsed.toFloat() / pollIntervalMs).coerceIn(0f, 1f)
                         if (elapsed >= pollIntervalMs) break
                         delay(1000L)
                     }

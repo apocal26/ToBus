@@ -1,6 +1,7 @@
 package com.tobus.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -128,6 +129,27 @@ class MapScreenTopBarNarrowTest {
         composeRule.onNodeWithTag("inspector_active_line_badge").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         org.junit.Assert.assertEquals(1, inspectorBadgeClicks)
+    }
+
+    @Test
+    fun `the update ring is there for a followed line and not before one is chosen`() {
+        var line by androidx.compose.runtime.mutableStateOf("9")
+        composeRule.setContent {
+            ToBusTheme(visualStyle = AppVisualStyle.LIQUID_GLASS, darkThemeOverride = true) {
+                LineSelectorPillContent(
+                    uiState = ToBusUiState(settings = UserWidgetSettings(selectedLine = line), isLoadingFeed = false),
+                    fleetSummary = LineFleetSummary(4, 0, 0, 0),
+                    showSourceCount = false,
+                    onOpenLinePicker = {},
+                    onSelectLine = {},
+                    modifier = Modifier.width(212.dp).height(52.dp),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("update_ring", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.runOnIdle { line = "" }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("update_ring", useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun assertStatus(

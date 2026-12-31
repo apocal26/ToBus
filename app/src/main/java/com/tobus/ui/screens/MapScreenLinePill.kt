@@ -751,6 +751,14 @@ private fun LineSelectorZoneBody(
                     if (showOutageSignal) {
                         SignalLight(signal = outageSignalValue, height = 20.dp)
                         Spacer(modifier = Modifier.width(5.dp))
+                    } else if (uiState.settings.hasSelectedLine && !isPassing && !isSelectedNonLiveLine) {
+                        UpdateRingDot(
+                            color = animatedStatusDotColor,
+                            dotSize = 6.dp,
+                            isRefreshing = uiState.isRefreshing,
+                            hasError = uiState.errorMessage != null,
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
                     } else {
                         Box(
                             modifier = Modifier
