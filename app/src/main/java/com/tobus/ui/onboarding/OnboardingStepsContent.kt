@@ -447,7 +447,7 @@ internal fun OnboardingLinesStepContent(
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
-                        text = tr("Cerca linea (es. 4, 13, 55, METRO…)", "Search line (e.g. 4, 13, 55, METRO…)"),
+                        text = tr("Cerca linea (es. 4, 13, 55, 68)", "Search line (e.g. 4, 13, 55, 68)"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSubtitle.copy(alpha = 0.78f),
                         maxLines = 1,
