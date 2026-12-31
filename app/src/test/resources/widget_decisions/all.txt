@@ -1,0 +1,49 @@
+rete | GTT | già disegnata | lettura -> linea | stato | punto | ora | linea disegnata | fermata | avvisi | riprova | posizioni | avvisi chiesti
+sì | mezzi | no | sola -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | no | a mano -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | no | dai salvati -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | no | subito dopo -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | sì | sola -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | sì | a mano -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | sì | dai salvati -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | mezzi | sì | subito dopo -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 0 | 0
+sì | nessuno | no | sola -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | no | a mano -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | no | dai salvati -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | no | subito dopo -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | sì | sola -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | sì | a mano -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | sì | dai salvati -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | nessuno | sì | subito dopo -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 0 | 0
+sì | muta | no | sola -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | no | a mano -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | no | dai salvati -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | no | subito dopo -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | sì | sola -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | sì | a mano -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | sì | dai salvati -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+sì | muta | sì | subito dopo -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 0 | 0
+no | mezzi | no | sola -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 1 | 0
+no | mezzi | no | a mano -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+no | mezzi | no | dai salvati -> 4 | Offline | no | --:-- | - | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | mezzi | no | subito dopo -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 1 | 0
+no | mezzi | sì | sola -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | mezzi | sì | a mano -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+no | mezzi | sì | dai salvati -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | mezzi | sì | subito dopo -> 4 | 5 tram | sì | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 0 | 0
+no | nessuno | no | sola -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | niente | sì | 1 | 0
+no | nessuno | no | a mano -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+no | nessuno | no | dai salvati -> 4 | Offline | no | --:-- | - | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | nessuno | no | subito dopo -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | niente | sì | 1 | 0
+no | nessuno | sì | sola -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | nessuno | sì | a mano -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+no | nessuno | sì | dai salvati -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | nessuno | sì | subito dopo -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 0 | 0
+no | muta | no | sola -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | niente | sì | 1 | 0
+no | muta | no | a mano -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+no | muta | no | dai salvati -> 4 | Offline | no | --:-- | - | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | muta | no | subito dopo -> 4 | Nessun tram | no | 10:00 | - | #1142 · nessun arrivo · 10:00 | niente | sì | 1 | 0
+no | muta | sì | sola -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | muta | sì | a mano -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | Linea 4 deviata | no | 2 | 1
+no | muta | sì | dai salvati -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | sì | 0 | 0
+no | muta | sì | subito dopo -> 4 | Nessun tram | no | 10:00 | 4 | #1142 · nessun arrivo · 10:00 | niente | no | 0 | 0

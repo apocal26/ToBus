@@ -1,0 +1,73 @@
+rete | GTT | salvato | lettura -> titolo | sottotitolo | se vuoto | salvato dopo | riprova | sveglie | chieste
+sì | arrivi | niente | sola -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | niente | a mano -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | niente | dai salvati -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | niente | tema -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | sua | sola -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | sua | a mano -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | sua | dai salvati -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+sì | arrivi | sua | tema -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+sì | arrivi | altra | sola -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | altra | a mano -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | altra | dai salvati -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | arrivi | altra | tema -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+sì | nessuno | niente | sola -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | niente | a mano -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | niente | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | niente | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | sua | sola -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | sua | a mano -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | sua | dai salvati -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+sì | nessuno | sua | tema -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+sì | nessuno | altra | sola -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | altra | a mano -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | altra | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | nessuno | altra | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+sì | muta | niente | sola -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+sì | muta | niente | a mano -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+sì | muta | niente | dai salvati -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+sì | muta | niente | tema -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | no | 0 | 1
+sì | muta | sua | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | sì | 1 | 1
+sì | muta | sua | a mano -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | sì | 1 | 1
+sì | muta | sua | dai salvati -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+sì | muta | sua | tema -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+sì | muta | altra | sola -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+sì | muta | altra | a mano -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+sì | muta | altra | dai salvati -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+sì | muta | altra | tema -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | no | 0 | 1
+no | arrivi | niente | sola -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 0
+no | arrivi | niente | a mano -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+no | arrivi | niente | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | no | 0 | 0
+no | arrivi | niente | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | no | 0 | 0
+no | arrivi | sua | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | sì | 1 | 0
+no | arrivi | sua | a mano -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+no | arrivi | sua | dai salvati -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+no | arrivi | sua | tema -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+no | arrivi | altra | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 253@-3min 9:2 | sì | 1 | 0
+no | arrivi | altra | a mano -> Morandi | #1142 · 1 linea · 10:00 | I passaggi delle 10:00 sono superati. Tocca ⟳ quando torna la rete. | 1142@0min 4:3 | no | 1 | 1
+no | arrivi | altra | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 253@-3min 9:2 | no | 1 | 0
+no | arrivi | altra | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 253@-3min 9:2 | no | 1 | 0
+no | nessuno | niente | sola -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | sì | 0 | 0
+no | nessuno | niente | a mano -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+no | nessuno | niente | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | no | 0 | 0
+no | nessuno | niente | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | no | 0 | 0
+no | nessuno | sua | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | sì | 1 | 0
+no | nessuno | sua | a mano -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+no | nessuno | sua | dai salvati -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+no | nessuno | sua | tema -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+no | nessuno | altra | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 253@-3min 9:2 | sì | 1 | 0
+no | nessuno | altra | a mano -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 1142@0min vuoto | no | 0 | 1
+no | nessuno | altra | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 253@-3min 9:2 | no | 1 | 0
+no | nessuno | altra | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 253@-3min 9:2 | no | 1 | 0
+no | muta | niente | sola -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | sì | 0 | 0
+no | muta | niente | a mano -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+no | muta | niente | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | no | 0 | 0
+no | muta | niente | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | niente | no | 0 | 0
+no | muta | sua | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | sì | 1 | 0
+no | muta | sua | a mano -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | sì | 1 | 1
+no | muta | sua | dai salvati -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+no | muta | sua | tema -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 1142@-3min 9:2 | no | 1 | 0
+no | muta | altra | sola -> Morandi | #1142 · 1 linea · 09:57 | I passaggi delle 09:57 sono superati. Tocca ⟳ quando torna la rete. | 253@-3min 9:2 | sì | 1 | 0
+no | muta | altra | a mano -> Morandi | #1142 · da aggiornare · N/D | Dati non raggiungibili. Tocca ⟳ quando torna la rete. | niente | sì | 0 | 1
+no | muta | altra | dai salvati -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 253@-3min 9:2 | no | 1 | 0
+no | muta | altra | tema -> Morandi | #1142 · nessun arrivo · 10:00 | Nessun passaggio imminente rilevato per Morandi. | 253@-3min 9:2 | no | 1 | 0
