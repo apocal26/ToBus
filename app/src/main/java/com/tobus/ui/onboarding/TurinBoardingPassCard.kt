@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -112,6 +113,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.screens.LeadVehicle
 import com.tobus.ui.screens.LeadVehicleModel
+import com.tobus.ui.screens.drawStopSign
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1715,6 +1717,9 @@ private fun cardRoadHeight(isCompact: Boolean): Dp = if (isCompact) 66.dp else 7
 private const val ROAD_VEHICLES = 2
 internal const val ROAD_GAP = 26f
 
+/** Of the stop sign on the empty road, in units of its drawing. */
+private const val SIGN_HEIGHT = 53f
+
 /** One vehicle on the road. Positions are how far its front is from the right edge, in units of the drawing. */
 @Stable
 internal class CardRoadVehicle(val code: String, start: Float) {
@@ -1816,8 +1821,9 @@ internal class CardRoad(private val scope: CoroutineScope) {
 }
 
 /**
- * The road at the foot of the card. Empty until a line is chosen, because a line there would look like someone's choice; then
- * its vehicle comes in, and with a third one the first goes on along the road and out of sight.
+ * The road at the foot of the card. Until a line is chosen there is only a stop waiting, because a line there
+ * would look like someone's choice; then its vehicle comes in, and with a third one the first goes on along the road and out
+ * of sight.
  */
 @Composable
 private fun CardLineScene(lines: List<String>, modifier: Modifier = Modifier, startInset: Dp = 0.dp) {
@@ -1840,6 +1846,22 @@ private fun CardLineScene(lines: List<String>, modifier: Modifier = Modifier, st
         }
         LaunchedEffect(road, codes, isReducedMotion) { road.show(codes, roadLength = end / unit, isReducedMotion = isReducedMotion) }
         val vehicles = road.vehicles.toList()
+        // 1 = under the road, 0 = planted. It comes up a moment after the last vehicle has started to leave
+        val signRise = remember { Animatable(1f) }
+        val isEmpty = codes.isEmpty()
+        LaunchedEffect(isEmpty, isReducedMotion) {
+            val target = if (isEmpty) 0f else 1f
+            when {
+                isReducedMotion -> signRise.snapTo(target)
+                isEmpty -> {
+                    delay(420)
+                    signRise.animateTo(target, spring(dampingRatio = 0.58f, stiffness = 130f))
+                }
+                else -> signRise.animateTo(target, tween(260, easing = LeavingEasing))
+            }
+        }
+        val signAccent = ToBusThemeTokens.secondaryAccent
+        val signInk = if (style.isExpressive) MaterialTheme.colorScheme.onSecondary else Color(0xFF10151F)
         Spacer(
             modifier = Modifier.fillMaxSize().drawWithCache {
                 val dp = 1.dp.toPx()
@@ -1858,7 +1880,19 @@ private fun CardLineScene(lines: List<String>, modifier: Modifier = Modifier, st
                     val number = if (full.size.width <= room) full else measured(7.5f * u * room / full.size.width)
                     Triple(vehicle, LeadVehicleModel(vehicle.kind, u, style.vehicle), number)
                 }
+                // The one of the alert road: drawn from the side as the vehicles are, so it stands on the same ground
+                val signUnit = minOf(u, (ground - 6f * dp) / SIGN_HEIGHT)
+                val signLeft = size.width * 0.68f
                 onDrawBehind {
+                    val rise = signRise.value
+                    if (rise < 1f) {
+                        clipRect(top = -size.height, bottom = ground + 1.5f * dp) {
+                            // Past the end of the spring it sways, it never leaves the ground
+                            translate(left = signLeft, top = rise.coerceAtLeast(0f) * SIGN_HEIGHT * signUnit) {
+                                drawStopSign(signUnit, ground, sway = rise * 14f, accent = signAccent, ink = signInk, palette = style.vehicle)
+                            }
+                        }
+                    }
                     drawRect(colors.road, Offset(0f, ground - 3f * dp), Size(size.width, size.height - ground + 3f * dp))
                     drawLine(colors.rail, Offset(0f, ground + 1.2f * dp), Offset(size.width, ground + 1.2f * dp), 1.3f * dp)
                     for ((vehicle, model, number) in drawn) {
