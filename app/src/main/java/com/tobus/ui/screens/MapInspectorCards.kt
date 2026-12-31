@@ -1,5 +1,9 @@
 package com.tobus.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -87,7 +91,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import com.tobus.ui.glass.LocalClosesFromHandle
 import com.tobus.ui.glass.AccentIconBadge
-import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
@@ -107,6 +110,32 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.expressiveDirectionColors
 import kotlin.math.abs
+
+/** Where the vehicle goes, with the dot in the colour its direction has on the map. */
+@Composable
+private fun VehicleDestinationTitle(destination: String, accent: Color, style: TextStyle, color: Color) {
+    val spoken = tr("Verso $destination", "To $destination")
+    Row(
+        modifier = Modifier
+            .testTag("selected_bus_direction_badge")
+            .clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(color = accent, shape = CircleShape),
+        )
+        Text(
+            text = destination,
+            style = style,
+            color = color,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * Floating Liquid Glass inspector card shown when tapping a vehicle on [MapScreen].
@@ -223,7 +252,9 @@ internal fun SelectedBusInspectorCard(
                 .padding(bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
+            // 1. Header. Whoever taps a vehicle wants to know where it goes: the destination is the title, the fleet number
+            // stays small beside the line. A historic tram is there for the vehicle itself, and keeps its number first.
+            val destinationFirst = shortTerminus != null && !isHistoricCard
             val isTramVehicle = bus.isTram()
             var showHistoricNote by remember(bus.vehicleId) { mutableStateOf(false) }
             var showWheelchairNote by remember(bus.vehicleId) { mutableStateOf(false) }
@@ -238,6 +269,61 @@ internal fun SelectedBusInspectorCard(
                 tr("Vettura #${bus.label}", "Bus #${bus.label}")
             }
             if (isExpressive) {
+                val linePill: @Composable RowScope.() -> Unit = {
+                    if (onSwitchToLine != null) {
+                        val switchInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .glassInteractive(
+                                    interactionSource = switchInteraction,
+                                    hapticKind = LightHapticKind.TAP_SOFT,
+                                    onClick = onSwitchToLine,
+                                )
+                                .background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                                .testTag("switch_to_external_line_button"),
+                        ) {
+                            Text(
+                                text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onTertiaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .background(
+                                    if (isHistoricCard) {
+                                        if (isLightHistoric) HistoricTramPalette.LightBurgundyInk else HistoricTramPalette.BurgundyChassisDark
+                                    } else {
+                                        colorScheme.primary
+                                    },
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .then(
+                                    if (isHistoricCard) {
+                                        Modifier.border(0.9.dp, historicAccent, RoundedCornerShape(999.dp))
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.5.dp)
+                                .testTag("selected_bus_line_badge"),
+                        ) {
+                            Text(
+                                text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else colorScheme.onPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -262,83 +348,52 @@ internal fun SelectedBusInspectorCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        // Line 1: Balanced Title + Line pill side-by-side (wraps gracefully only at extreme font scales)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = vehicleTitleText,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 17.sp,
-                                    lineHeight = 21.sp,
-                                    letterSpacing = if (isHistoricCard) 0.1.sp else (-0.25).sp,
-                                    fontFamily = if (isHistoricCard) androidx.compose.ui.text.font.FontFamily.Serif else MaterialTheme.typography.titleLarge.fontFamily,
-                                ),
+                        if (destinationFirst) {
+                            VehicleDestinationTitle(
+                                destination = shortTerminus.orEmpty().removeSuffix(" Cap"), // GTT's "Cap" says terminus, as the title does
+                                accent = badgeAccent,
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.25).sp),
                                 color = effectiveTitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .testTag("selected_bus_title"),
                             )
-                            if (onSwitchToLine != null) {
-                                val switchInteraction = remember { MutableInteractionSource() }
-                                Box(
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                linePill()
+                                Text(
+                                    text = vehicleTitleText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .align(Alignment.CenterVertically)
-                                        .glassInteractive(
-                                            interactionSource = switchInteraction,
-                                            hapticKind = LightHapticKind.TAP_SOFT,
-                                            onClick = onSwitchToLine,
-                                        )
-                                        .background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 9.dp, vertical = 3.dp)
-                                        .testTag("switch_to_external_line_button"),
-                                ) {
-                                    Text(
-                                        text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colorScheme.onTertiaryContainer,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .background(
-                                            if (isHistoricCard) {
-                                                if (isLightHistoric) HistoricTramPalette.LightBurgundyInk else HistoricTramPalette.BurgundyChassisDark
-                                            } else {
-                                                colorScheme.primary
-                                            },
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                        .then(
-                                            if (isHistoricCard) {
-                                                Modifier.border(0.9.dp, historicAccent, RoundedCornerShape(999.dp))
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(horizontal = 8.dp, vertical = 2.5.dp)
-                                        .testTag("selected_bus_line_badge"),
-                                ) {
-                                    Text(
-                                        text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else colorScheme.onPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
+                                        .testTag("selected_bus_title"),
+                                )
                             }
-                        }
-                        // Line 2: Clean gold dot on historic cards; harmonized route-colored pill otherwise
-                        if (shortTerminus != null) {
-                            if (isHistoricCard) {
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = vehicleTitleText,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 21.sp,
+                                        letterSpacing = if (isHistoricCard) 0.1.sp else (-0.25).sp,
+                                        fontFamily = if (isHistoricCard) androidx.compose.ui.text.font.FontFamily.Serif else MaterialTheme.typography.titleLarge.fontFamily,
+                                    ),
+                                    color = effectiveTitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .testTag("selected_bus_title"),
+                                )
+                                linePill()
+                            }
+                            if (shortTerminus != null) {
                                 Row(
                                     modifier = Modifier.testTag("selected_bus_direction_badge"),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -357,13 +412,6 @@ internal fun SelectedBusInspectorCard(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                            } else {
-                                DirectionColorBadge(
-                                    label = shortTerminus,
-                                    accent = badgeAccent,
-                                    prefix = "→",
-                                    modifier = Modifier.testTag("selected_bus_direction_badge"),
-                                )
                             }
                         }
                     }
@@ -439,6 +487,77 @@ internal fun SelectedBusInspectorCard(
                     }
                 }
             } else {
+                val linePill: @Composable RowScope.() -> Unit = {
+                    val badgeRim = remember(effectiveCardAccent) {
+                        liquidGlassTintedRimBrush(
+                            accent = effectiveCardAccent,
+                            topWhiteAlpha = 0.58f,
+                            midAccentAlpha = 0.34f,
+                            bottomAccentAlpha = 0.52f,
+                        )
+                    }
+                    if (onSwitchToLine != null) {
+                        val switchInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .glassInteractive(
+                                    interactionSource = switchInteraction,
+                                    hapticKind = LightHapticKind.TAP_SOFT,
+                                    onClick = onSwitchToLine,
+                                )
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (isHistoricCard) {
+                                        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.92f)
+                                    } else {
+                                        badgeAccent.copy(alpha = 0.22f)
+                                    },
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                .liquidGlassSpecularPress(
+                                    switchInteraction,
+                                    tint = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
+                                )
+                                .border(0.85.dp, badgeRim, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .testTag("switch_to_external_line_button"),
+                        ) {
+                            Text(
+                                text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .background(
+                                    if (isHistoricCard) {
+                                        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.92f)
+                                    } else {
+                                        badgeAccent.copy(alpha = 0.16f)
+                                    },
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                .border(0.85.dp, badgeRim, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 1.5.dp),
+                        ) {
+                            Text(
+                                text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -463,114 +582,71 @@ internal fun SelectedBusInspectorCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = vehicleTitleText,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = if (isHistoricCard) androidx.compose.ui.text.font.FontFamily.Serif else MaterialTheme.typography.titleMedium.fontFamily,
-                                    letterSpacing = if (isHistoricCard) 0.2.sp else MaterialTheme.typography.titleMedium.letterSpacing,
-                                ),
+                        if (destinationFirst) {
+                            VehicleDestinationTitle(
+                                destination = shortTerminus.orEmpty().removeSuffix(" Cap"), // GTT's "Cap" says terminus, as the title does
+                                accent = badgeAccent,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp),
                                 color = effectiveTitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .testTag("selected_bus_title"),
                             )
-                            val badgeRim = remember(effectiveCardAccent) {
-                                liquidGlassTintedRimBrush(
-                                    accent = effectiveCardAccent,
-                                    topWhiteAlpha = 0.58f,
-                                    midAccentAlpha = 0.34f,
-                                    bottomAccentAlpha = 0.52f,
-                                )
-                            }
-                            if (onSwitchToLine != null) {
-                                val switchInteraction = remember { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .glassInteractive(
-                                            interactionSource = switchInteraction,
-                                            hapticKind = LightHapticKind.TAP_SOFT,
-                                            onClick = onSwitchToLine,
-                                        )
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(
-                                            if (isHistoricCard) {
-                                                HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.92f)
-                                            } else {
-                                                badgeAccent.copy(alpha = 0.22f)
-                                            },
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                        .liquidGlassSpecularPress(
-                                            switchInteraction,
-                                            tint = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
-                                        )
-                                        .border(0.85.dp, badgeRim, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        .testTag("switch_to_external_line_button"),
-                                ) {
-                                    Text(
-                                        text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .background(
-                                            if (isHistoricCard) {
-                                                HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.92f)
-                                            } else {
-                                                badgeAccent.copy(alpha = 0.16f)
-                                            },
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                        .border(0.85.dp, badgeRim, RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 8.dp, vertical = 1.5.dp),
-                                ) {
-                                    Text(
-                                        text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
-                        }
-                        if (shortTerminus != null) {
-                            Row(
-                                modifier = Modifier.testTag("selected_bus_direction_badge"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(
-                                            color = effectiveCardAccent,
-                                            shape = CircleShape,
-                                        ),
-                                )
+                                linePill()
                                 Text(
-                                    text = "→ $shortTerminus",
+                                    text = vehicleTitleText,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (isHistoricCard) historicBodyInk else TextBody,
+                                    color = TextSubtitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .testTag("selected_bus_title"),
                                 )
+                            }
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = vehicleTitleText,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = if (isHistoricCard) androidx.compose.ui.text.font.FontFamily.Serif else MaterialTheme.typography.titleMedium.fontFamily,
+                                        letterSpacing = if (isHistoricCard) 0.2.sp else MaterialTheme.typography.titleMedium.letterSpacing,
+                                    ),
+                                    color = effectiveTitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .testTag("selected_bus_title"),
+                                )
+                                linePill()
+                            }
+                            if (shortTerminus != null) {
+                                Row(
+                                    modifier = Modifier.testTag("selected_bus_direction_badge"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .background(
+                                                color = effectiveCardAccent,
+                                                shape = CircleShape,
+                                            ),
+                                    )
+                                    Text(
+                                        text = "→ $shortTerminus",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = historicBodyInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }

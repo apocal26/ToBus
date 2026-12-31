@@ -1052,7 +1052,7 @@ class MaterialExpressiveStyleTest {
 
         composeRule.waitForIdle()
         val busTitleBounds = composeRule
-            .onNodeWithTag("selected_bus_title")
+            .onNodeWithTag("selected_bus_title", useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val lineBadgeBounds = composeRule
@@ -1062,14 +1062,16 @@ class MaterialExpressiveStyleTest {
         val titleCenterY = (busTitleBounds.top.value + busTitleBounds.bottom.value) / 2f
         val badgeCenterY = (lineBadgeBounds.top.value + lineBadgeBounds.bottom.value) / 2f
         assertTrue(
-            "Expected bus title and line badge to sit on the same row, got titleCenterY=$titleCenterY vs badgeCenterY=$badgeCenterY",
+            "Expected fleet number and line badge to sit on the same row, got titleCenterY=$titleCenterY vs badgeCenterY=$badgeCenterY",
             kotlin.math.abs(titleCenterY - badgeCenterY) <= 4f,
         )
         assertTrue(
-            "Expected line badge to sit to the right of bus title, got titleRight=${busTitleBounds.right}, badgeLeft=${lineBadgeBounds.left}",
-            lineBadgeBounds.left >= busTitleBounds.right,
+            "Expected the fleet number to the right of the line badge, got titleLeft=${busTitleBounds.left}, badgeRight=${lineBadgeBounds.right}",
+            busTitleBounds.left >= lineBadgeBounds.right,
         )
-        composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed()
+        // The destination is the title: whoever taps a vehicle wants to know where it goes
+        val destination = composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Expected the destination above the fleet number", destination.bottom <= busTitleBounds.top)
         composeRule.onNodeWithTag("selected_stop_title").assertIsDisplayed()
     }
 
@@ -1171,8 +1173,8 @@ class MaterialExpressiveStyleTest {
 
         // 1. Bus header alignment checks
         val busIcon = composeRule.onNodeWithTag("selected_bus_icon_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val busTitle = composeRule.onNodeWithTag("selected_bus_title").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val busDir = composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val busNumber = composeRule.onNodeWithTag("selected_bus_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val busTitle = composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
         val busClose = composeRule.onNodeWithTag("close_bus_card_button").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         val busIconToTitleGap = busTitle.left.value - busIcon.right.value
@@ -1180,13 +1182,13 @@ class MaterialExpressiveStyleTest {
             "[$visualStyle] Bus icon-to-title gap should be compact (<= 11dp), got $busIconToTitleGap",
             busIconToTitleGap in 6f..11f,
         )
-        val busTitleToDirGap = busDir.top.value - busTitle.bottom.value
+        val busTitleToDirGap = busNumber.top.value - busTitle.bottom.value
         assertTrue(
-            "[$visualStyle] Bus title-to-direction vertical gap should be compact (<= 7dp), got $busTitleToDirGap",
+            "[$visualStyle] Bus title-to-number vertical gap should be compact (<= 7dp), got $busTitleToDirGap",
             busTitleToDirGap in 0f..7f,
         )
         val busIconCenterY = (busIcon.top.value + busIcon.bottom.value) / 2f
-        val busTextCenterY = (busTitle.top.value + busDir.bottom.value) / 2f
+        val busTextCenterY = (busTitle.top.value + busNumber.bottom.value) / 2f
         assertTrue(
             "[$visualStyle] Bus icon center ($busIconCenterY) should align with text block center ($busTextCenterY)",
             kotlin.math.abs(busIconCenterY - busTextCenterY) <= 5f,

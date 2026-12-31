@@ -18,7 +18,7 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 - [ ] **Limite delle preferite** (12 linee, 6 fermate): una in più viene rifiutata con un messaggio, nessuna sparisce. "Fine" riporta in cima alle preferite.
 - [ ] **Linea che non è in elenco**: scrivere `16`: escono 16CD e 16CS, e l'offerta di seguire la "16" resta piccola in fondo; scrivere un codice che non trova niente: diventa il pulsante principale.
 - [ ] **Ricerca fermate**: cercare una fermata sia per nome (es. `Porta Nuova`) sia per numero palina (es. `#317`), aprire la scheda passaggi e controllare distinzione tra passaggi **Live** e **Stimati**.
-- [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare matricola, capolinea e stato; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
+- [ ] **Tap su mezzo e deposito**: toccare un mezzo in movimento, verificare che il titolo sia la destinazione, con linea e matricola piccole sotto, e lo stato; sui tram storici resta il numero del tram; verificare che un mezzo su strada adiacente a un deposito NON venga classificato falsamente in deposito.
 - [ ] **Due direzioni**: aprire una linea in cui andata e ritorno passano sulla stessa via; verificare che le due linee siano affiancate e non sovrapposte.
 - [ ] **Percorso**: cambiando linea il tracciato si disegna da un capolinea all'altro; da vicino le frecce indicano il verso e stanno al centro della linea; i nomi di vie e quartieri restano leggibili sopra il percorso.
 - [ ] **Luoghi sulla mappa**: con tutta la città sullo schermo pochi luoghi, avvicinandosi compaiono gli altri; stazioni, metro, ospedali, università, musei e stadi hanno simboli diversi, nei quattro stili di mappa.
@@ -65,6 +65,7 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 
 ## 4. Widget schermata Home e aggiornamenti app
 
+- [ ] **Pagina dei widget**: sul telefono *Impostazioni → Aggiungi o regola i widget* apre anteprima, pulsante e opzioni; indietro (freccia e gesto) torna allo stesso punto delle impostazioni. Su tablet resta tutto affiancato.
 - [ ] **Widget Mappa 2×2 e 4×2**: aggiungere alla Home, verificare aggiornamento manuale, colori coerenti col tema scelto e nessuna sovrapposizione testi.
 - [ ] **Widget Fermate Live**: aggiungere più fermate preferite e testare il selettore rapido (`1/N ›`) sul widget.
 - [ ] **Widget Avvisi Preferite**: verificare visualizzazione avvisi attivi o stato *Servizio regolare*.
