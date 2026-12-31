@@ -34,11 +34,14 @@ import org.maplibre.geojson.Point
 
 private const val ONE_SHOT_JNI_THROTTLE_NS = 32_000_000L
 
-/**
- * Pause before tracing a newly chosen line: lets the loading card fade-out (260 ms), sheet close,
- * and the start of the camera flight clear the map, and skips intermediate lines during rapid swipes.
- */
+/** Pause before tracing a line that was covered: lets the loading card fade out (260 ms) or the sheet close first. */
 internal const val ROUTE_TRACE_SETTLE_DELAY_MS = 320L
+
+/** Nothing covers the map on a change of line: only enough to skip the lines passed over during rapid swipes. */
+internal const val ROUTE_TRACE_SWITCH_DELAY_MS = 80L
+
+internal fun routeTraceDelayMs(wasCovered: Boolean): Long =
+    if (wasCovered) ROUTE_TRACE_SETTLE_DELAY_MS else ROUTE_TRACE_SWITCH_DELAY_MS
 internal const val ROUTE_TRACE_DURATION_MS = 920
 internal const val ROUTE_TRACE_FINISH_MS = 220
 
@@ -46,7 +49,7 @@ internal const val ROUTE_TRACE_FINISH_MS = 220
 internal val ROUTE_TRACE_EASING = CubicBezierEasing(0.42f, 0.0f, 0.58f, 1.0f)
 
 internal suspend fun runRouteTraceReveal(
-    settleDelayMs: Long = ROUTE_TRACE_SETTLE_DELAY_MS,
+    settleDelayMs: Long,
     onRevealStarted: () -> Unit,
     onOpacityFactor: (Float) -> Unit,
     onTraceShare: (Float?) -> Unit,
@@ -366,10 +369,12 @@ internal fun MapRouteRevealEffect(
         }
 
         if (canTrace) {
+            val settleDelayMs = routeTraceDelayMs(wasCovered = isPreZeroed)
             isPreZeroed = true
             var lastPushNs = 0L
             try {
                 runRouteTraceReveal(
+                    settleDelayMs = settleDelayMs,
                     onRevealStarted = { lastRevealedSignature = routeSignature },
                     onOpacityFactor = ::applyOpacityFactor,
                     onTraceShare = ::trace,

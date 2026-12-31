@@ -83,7 +83,9 @@ class RouteTraceRevealTest {
 
     @Test
     fun `trace settle delay clears the 260ms loading overlay exit and easing launches more gently`() {
-        assertTrue(ROUTE_TRACE_SETTLE_DELAY_MS > 260L)
+        assertTrue(routeTraceDelayMs(wasCovered = true) > 260L)
+        // On a change of line nothing is in front of the map: waiting as long was only lag
+        assertTrue(routeTraceDelayMs(wasCovered = false) <= 100L)
         assertTrue(ROUTE_TRACE_DURATION_MS >= 820)
         // Gentler launch and steady midpoint so the stroke visibly leaves the first stop and stays readable after camera settle
         assertTrue(ROUTE_TRACE_EASING.transform(0.25f) < FastOutSlowInEasing.transform(0.25f))
