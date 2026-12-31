@@ -1,27 +1,20 @@
 package com.tobus.ui.onboarding
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -31,7 +24,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,10 +90,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.MapStyle
-import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.AmbientGlowBackground
@@ -120,24 +107,23 @@ import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val TOTAL_ONBOARDING_STEPS = 6
+private const val STEP_WELCOME = 0
+private const val STEP_LINES = 1
+private const val STEP_READER = 2
+private const val TOTAL_ONBOARDING_STEPS = 3
 
 /**
- * Full-screen, 100% skippable first-launch boarding pass onboarding experience for ToBus.
- * The digital Turin boarding pass stays continuously present across Steps 0..4 — tucking
- * cleanly to the left edge when previewing the real map (Step 2) or real stop popup (Step 3),
- * then springing back into center focus on Step 4 before validating on Step 5.
+ * The first launch, always skippable: the three gestures of the map, the lines one takes, and in.
+ *
+ * It had six steps until 31/12/2026. Style, map colours and permissions asked for decisions before the map had been seen:
+ * the first two are in the settings, and each permission is asked when it is needed (the location from its button, the
+ * notifications from the first alert). Think twice before adding a step here.
  */
 @Composable
 internal fun ToBusOnboardingScreen(
     uiState: ToBusUiState,
-    onSelectAppVisualStyle: (AppVisualStyle) -> Unit,
-    onSelectMapStyle: (MapStyle) -> Unit,
-    onToggleAutoMapStyle: (Boolean) -> Unit,
-    onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
     onToggleFavoriteLine: (String) -> Unit,
     onEnsureLineCatalogLoaded: () -> Unit,
-    onLocationPermissionResult: (Boolean) -> Unit = {},
     onMarkOnboardingCompleted: () -> Unit = {},
     onFinishOnboarding: () -> Unit,
     onSkipOnboarding: () -> Unit,
@@ -153,17 +139,12 @@ internal fun ToBusOnboardingScreen(
         animationSpec = if (isReducedMotion) snap() else tween(260),
         label = "onboarding_root_bg",
     )
-    val systemDark = isSystemInDarkTheme()
-    val effectiveMapStyle = uiState.settings.resolvedMapStyle(systemDark)
-    val effectiveMapIsDark = effectiveMapStyle.isDark
     val haptics = rememberOnboardingHaptics()
     val density = LocalDensity.current
     val imeInsets = WindowInsets.ime
     val isImeVisible by remember(density) {
         derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
-    val context = LocalContext.current
-    val sharedMapPreviewCache = remember { mutableStateMapOf<OnboardingMapPreviewKey, Bitmap>() }
 
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     var isValidated by rememberSaveable { mutableStateOf(false) }
@@ -184,7 +165,7 @@ internal fun ToBusOnboardingScreen(
     var ticketPulseSeq by remember { mutableIntStateOf(0) }
 
     val validatorController = rememberOnboardingValidatorController(
-        isActive = currentStep == 5,
+        isActive = currentStep == STEP_READER,
         isValidated = isValidated,
         isReducedMotion = isReducedMotion,
         haptics = haptics,
@@ -268,7 +249,7 @@ internal fun ToBusOnboardingScreen(
                     .imePadding()
                     .padding(horizontal = if (isWideScreen) 28.dp else 20.dp, vertical = 10.dp),
             ) {
-                // ── TOP BAR: Back + 6-step progress pills + Always-accessible 1-tap Skip ──
+                // ── TOP BAR: Back + progress pills + Always-accessible 1-tap Skip ──
                 val isNavLocked = isValidated || validatorController.validationTriggered
                 OnboardingTopBar(
                     currentStep = currentStep,
@@ -305,7 +286,7 @@ internal fun ToBusOnboardingScreen(
                         horizontalArrangement = Arrangement.spacedBy(28.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Left Pane: Single Continuous Boarding Pass across ALL Steps 0..5
+                        // Left Pane: Single Continuous Boarding Pass across all the steps
                         Box(
                             modifier = Modifier
                                 .weight(0.95f)
@@ -316,9 +297,6 @@ internal fun ToBusOnboardingScreen(
                                 currentStep = currentStep,
                                 uiState = uiState,
                                 ticketFavoriteLines = ticketFavoriteOrder,
-                                effectiveMapStyle = effectiveMapStyle,
-                                effectiveMapIsDark = effectiveMapIsDark,
-                                sharedMapPreviewCache = sharedMapPreviewCache,
                                 isValidated = isValidated,
                                 isReducedMotion = isReducedMotion,
                                 isWidePane = true,
@@ -326,10 +304,7 @@ internal fun ToBusOnboardingScreen(
                                 ticketPulseAccent = ticketPulseAccent,
                                 ticketPulseSeq = ticketPulseSeq,
                                 haptics = haptics,
-                                onTuckedTap = {
-                                    ticketPulseAccent = primaryAccent
-                                    ticketPulseSeq += 1
-                                },
+                                onInsertCard = { isValidated = true },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -357,10 +332,6 @@ internal fun ToBusOnboardingScreen(
                                 OnboardingStepAnimatedBody(
                                     currentStep = currentStep,
                                     uiState = uiState,
-                                    ticketFavoriteLines = ticketFavoriteOrder,
-                                    effectiveMapStyle = effectiveMapStyle,
-                                    effectiveMapIsDark = effectiveMapIsDark,
-                                    showInlineStopDemo = false,
                                     isValidated = isValidated,
                                     isValidatorBroken = validatorController.isBroken,
                                     haptics = haptics,
@@ -369,12 +340,7 @@ internal fun ToBusOnboardingScreen(
                                         ticketPulseAccent = accent
                                         ticketPulseSeq += 1
                                     },
-                                    onSelectAppVisualStyle = onSelectAppVisualStyle,
-                                    onSelectMapStyle = onSelectMapStyle,
-                                    onToggleAutoMapStyle = onToggleAutoMapStyle,
-                                    onSelectRouteColorPalette = onSelectRouteColorPalette,
                                     onToggleFavoriteLine = onToggleFavoriteLine,
-                                    onLocationPermissionResult = onLocationPermissionResult,
                                 )
                             }
 
@@ -414,8 +380,8 @@ internal fun ToBusOnboardingScreen(
                             .align(Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        val collapseHeroForSearch = currentStep == 4 && isImeVisible
-                        val isValidatorStepCompact = currentStep == 5
+                        val collapseHeroForSearch = currentStep == STEP_LINES && isImeVisible
+                        val isValidatorStepCompact = currentStep == STEP_READER
                         val validatorOpticalTopPad = ((this@BoxWithConstraints.maxHeight - 620.dp) * 0.30f)
                             .coerceIn(12.dp, 68.dp)
                         val welcomeOpticalTopPad = ((this@BoxWithConstraints.maxHeight - 640.dp) * 0.16f)
@@ -424,7 +390,7 @@ internal fun ToBusOnboardingScreen(
                             targetValue = when {
                                 collapseHeroForSearch -> 10.dp
                                 isValidatorStepCompact -> validatorOpticalTopPad
-                                currentStep == 0 || currentStep == 1 -> welcomeOpticalTopPad
+                                currentStep == STEP_WELCOME -> welcomeOpticalTopPad
                                 else -> 20.dp
                             },
                             animationSpec = if (isReducedMotion) snap() else tween(220),
@@ -461,9 +427,6 @@ internal fun ToBusOnboardingScreen(
                                     currentStep = currentStep,
                                     uiState = uiState,
                                     ticketFavoriteLines = ticketFavoriteOrder,
-                                    effectiveMapStyle = effectiveMapStyle,
-                                    effectiveMapIsDark = effectiveMapIsDark,
-                                    sharedMapPreviewCache = sharedMapPreviewCache,
                                     isValidated = isValidated,
                                     isReducedMotion = isReducedMotion,
                                     isWidePane = false,
@@ -471,10 +434,7 @@ internal fun ToBusOnboardingScreen(
                                     ticketPulseAccent = ticketPulseAccent,
                                     ticketPulseSeq = ticketPulseSeq,
                                     haptics = haptics,
-                                    onTuckedTap = {
-                                        ticketPulseAccent = primaryAccent
-                                        ticketPulseSeq += 1
-                                    },
+                                    onInsertCard = { isValidated = true },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -482,10 +442,6 @@ internal fun ToBusOnboardingScreen(
                             OnboardingStepAnimatedBody(
                                 currentStep = currentStep,
                                 uiState = uiState,
-                                ticketFavoriteLines = ticketFavoriteOrder,
-                                effectiveMapStyle = effectiveMapStyle,
-                                effectiveMapIsDark = effectiveMapIsDark,
-                                showInlineStopDemo = false,
                                 isValidated = isValidated,
                                 isValidatorBroken = validatorController.isBroken,
                                 haptics = haptics,
@@ -494,12 +450,7 @@ internal fun ToBusOnboardingScreen(
                                     ticketPulseAccent = accent
                                     ticketPulseSeq += 1
                                 },
-                                onSelectAppVisualStyle = onSelectAppVisualStyle,
-                                onSelectMapStyle = onSelectMapStyle,
-                                onToggleAutoMapStyle = onToggleAutoMapStyle,
-                                onSelectRouteColorPalette = onSelectRouteColorPalette,
                                 onToggleFavoriteLine = onToggleFavoriteLine,
-                                onLocationPermissionResult = onLocationPermissionResult,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                         }
@@ -583,7 +534,7 @@ internal fun ToBusOnboardingScreen(
         OnboardingValidatorSmokeOverlay(
             controller = validatorController,
             isReducedMotion = isReducedMotion,
-            isValidatorStep = currentStep == 5,
+            isValidatorStep = currentStep == STEP_READER,
             rootOriginProvider = { rootOriginInWindow },
             modifier = Modifier.zIndex(10f),
         )
@@ -594,21 +545,12 @@ internal fun ToBusOnboardingScreen(
 private fun OnboardingStepAnimatedBody(
     currentStep: Int,
     uiState: ToBusUiState,
-    ticketFavoriteLines: List<String> = uiState.favoriteLines,
-    effectiveMapStyle: MapStyle,
-    effectiveMapIsDark: Boolean,
-    showInlineStopDemo: Boolean,
     isValidated: Boolean,
     isValidatorBroken: Boolean = false,
     haptics: OnboardingHaptics,
     isReducedMotion: Boolean,
     onFeatureCardPulse: (Color) -> Unit,
-    onSelectAppVisualStyle: (AppVisualStyle) -> Unit,
-    onSelectMapStyle: (MapStyle) -> Unit,
-    onToggleAutoMapStyle: (Boolean) -> Unit,
-    onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
     onToggleFavoriteLine: (String) -> Unit,
-    onLocationPermissionResult: (Boolean) -> Unit,
 ) {
     AnimatedContent(
         targetState = currentStep,
@@ -633,55 +575,17 @@ private fun OnboardingStepAnimatedBody(
         label = "onboarding_step_content",
     ) { step ->
         when (step) {
-            0 -> OnboardingWelcomeStepContent(
+            STEP_WELCOME -> OnboardingWelcomeStepContent(
                 haptics = haptics,
                 onFeatureCardPulse = onFeatureCardPulse,
             )
-            1 -> OnboardingStyleStepContent(
-                selectedStyle = uiState.settings.appVisualStyle,
-                selectedPalette = uiState.settings.routeColorPalette,
-                isDarkTheme = effectiveMapIsDark,
-                haptics = haptics,
-                onSelectStyle = onSelectAppVisualStyle,
-            )
-            2 -> OnboardingMapThemeStepContent(
-                effectiveMapStyle = effectiveMapStyle,
-                autoMapStyle = uiState.settings.autoMapStyle,
-                selectedPalette = uiState.settings.routeColorPalette,
-                haptics = haptics,
-                onSelectMapStyle = onSelectMapStyle,
-                onToggleAutoMapStyle = onToggleAutoMapStyle,
-                onSelectPalette = onSelectRouteColorPalette,
-            )
-            3 -> OnboardingLiveAlertsStepContent(
-                routePalette = uiState.settings.routeColorPalette,
-                nowMillis = uiState.nowMillis,
-                isLightBasemap = !effectiveMapIsDark,
-                showInlineStopDemo = showInlineStopDemo,
-                haptics = haptics,
-                onLocationPermissionResult = onLocationPermissionResult,
-            )
-            4 -> OnboardingLinesStepContent(
+            STEP_LINES -> OnboardingLinesStepContent(
                 allActiveLines = uiState.allActiveLines,
                 favoriteLines = uiState.favoriteLines,
                 haptics = haptics,
                 onToggleFavoriteLine = onToggleFavoriteLine,
             )
             else -> {
-                val isExpressiveSummary = ToBusThemeTokens.isExpressive
-                val summaryColorScheme = MaterialTheme.colorScheme
-                val summaryChipBg = if (isExpressiveSummary) summaryColorScheme.surfaceContainerLow else GlassPillFill
-                val summaryChipBorder = if (isExpressiveSummary) {
-                    summaryColorScheme.outlineVariant.copy(alpha = 0.45f)
-                } else {
-                    GlassPillBorder
-                }
-                val summaryLinesText = if (ticketFavoriteLines.isEmpty()) {
-                    tr("Tutta la rete", "Full network")
-                } else {
-                    val top = ticketFavoriteLines.take(3).joinToString(" · ") { lineDisplayName(it) }
-                    if (ticketFavoriteLines.size > 3) "$top +${ticketFavoriteLines.size - 3}" else top
-                }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -718,66 +622,13 @@ private fun OnboardingStepAnimatedBody(
                                     "No worries, it still works (just a bit crooked). Slide the card or tap the button.",
                                 )
                                 else -> tr(
-                                    "Tocca il pulsante per aprire la mappa, oppure trascina la scheda nel lettore.",
-                                    "Tap the button to open the map, or slide the card into the reader.",
+                                    // How to go on is already said by the hint under the card and by the button
+                                    "Stile dell'app, colori della mappa e avvisi di arrivo ti aspettano nelle Impostazioni.",
+                                    "App style, map colors and arrival alerts are waiting in Settings.",
                                 )
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
                             color = TextSubtitle,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(
-                            tr("Stile", "Style") to if (uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) {
-                                "Expressive"
-                            } else {
-                                uiState.settings.appVisualStyle.labelIt
-                            },
-                            tr("Mappa", "Map") to effectiveMapStyle.labelIt,
-                            tr("Linee", "Lines") to summaryLinesText,
-                        ).forEach { (label, value) ->
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .background(summaryChipBg, RoundedCornerShape(14.dp))
-                                    .border(1.dp, summaryChipBorder, RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = label.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.7.sp,
-                                    ),
-                                    color = TextSubtitle.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = value,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-
-                    if (!isValidated) {
-                        Text(
-                            text = tr(
-                                "Potrai modificare stile, mappa o linee preferite in qualsiasi momento dalle Impostazioni.",
-                                "You can change style, map, or favorite lines anytime in Settings.",
-                            ),
-                            style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Heading),
-                            color = TextSubtitle.copy(alpha = 0.78f),
                         )
                     }
                 }
@@ -969,9 +820,8 @@ private fun OnboardingPrimaryCtaBar(
     val label = when {
         isValidated && isValidatorBroken -> tr("Si parte!", "Let's go!")
         isValidated -> tr("Buon viaggio!", "Enjoy your ride!")
-        currentStep == 0 -> tr("Inizia", "Get started")
-        currentStep in 1..3 -> tr("Continua", "Continue")
-        currentStep == 4 -> if (hasFavorites) {
+        currentStep == STEP_WELCOME -> tr("Inizia", "Get started")
+        currentStep == STEP_LINES -> if (hasFavorites) {
             tr("Continua", "Continue")
         } else {
             tr("Continua senza preferite", "Continue without favorites")
@@ -1092,10 +942,7 @@ private fun buildClipAboveTopShape(horizontalPadPx: Float, bottomPadPx: Float): 
 private fun OnboardingContinuousHeroStage(
     currentStep: Int,
     uiState: ToBusUiState,
-    ticketFavoriteLines: List<String> = uiState.favoriteLines,
-    effectiveMapStyle: MapStyle,
-    effectiveMapIsDark: Boolean,
-    sharedMapPreviewCache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
+    ticketFavoriteLines: List<String>,
     isValidated: Boolean,
     isReducedMotion: Boolean,
     isWidePane: Boolean,
@@ -1103,66 +950,21 @@ private fun OnboardingContinuousHeroStage(
     ticketPulseAccent: Color?,
     ticketPulseSeq: Int,
     haptics: OnboardingHaptics,
-    onTuckedTap: () -> Unit,
+    onInsertCard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val isPassFocused = currentStep == 0 || currentStep == 1 || currentStep == 4
-    val isValidatorStep = currentStep == 5
-    val isCenteredCard = isPassFocused || isValidatorStep
+    val isValidatorStep = currentStep == STEP_READER
     val clipAboveTopShape = remember(density) {
         val hPadPx = with(density) { 120.dp.toPx() }
         val bPadPx = with(density) { 140.dp.toPx() }
         buildClipAboveTopShape(hPadPx, bPadPx)
     }
-    val peekNudge = remember { Animatable(0f) }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val stageWidthPx = with(density) { maxWidth.toPx() }
-        val peekVisiblePx = with(density) { 30.dp.toPx() }
-        val peekNudgeMaxPx = with(density) { 26.dp.toPx() }
-        val passSpring = if (isReducedMotion) {
-            snap<Float>()
-        } else {
-            spring(dampingRatio = 0.72f, stiffness = 265f)
-        }
-        val passTxState = animateFloatAsState(
-            targetValue = when {
-                isCenteredCard -> 0f
-                isWidePane -> -stageWidthPx * 0.62f
-                else -> -(0.92f * stageWidthPx - peekVisiblePx)
-            },
-            animationSpec = passSpring,
-            label = "continuous_pass_tx",
-        )
-        val passScaleState = animateFloatAsState(
-            targetValue = when {
-                isCenteredCard -> 1f
-                isWidePane -> 0.78f
-                else -> 0.84f
-            },
-            animationSpec = passSpring,
-            label = "continuous_pass_scale",
-        )
-        val passRotZState = animateFloatAsState(
-            targetValue = when {
-                isCenteredCard -> 0f
-                isWidePane -> -6f
-                else -> -4.5f
-            },
-            animationSpec = passSpring,
-            label = "continuous_pass_rotz",
-        )
-        val passAlphaState = animateFloatAsState(
-            targetValue = if (isCenteredCard) 1f else 0.92f,
-            animationSpec = if (isReducedMotion) snap() else tween(220),
-            label = "continuous_pass_alpha",
-        )
-
         val defaultUpperPx = with(density) { 54.dp.roundToPx() }
         var upperCasingHeightPx by remember { mutableIntStateOf(defaultUpperPx) }
         val measuredUpperDp = with(density) { upperCasingHeightPx.toDp() }
@@ -1186,7 +988,7 @@ private fun OnboardingContinuousHeroStage(
             animationSpec = if (isReducedMotion) snap() else tween(210),
             label = "validator_pass_side_inset",
         )
-        val ticketPeekInteraction = remember { MutableInteractionSource() }
+        val tapInteraction = remember { MutableInteractionSource() }
 
         Box(modifier = Modifier.fillMaxWidth()) {
             // Backplate throat cavity sits BEHIND the ticket (zIndex 0f) so inserted card flanks show black pocket walls
@@ -1251,8 +1053,8 @@ private fun OnboardingContinuousHeroStage(
                     .zIndex(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Single continuous boarding pass container across ALL Steps 0..5.
-                // Top padding smoothly lowers the clip edge to just inside the front scanner lip on Step 5.
+                // Single continuous boarding pass container across all the steps.
+                // Top padding smoothly lowers the clip edge to just inside the front scanner lip on the last step.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1271,8 +1073,7 @@ private fun OnboardingContinuousHeroStage(
                         showInsertCue = isValidatorStep,
                         isValidated = validatorController.showStamp || isValidated,
                         isStampRuined = validatorController.isBroken,
-                        enableTouchTilt = isPassFocused,
-                        isTucked = !isCenteredCard,
+                        enableTouchTilt = !isValidatorStep,
                         insertProgressProvider = { if (isValidatorStep) validatorController.progress else 0f },
                         pulseAccent = ticketPulseAccent,
                         pulseSeq = ticketPulseSeq,
@@ -1280,115 +1081,36 @@ private fun OnboardingContinuousHeroStage(
                         modifier = Modifier
                             .then(if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier.fillMaxWidth())
                             .padding(horizontal = validatorPassSideInset.coerceAtLeast(0.dp))
-                            .zIndex(if (isCenteredCard) 2f else 0f)
+                            .zIndex(2f)
                             .then(if (isValidatorStep) validatorController.dragModifier else Modifier)
                             .graphicsLayer {
                                 val tension = if (isValidatorStep) validatorController.resistanceTension else 0f
-                                val nudge = if (!isCenteredCard && !isReducedMotion) peekNudge.value else 0f
                                 val stretchScaleX = if (!isReducedMotion && tension > 0.005f) 1f - tension * 0.028f else 1f
                                 val stretchScaleY = if (!isReducedMotion && tension > 0.005f) 1f + tension * 0.032f else 1f
-                                val nudgeScale = 1f + nudge * 0.045f
-                                translationX = passTxState.value + nudge * peekNudgeMaxPx
                                 translationY = validatorController.slideOffsetPx
-                                scaleX = passScaleState.value * stretchScaleX * nudgeScale
-                                scaleY = passScaleState.value * stretchScaleY * nudgeScale
+                                scaleX = stretchScaleX
+                                scaleY = stretchScaleY
                                 rotationX = if (!isReducedMotion && tension > 0.005f) -tension * 10.5f else 0f
-                                rotationZ = passRotZState.value + nudge * 5.2f
-                                alpha = (passAlphaState.value + nudge * 0.08f).coerceIn(0f, 1f)
                                 if (!isReducedMotion && tension > 0.005f) {
                                     cameraDistance = 15f * density.density
                                 }
                             }
                             .then(
-                                if (!isCenteredCard) {
+                                // "INSERISCI" on the card looks like a button: tapping it slides the card in, as dragging does
+                                if (isValidatorStep && !isValidated && !validatorController.validationTriggered) {
                                     Modifier.clickable(
-                                        interactionSource = ticketPeekInteraction,
+                                        interactionSource = tapInteraction,
                                         indication = null,
-                                    ) {
-                                        haptics.playTicketPickup()
-                                        onTuckedTap()
-                                        if (!isReducedMotion) {
-                                            scope.launch {
-                                                peekNudge.animateTo(
-                                                    targetValue = 1f,
-                                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f),
-                                                )
-                                                peekNudge.animateTo(
-                                                    targetValue = 0f,
-                                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 290f),
-                                                )
-                                            }
-                                        }
-                                    }
+                                        role = Role.Button,
+                                        onClickLabel = tr("Apri la mappa", "Open the map"),
+                                        onClick = onInsertCard,
+                                    )
                                 } else {
                                     Modifier
                                 },
                             )
                             .then(if (isValidatorStep) Modifier.testTag("onboarding_draggable_ticket") else Modifier),
                     )
-
-                    // Real Turin Map Preview (Step 2) or Real Stop Popup (Step 3) in focus beside tucked pass
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = currentStep == 2 || currentStep == 3,
-                        enter = if (isReducedMotion) {
-                            fadeIn(tween(120))
-                        } else {
-                            fadeIn(tween(240)) + slideInHorizontally(
-                                spring(dampingRatio = 0.78f, stiffness = 320f),
-                            ) { it / 2 } + scaleIn(initialScale = if (isWidePane) 0.92f else 0.94f)
-                        },
-                        exit = if (isReducedMotion) {
-                            fadeOut(tween(100))
-                        } else {
-                            fadeOut(tween(150)) + slideOutHorizontally(tween(170)) { it / 2 } + scaleOut(targetScale = if (isWidePane) 0.92f else 0.94f)
-                        },
-                        modifier = Modifier
-                            .then(if (isWidePane) Modifier else Modifier.fillMaxWidth())
-                            .zIndex(1f)
-                            .padding(start = if (isWidePane) 38.dp else 36.dp),
-                    ) {
-                        var lastPreviewStep by remember { mutableIntStateOf(2) }
-                        if (currentStep == 2 || currentStep == 3) {
-                            lastPreviewStep = currentStep
-                        }
-                        AnimatedContent(
-                            targetState = lastPreviewStep,
-                            transitionSpec = {
-                                if (isReducedMotion) {
-                                    fadeIn(tween(120)) togetherWith fadeOut(tween(80))
-                                } else {
-                                    val forward = targetState >= initialState
-                                    val enterSlide = slideInHorizontally(
-                                        spring(dampingRatio = 0.76f, stiffness = 340f),
-                                    ) { if (forward) it / 3 else -it / 3 }
-                                    val exitSlide = slideOutHorizontally(
-                                        tween(180, easing = FastOutSlowInEasing),
-                                    ) { if (forward) -it / 4 else it / 4 }
-                                    (fadeIn(tween(210)) + enterSlide + scaleIn(initialScale = 0.96f))
-                                        .togetherWith(fadeOut(tween(140)) + exitSlide + scaleOut(targetScale = 0.96f))
-                                        .using(SizeTransform(clip = false))
-                                }
-                            },
-                            label = "onboarding_hero_preview_swap",
-                        ) { previewStep ->
-                            when (previewStep) {
-                                2 -> OnboardingRealMapPreviewCard(
-                                    mapStyle = effectiveMapStyle,
-                                    autoMapStyle = uiState.settings.autoMapStyle,
-                                    routePalette = uiState.settings.routeColorPalette,
-                                    sharedBitmapCache = sharedMapPreviewCache,
-                                    modifier = if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier,
-                                )
-                                else -> OnboardingStopPopupDemoCard(
-                                    routePalette = uiState.settings.routeColorPalette,
-                                    nowMillis = uiState.nowMillis,
-                                    isLightBasemap = !effectiveMapIsDark,
-                                    haptics = haptics,
-                                    modifier = if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier,
-                                )
-                            }
-                        }
-                    }
                 }
 
                 // Reserved cushion below the ticket so rubber-band downward pulls NEVER overlap the hint or headline

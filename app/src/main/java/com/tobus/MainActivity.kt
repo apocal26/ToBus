@@ -1378,17 +1378,10 @@ private fun ToBusApp(
             ) {
                 ToBusOnboardingScreen(
                     uiState = uiState,
-                    onSelectAppVisualStyle = { style ->
-                        viewModel.setAppVisualStyle(style, showToast = false)
-                    },
-                    onSelectMapStyle = viewModel::setMapStyle,
-                    onToggleAutoMapStyle = viewModel::setAutoMapStyle,
-                    onSelectRouteColorPalette = viewModel::setRouteColorPalette,
                     onToggleFavoriteLine = { line ->
                         viewModel.toggleFavoriteLine(line, showToast = false)
                     },
                     onEnsureLineCatalogLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
-                    onLocationPermissionResult = viewModel::onLocationPermissionResult,
                     onMarkOnboardingCompleted = viewModel::markOnboardingCompleted,
                     onFinishOnboarding = {
                         viewModel.completeOnboarding()

@@ -1,6 +1,5 @@
 package com.tobus.ui.onboarding
 
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -8,7 +7,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -26,18 +24,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -45,7 +40,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -75,10 +69,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -95,7 +87,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -109,22 +100,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.LineSummary
-import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.tr
-import com.tobus.ui.expressive.ExpressiveCookie9Shape
-import com.tobus.ui.expressive.ExpressiveMotion
-import com.tobus.ui.expressive.ExpressiveSquircleShape
-import com.tobus.ui.expressive.ExpressiveWavyProgressBar
-import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassCardBorder
 import com.tobus.ui.theme.GlassCardFill
@@ -135,8 +117,6 @@ import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import androidx.compose.ui.graphics.lerp
-import com.tobus.ui.theme.buildFallbackExpressiveScheme
-import com.tobus.ui.theme.systemMaterialYouScheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -145,14 +125,15 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// The 16 only exists as its two circular directions
 private val CURATED_POPULAR_TURIN_LINES = listOf(
-    "4", "METRO", "10", "13", "15", "16",
+    "4", "METRO", "10", "13", "15", "16CD", "16CS",
     "18", "3", "9", "11", "12", "33",
     "42", "55", "56", "68",
 )
 
 // ═══════════════════════════════════════════════════════════════════════════
-// STEP 0: BENVENUTO A BORDO
+// STEP 1: BENVENUTO A BORDO
 // ═══════════════════════════════════════════════════════════════════════════
 
 @Composable
@@ -336,455 +317,6 @@ private fun WelcomeFeatureHighlightRow(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// STEP 1: SCEGLI LO STILE (LIVE THEME MORPH)
-// ═══════════════════════════════════════════════════════════════════════════
-
-@Composable
-internal fun OnboardingStyleStepContent(
-    selectedStyle: AppVisualStyle,
-    selectedPalette: RouteColorPalette,
-    isDarkTheme: Boolean,
-    haptics: OnboardingHaptics,
-    onSelectStyle: (AppVisualStyle) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isReducedMotion = LocalToBusReducedMotion.current
-
-    val previewMaterialYou = remember(context, configuration, isDarkTheme, selectedPalette) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            systemMaterialYouScheme(context, isDarkTheme)
-        } else {
-            buildFallbackExpressiveScheme(selectedPalette, isDarkTheme)
-        }
-    }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = tr("Scegli il tuo stile", "Choose your style"),
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.4).sp,
-            ),
-            color = TextHero,
-        )
-        Text(
-            text = tr(
-                "Tocca uno stile per trasformare l'interfaccia. Potrai cambiarlo quando vuoi.",
-                "Tap a style to transform the interface live. Change it anytime.",
-            ),
-            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
-            color = TextSubtitle,
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Card 1: Liquid Glass
-            OnboardingStyleOptionCard(
-                title = "Liquid Glass",
-                subtitle = tr("Vetro scuro, riflessi e glow", "Dark glass, reflections & glow"),
-                selected = selectedStyle == AppVisualStyle.LIQUID_GLASS,
-                isExpressiveActive = isExpressive,
-                isMaterialExpressiveOption = false,
-                isDarkTheme = isDarkTheme,
-                previewMaterialYou = previewMaterialYou,
-                selectedPalette = selectedPalette,
-                isReducedMotion = isReducedMotion,
-                testTag = "onboarding_style_liquid_glass",
-                onClick = {
-                    haptics.playThemeMorph()
-                    onSelectStyle(AppVisualStyle.LIQUID_GLASS)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-
-            // Card 2: Material Expressive
-            OnboardingStyleOptionCard(
-                title = "Material Expressive",
-                subtitle = tr("Colori Material You", "Material You colors"),
-                selected = selectedStyle == AppVisualStyle.MATERIAL_EXPRESSIVE,
-                isExpressiveActive = isExpressive,
-                isMaterialExpressiveOption = true,
-                isDarkTheme = isDarkTheme,
-                previewMaterialYou = previewMaterialYou,
-                selectedPalette = selectedPalette,
-                isReducedMotion = isReducedMotion,
-                testTag = "onboarding_style_material_expressive",
-                onClick = {
-                    haptics.playThemeMorph()
-                    onSelectStyle(AppVisualStyle.MATERIAL_EXPRESSIVE)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-        }
-
-        // Notes about the chosen style, without a box: they describe the card above, they are not a third choice
-        val highlightsAccent = if (isExpressive) MaterialTheme.colorScheme.primary else ToBusThemeTokens.primaryAccent
-        AnimatedContent(
-            targetState = selectedStyle,
-            transitionSpec = {
-                if (isReducedMotion) {
-                    fadeIn(tween(90)) togetherWith fadeOut(tween(60))
-                } else {
-                    fadeIn(tween(200)) togetherWith fadeOut(tween(120))
-                }
-            },
-            label = "onboarding_style_highlights",
-        ) { activeStyle ->
-            val points = if (activeStyle == AppVisualStyle.LIQUID_GLASS) {
-                listOf(
-                    tr("Vetro scuro traslucido con riflessi speculari", "Dark translucent glass with specular sheen"),
-                    tr("Glow reattivo ai colori delle linee GTT", "Ambient glow tuned to GTT line colors"),
-                    tr("Alto contrasto pensato per schermi OLED", "High contrast tailored for OLED screens"),
-                )
-            } else {
-                listOf(
-                    tr("Colori dinamici Material You dal tuo sfondo", "Dynamic Material You colors from your wallpaper"),
-                    tr("Si adatta al tema chiaro o scuro del telefono", "Adapts automatically to system light or dark theme"),
-                    tr("Forme organiche e animazioni elastiche", "Organic shapes and springy motion"),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                points.forEach { point ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .background(highlightsAccent, CircleShape),
-                        )
-                        Text(
-                            text = point,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSubtitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnboardingStyleOptionCard(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    isExpressiveActive: Boolean,
-    isMaterialExpressiveOption: Boolean,
-    isDarkTheme: Boolean,
-    previewMaterialYou: androidx.compose.material3.ColorScheme,
-    selectedPalette: RouteColorPalette,
-    isReducedMotion: Boolean,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val interaction = remember { MutableInteractionSource() }
-    val selectScale = remember { Animatable(1f) }
-    var wasSelected by remember { mutableStateOf(selected) }
-    LaunchedEffect(selected, isReducedMotion) {
-        if (selected && !wasSelected && !isReducedMotion) {
-            selectScale.snapTo(1.045f)
-            selectScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
-            )
-        }
-        wasSelected = selected
-    }
-    val corner by animateDpAsState(
-        targetValue = if (selected) 22.dp else 16.dp,
-        animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
-        label = "style_card_corner",
-    )
-    val shape = RoundedCornerShape(corner)
-    val cardBg by animateColorAsState(
-        targetValue = when {
-            selected && isExpressiveActive -> colorScheme.primaryContainer.copy(alpha = 0.62f)
-            isExpressiveActive -> colorScheme.surfaceContainerLow
-            selected -> primaryAccent.copy(alpha = 0.16f)
-            else -> GlassCardFill
-        },
-        animationSpec = if (isReducedMotion) snap() else tween(200),
-        label = "style_card_bg",
-    )
-    val cardBorder by animateColorAsState(
-        targetValue = when {
-            selected && isExpressiveActive -> colorScheme.primary
-            selected -> primaryAccent.copy(alpha = 0.84f)
-            isExpressiveActive -> colorScheme.outlineVariant.copy(alpha = 0.50f)
-            else -> GlassCardBorder
-        },
-        animationSpec = if (isReducedMotion) snap() else tween(200),
-        label = "style_card_border",
-    )
-
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = selectScale.value
-                scaleY = selectScale.value
-            }
-            .semantics(mergeDescendants = true) {
-                role = Role.RadioButton
-                this.selected = selected
-            }
-            .glassInteractive(interaction, enableHoverScale = false, hapticKind = null, onClick = onClick)
-            .background(cardBg, shape)
-            .border(if (selected) 1.75.dp else 1.dp, cardBorder, shape)
-            .padding(12.dp)
-            .testTag(testTag),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Authentic miniature UI preview matching SettingsComponents
-        val swatchShape = RoundedCornerShape(14.dp)
-        val swatchBg = if (isMaterialExpressiveOption) {
-            if (isDarkTheme) previewMaterialYou.surfaceContainerHigh else previewMaterialYou.surfaceContainerLowest
-        } else {
-            Color(0xFF0E1422)
-        }
-        val swatchBorder = if (isMaterialExpressiveOption) {
-            previewMaterialYou.outlineVariant.copy(alpha = 0.45f)
-        } else {
-            Color.White.copy(alpha = 0.16f)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(84.dp)
-                .clip(swatchShape)
-                .background(swatchBg)
-                .border(1.dp, swatchBorder, swatchShape)
-                .padding(9.dp),
-        ) {
-            if (isMaterialExpressiveOption) {
-                val myPrimary = previewMaterialYou.primary
-                val myOnPrimary = previewMaterialYou.onPrimary
-                val myPrimaryContainer = previewMaterialYou.primaryContainer
-                val mySecondaryContainer = previewMaterialYou.secondaryContainer
-                val myTertiary = previewMaterialYou.tertiary
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .background(myPrimary, ExpressiveCookie9Shape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "4",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = myOnPrimary,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = if (selected) 22.dp else 0.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(9.dp)
-                                        .background(myPrimaryContainer, RoundedCornerShape(999.dp)),
-                                )
-                                if (!selected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(9.dp)
-                                            .background(myTertiary, ExpressiveSquircleShape),
-                                    )
-                                }
-                            }
-                            ExpressiveWavyProgressBar(
-                                progress = 0.72f,
-                                activeColor = myPrimary,
-                                trackColor = mySecondaryContainer,
-                                animateWave = false,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp),
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(16.dp)
-                            .background(myPrimaryContainer, RoundedCornerShape(999.dp))
-                            .padding(2.5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize()
-                                .background(myPrimary, RoundedCornerShape(999.dp)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize(),
-                        )
-                    }
-                }
-            } else {
-                val previewAccent = Color(selectedPalette.primaryArgb)
-                val previewRim = remember(previewAccent) {
-                    liquidGlassTintedRimBrush(
-                        accent = previewAccent,
-                        topWhiteAlpha = 0.62f,
-                        midAccentAlpha = 0.28f,
-                        bottomAccentAlpha = 0.36f,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .align(Alignment.TopEnd)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(previewAccent.copy(alpha = 0.34f), Color.Transparent),
-                            ),
-                            CircleShape,
-                        ),
-                )
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = if (selected) 22.dp else 0.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xCC111726), RoundedCornerShape(999.dp))
-                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                            .border(0.75.dp, LiquidGlassBrushes.CardRimBrush, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .background(previewAccent, CircleShape)
-                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
-                                .border(0.6.dp, Color.White.copy(alpha = 0.55f), CircleShape),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .background(Color(0x36FFFFFF), RoundedCornerShape(999.dp)),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(18.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xD6121726), RoundedCornerShape(999.dp))
-                            .background(LiquidGlassBrushes.BandTopCatchlightBrush, RoundedCornerShape(999.dp))
-                            .border(0.75.dp, LiquidGlassBrushes.BandRimBrush, RoundedCornerShape(999.dp))
-                            .padding(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(previewAccent.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                .border(0.65.dp, previewRim, RoundedCornerShape(999.dp)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize(),
-                        )
-                    }
-                }
-            }
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(20.dp)
-                        .background(
-                            color = if (isExpressiveActive) colorScheme.primary else primaryAccent,
-                            shape = CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = ToBusThemeTokens.onPrimaryAccent,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSubtitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
 // STEP 2: LE TUE LINEE PREFERITE (OPZIONALE)
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -800,18 +332,10 @@ internal fun OnboardingLinesStepContent(
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
-    val liveEmerald = ToBusThemeTokens.liveEmerald
     val isReducedMotion = LocalToBusReducedMotion.current
     val focusManager = LocalFocusManager.current
 
     var query by rememberSaveable { mutableStateOf("") }
-
-    val activeCountByCode = remember(allActiveLines) {
-        allActiveLines.associate {
-            val upper = it.lineCode.trim().uppercase()
-            (if (upper == "M1") "METRO" else upper) to it.activeVehicleCount
-        }
-    }
 
     val initialFavorites = remember {
         favoriteLines.map {
@@ -982,7 +506,6 @@ internal fun OnboardingLinesStepContent(
         ) {
             displayedLines.forEach { code ->
                 val isFav = favoriteLines.any { it.equals(code, ignoreCase = true) }
-                val activeBuses = activeCountByCode[code] ?: 0
                 val interaction = remember(code) { MutableInteractionSource() }
                 val chipScale = remember(code) { Animatable(1f) }
                 var prevFav by remember(code) { mutableStateOf(isFav) }
@@ -1057,13 +580,6 @@ internal fun OnboardingLinesStepContent(
                         ),
                         color = if (isFav && isExpressive) colorScheme.onPrimaryContainer else TextPrimary,
                     )
-                    if (activeBuses > 0 && !isFav) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .background(liveEmerald, CircleShape),
-                        )
-                    }
                 }
             }
         }
@@ -1072,7 +588,7 @@ internal fun OnboardingLinesStepContent(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// STEP 5: OBLITERATRICE — CONTROLLER + MODULAR VALIDATOR HOUSING & SPARKS
+// STEP 3: OBLITERATRICE — CONTROLLER + MODULAR VALIDATOR HOUSING & SPARKS
 // ═══════════════════════════════════════════════════════════════════════════
 
 @Stable
@@ -2195,110 +1711,5 @@ internal fun OnboardingValidatorSparksOverlay(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun OnboardingValidatorStage(
-    visualStyle: AppVisualStyle,
-    routePalette: RouteColorPalette,
-    favoriteLines: List<String>,
-    nowMillis: Long,
-    isValidated: Boolean,
-    haptics: OnboardingHaptics,
-    onValidated: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val density = LocalDensity.current
-    val controller = rememberOnboardingValidatorController(
-        isActive = true,
-        isValidated = isValidated,
-        isReducedMotion = isReducedMotion,
-        haptics = haptics,
-        onValidated = onValidated,
-    )
-    val defaultUpperPx = with(density) { 54.dp.roundToPx() }
-    var upperCasingHeightPx by remember { mutableIntStateOf(defaultUpperPx) }
-    val upperHeightDp = with(density) { upperCasingHeightPx.toDp() }
-    val backplateTopOffsetPx = (upperCasingHeightPx - with(density) { 6.dp.roundToPx() }).coerceAtLeast(0)
-    val clipTopDp = (upperHeightDp - 4.dp).coerceAtLeast(0.dp)
-
-    Box(modifier = modifier.fillMaxWidth()) {
-        OnboardingValidatorSlotBackplate(
-            controller = controller,
-            isReducedMotion = isReducedMotion,
-            modifier = Modifier
-                .offset { IntOffset(0, backplateTopOffsetPx) }
-                .zIndex(0f),
-        )
-
-        OnboardingValidatorHousingBlock(
-            controller = controller,
-            isReducedMotion = isReducedMotion,
-            onUpperCasingHeightChanged = { upperCasingHeightPx = it },
-            modifier = Modifier.zIndex(3f),
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = clipTopDp)
-                .zIndex(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .padding(top = 28.dp, bottom = 10.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                TurinBoardingPassCard(
-                    visualStyle = visualStyle,
-                    routePalette = routePalette,
-                    favoriteLines = favoriteLines,
-                    nowMillis = nowMillis,
-                    stepIndex = 5,
-                    isCompact = false,
-                    showInsertCue = true,
-                    isValidated = controller.showStamp,
-                    isStampRuined = controller.isBroken,
-                    enableTouchTilt = false,
-                    insertProgressProvider = { controller.progress },
-                    haptics = haptics,
-                    modifier = Modifier
-                        .padding(horizontal = 18.dp)
-                        .then(controller.dragModifier)
-                        .graphicsLayer {
-                            translationY = controller.slideOffsetPx
-                            val tension = controller.resistanceTension
-                            if (!isReducedMotion && tension > 0.005f) {
-                                rotationX = -tension * 10.5f
-                                scaleX = 1f - tension * 0.028f
-                                scaleY = 1f + tension * 0.032f
-                                cameraDistance = 15f * density.density
-                            }
-                        }
-                        .testTag("onboarding_draggable_ticket"),
-                )
-            }
-
-            OnboardingValidatorDragHint(
-                controller = controller,
-                isReducedMotion = isReducedMotion,
-            )
-        }
-
-        OnboardingValidatorSparksOverlay(
-            controller = controller,
-            isReducedMotion = isReducedMotion,
-            modifier = Modifier.zIndex(4f),
-        )
-        OnboardingValidatorSmokeOverlay(
-            controller = controller,
-            isReducedMotion = isReducedMotion,
-            modifier = Modifier.zIndex(5f),
-        )
     }
 }

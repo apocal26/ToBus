@@ -360,10 +360,6 @@ class CoreUserFlowsUiRegressionTest {
                     key(style) {
                         ToBusOnboardingScreen(
                             uiState = ToBusUiState(),
-                            onSelectAppVisualStyle = {},
-                            onSelectMapStyle = {},
-                            onToggleAutoMapStyle = {},
-                            onSelectRouteColorPalette = {},
                             onToggleFavoriteLine = {},
                             onEnsureLineCatalogLoaded = {},
                             onFinishOnboarding = {},

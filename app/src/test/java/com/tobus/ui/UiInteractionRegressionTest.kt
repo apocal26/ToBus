@@ -341,7 +341,7 @@ class UiInteractionRegressionTest {
     }
 
     @Test
-    fun onboardingStep5_draggingTicketUpIntoValidatorSlot_validatesAndFinishes() {
+    fun onboardingReader_draggingTicketUpIntoValidatorSlot_validatesAndFinishes() {
         var finished = false
         var skipped = false
 
@@ -349,10 +349,6 @@ class UiInteractionRegressionTest {
             ToBusTheme {
                 ToBusOnboardingScreen(
                     uiState = ToBusUiState(),
-                    onSelectAppVisualStyle = {},
-                    onSelectMapStyle = {},
-                    onToggleAutoMapStyle = {},
-                    onSelectRouteColorPalette = {},
                     onToggleFavoriteLine = {},
                     onEnsureLineCatalogLoaded = {},
                     onFinishOnboarding = { finished = true },
@@ -361,7 +357,7 @@ class UiInteractionRegressionTest {
             }
         }
 
-        repeat(5) {
+        repeat(2) {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).performClick()
         }
@@ -378,16 +374,36 @@ class UiInteractionRegressionTest {
         assertTrue("Skip must not be triggered", !skipped)
     }
 
+    /** 31/12/2026: "INSERISCI" on the card looks like a button, and nothing happened when it was tapped. */
     @Test
-    fun onboardingStep5_navigatingBackToStep4_doesNotCrashWithNegativePadding() {
+    fun onboardingReader_tappingTheCardOpensTheMapToo() {
+        var finished = false
         composeRule.setContent {
             ToBusTheme {
                 ToBusOnboardingScreen(
                     uiState = ToBusUiState(),
-                    onSelectAppVisualStyle = {},
-                    onSelectMapStyle = {},
-                    onToggleAutoMapStyle = {},
-                    onSelectRouteColorPalette = {},
+                    onToggleFavoriteLine = {},
+                    onEnsureLineCatalogLoaded = {},
+                    onFinishOnboarding = { finished = true },
+                    onSkipOnboarding = {},
+                )
+            }
+        }
+        repeat(2) {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).performClick()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_draggable_ticket", useUnmergedTree = true).performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) { finished }
+    }
+
+    @Test
+    fun onboardingReader_navigatingBack_doesNotCrashWithNegativePadding() {
+        composeRule.setContent {
+            ToBusTheme {
+                ToBusOnboardingScreen(
+                    uiState = ToBusUiState(),
                     onToggleFavoriteLine = {},
                     onEnsureLineCatalogLoaded = {},
                     onFinishOnboarding = {},
@@ -396,13 +412,13 @@ class UiInteractionRegressionTest {
             }
         }
 
-        repeat(5) {
+        repeat(2) {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).performClick()
         }
         composeRule.waitForIdle()
 
-        // Navigate back from Step 5 (validator) to Step 4 and let spring settle cleanly
+        // Navigate back from the reader to the lines and let spring settle cleanly
         composeRule.onNodeWithTag("onboarding_back_button", useUnmergedTree = true).performClick()
         composeRule.mainClock.advanceTimeBy(600L)
         composeRule.waitForIdle()
