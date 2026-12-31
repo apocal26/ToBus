@@ -18,6 +18,22 @@ import java.util.zip.ZipFile
  */
 internal object GtfsStaticRouteExtractor {
 
+    private class ServicesOfDay(val key: String, val ids: Set<String>)
+
+    @Volatile
+    private var lastServicesOfDay: ServicesOfDay? = null
+
+    /**
+     * The services running on a day, read once per timetable file: `calendar_dates.txt` has a row per service and day, and
+     * reading it again was a fifth of the wait for each line opened for the first time. A new file or a new day reads it again.
+     */
+    private fun servicesOfDay(zipFile: File, zip: ZipFile, yyyymmdd: Int, dayColumnName: String): Set<String> {
+        val key = "${zipFile.path}|${zipFile.lastModified()}|${zipFile.length()}|$yyyymmdd"
+        lastServicesOfDay?.takeIf { it.key == key }?.let { return it.ids }
+        return GtfsStaticCsvAndCalendar.resolveActiveServiceIds(zip, yyyymmdd, dayColumnName)
+            .also { lastServicesOfDay = ServicesOfDay(key, it) }
+    }
+
     fun extractPatternsBatchFromZip(
         zipFile: File,
         targetLines: Set<String>,
@@ -50,7 +66,7 @@ internal object GtfsStaticRouteExtractor {
             val todayDayCol = GtfsStaticCsvAndCalendar.gtfsDayColumnName(cal.get(Calendar.DAY_OF_WEEK))
             val hasCalendarFiles = zip.getEntry("calendar.txt") != null || zip.getEntry("calendar_dates.txt") != null
             val todayServices = if (hasCalendarFiles) {
-                GtfsStaticCsvAndCalendar.resolveActiveServiceIds(zip, todayYyyymmdd, todayDayCol)
+                servicesOfDay(zipFile, zip, todayYyyymmdd, todayDayCol)
             } else {
                 emptySet()
             }
