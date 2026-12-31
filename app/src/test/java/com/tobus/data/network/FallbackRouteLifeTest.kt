@@ -8,6 +8,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,9 +38,11 @@ class FallbackRouteLifeTest {
 
     private val cache by lazy { folder.newFolder() }
     private var overpassCalls = 0
+    private var allCalls = 0
 
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
         val isOverpass = "overpass" in chain.request().url.host
+        allCalls++
         if (isOverpass) overpassCalls++
         val route = """{"elements":[{"type":"relation","id":1583536,"tags":{"operator":"GTT"},"members":[{"type":"way","role":"",
             "geometry":[{"lat":45.02,"lon":7.63},{"lat":45.03,"lon":7.64}]}]}]}"""
@@ -107,5 +110,18 @@ class FallbackRouteLifeTest {
 
         assertTrue(listOf(inTheFirstMinutes, later, fromAStop).all { GttRouteGeometryService.isFallbackRoute(it) })
         assertEquals(1, overpassCalls)
+    }
+
+    @Test
+    fun theFavouritesArePreparedFromTheSavedTimetableAndNeverFromTheNetwork() = runBlocking {
+        assertFalse(service().prepareFromSavedTimetable(listOf("35"), emptyMap()))
+        assertEquals("without a timetable nothing is asked", 0, allCalls)
+
+        gttAnswersAgain()
+        assertTrue(service().prepareFromSavedTimetable(listOf("35"), emptyMap()))
+        val opened = service()
+        assertEquals(2, stopsOf(opened.fetchRoutePatterns("35")))
+        assertTrue(opened.lastRouteLoadSummary, "Cache Disco" in opened.lastRouteLoadSummary)
+        assertEquals(0, allCalls)
     }
 }

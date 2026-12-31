@@ -780,6 +780,16 @@ class GttRealtimeRepository private constructor(context: Context) {
         activeTripIdsByLine = activeTripIdsByLine,
     )
 
+    /** See [GttRouteGeometryService.prepareFromSavedTimetable]. */
+    suspend fun prepareRoutesFromSavedTimetable(lineCodes: Collection<String>): Boolean {
+        val live = getLastCachedSnapshot()?.allVehicles.orEmpty()
+        val tripsByLine = lineCodes.associateWith { code ->
+            live.filter { it.lineCode.equals(code, ignoreCase = true) }
+                .mapNotNullTo(HashSet()) { it.tripId?.trim()?.takeIf(String::isNotEmpty) }
+        }
+        return routeGeometryService.prepareFromSavedTimetable(lineCodes, tripsByLine)
+    }
+
     suspend fun fetchStopArrivals(
         stop: TransitStop,
         preferredLine: String,

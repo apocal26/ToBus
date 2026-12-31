@@ -129,6 +129,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     internal var consecutivePollFailures = 0
     internal var lastViewportDp: Pair<Int, Int> = 390 to 820
     internal var routeLoadJob: Job? = null
+    internal var favoriteRoutesJob: Job? = null
+
+    /** Day and lines already prepared by [prepareFavoriteRoutes]. */
+    internal var favoriteRoutesPreparedKey: String? = null
     internal var routeLoadSeq: Long = 0L
     @Volatile
     internal var lineSwitchEpoch: Long = 0L

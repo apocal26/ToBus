@@ -471,6 +471,18 @@ internal class GttRouteGeometryService(
         HashMap(result)
     }
 
+    /**
+     * Prepares several lines together, the favourites, so that swiping to one of them does not wait for the timetable.
+     * All of them cost one reading of the saved file, as much as opening a single new line, and only once a day: then they
+     * come from the disk. Without a saved timetable it does nothing: this must never go on the network.
+     */
+    suspend fun prepareFromSavedTimetable(lineCodes: Collection<String>, activeTripIdsByLine: Map<String, Set<String>>): Boolean =
+        withContext(Dispatchers.IO) {
+            if (lineCodes.isEmpty() || !staticRouteStoreProvider().hasCachedGtfsZip()) return@withContext false
+            getFastRoutePatternsBatch(lineCodes, activeTripIdsByLine)
+            true
+        }
+
     private fun cacheRouteStops(patterns: List<RoutePattern>) {
         for (p in patterns) {
             for (st in p.stops) {

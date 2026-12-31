@@ -22,6 +22,7 @@ import com.tobus.notifications.StopArrivalAlertEngine
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -595,6 +596,7 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                 viewModelScope.launch(Dispatchers.IO) {
                     repository.prefetchTerminusScheduleForLine(lineCode)
                 }
+                prepareFavoriteRoutes(lineCode)
                 val existingPatterns = _uiState.value.routePatterns
                 val isUnchangedRefresh = !isInitialRouteLoad &&
                     !needsRouteRefit &&
@@ -726,6 +728,27 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                 _uiState.update { it.copy(isLoadingInitialRoute = false) }
             }
         }
+    }
+}
+
+private const val FAVORITE_ROUTES_QUIET_MS = 4_000L
+private const val FAVORITE_ROUTES_MAX_LINES = 8
+
+/**
+ * Once the line on screen has been still for a few seconds, gets the other favourites ready. A change of line starts the
+ * wait again, so the reading never runs while the map is moving because of a swipe.
+ */
+private fun ToBusViewModel.prepareFavoriteRoutes(shownLine: String) {
+    val lines = _uiState.value.favoriteLines
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.equals(shownLine, ignoreCase = true) }
+        .take(FAVORITE_ROUTES_MAX_LINES)
+    val key = "$loadedRouteDateYyyyMmDd|" + (lines + shownLine.trim()).map { it.uppercase() }.sorted().joinToString(",")
+    if (lines.isEmpty() || key == favoriteRoutesPreparedKey) return
+    favoriteRoutesJob?.cancel()
+    favoriteRoutesJob = viewModelScope.launch(Dispatchers.IO) {
+        delay(FAVORITE_ROUTES_QUIET_MS)
+        if (repository.prepareRoutesFromSavedTimetable(lines)) favoriteRoutesPreparedKey = key
     }
 }
 
