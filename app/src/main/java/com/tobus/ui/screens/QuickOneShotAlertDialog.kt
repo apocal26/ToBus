@@ -1113,7 +1113,9 @@ internal fun QuickOneShotAlertDialog(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            ExactAlarmHint()
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Primary confirm CTA
             val confirmInt = remember { MutableInteractionSource() }

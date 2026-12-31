@@ -82,9 +82,7 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
-import com.tobus.notifications.StopArrivalAlertScheduler
 import com.tobus.notifications.StopArrivalLiveNotifier
-import com.tobus.notifications.StopArrivalLiveTrackingService
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.GlassBand
@@ -167,23 +165,13 @@ fun StopArrivalAlertsScreen(
     var canPostPromoted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context))
     }
-    var canScheduleExactAlarms by remember {
-        mutableStateOf(StopArrivalLiveNotifier.canScheduleExactAlarms(context))
-    }
+    val canScheduleExactAlarms by rememberCanScheduleExactAlarms()
 
-    // Re-check Android 16+ Live Updates & Exact Alarm toggles whenever user returns from System Settings
+    // Re-check Android 16+ Live Updates toggle whenever user returns from System Settings
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 canPostPromoted = StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context)
-                val nowExact = StopArrivalLiveNotifier.canScheduleExactAlarms(context)
-                if (nowExact != canScheduleExactAlarms) {
-                    canScheduleExactAlarms = nowExact
-                    if (nowExact) {
-                        StopArrivalLiveTrackingService.resetBackgroundStartThrottle()
-                        StopArrivalAlertScheduler.syncSchedule(context)
-                    }
-                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
