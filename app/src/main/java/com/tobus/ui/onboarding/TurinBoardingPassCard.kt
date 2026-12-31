@@ -1713,11 +1713,11 @@ private fun cardRoadHeight(isCompact: Boolean): Dp = if (isCompact) 66.dp else 7
 
 /** Vehicles that stay on the road, and the space between them: closer or more of them read as one long tram. */
 private const val ROAD_VEHICLES = 2
-private const val ROAD_GAP = 26f
+internal const val ROAD_GAP = 26f
 
 /** One vehicle on the road. Positions are how far its front is from the right edge, in units of the drawing. */
 @Stable
-private class CardRoadVehicle(val code: String, start: Float) {
+internal class CardRoadVehicle(val code: String, start: Float) {
     val kind = LeadVehicleModel.kindOf(code)
     val label = if (kind == LeadVehicle.METRO) "M" else lineDisplayName(code)
     val length = kind.roadLength()
@@ -1726,6 +1726,9 @@ private class CardRoadVehicle(val code: String, start: Float) {
     /** Softer than the wheels: what it lags behind them is the lean of the body. */
     val body = Animatable(start)
     var isLeaving = false
+
+    /** While leaving: on along the road, or back where it came from. */
+    var leavesAhead = false
     var job: Job? = null
 
     suspend fun driveTo(target: Float) = coroutineScope {
@@ -1741,7 +1744,7 @@ private class CardRoadVehicle(val code: String, start: Float) {
 
 private val LeavingEasing = CubicBezierEasing(0.35f, 0f, 0.85f, 0.9f)
 
-private fun LeadVehicle.roadLength(): Float = when (this) {
+internal fun LeadVehicle.roadLength(): Float = when (this) {
     LeadVehicle.BUS -> 47f
     LeadVehicle.TRAM -> 57f
     LeadVehicle.METRO -> 61f
@@ -1753,8 +1756,13 @@ internal fun cardRoadStops(lengths: List<Float>, gap: Float): List<Float> {
     return lengths.asReversed().map { length -> (back + length).also { back = it + gap } }.asReversed()
 }
 
-/** Who is on the road. Outside composition, so that who is leaving finishes its way while the next one comes in. */
-private class CardRoad(private val scope: CoroutineScope) {
+/**
+ * Who is on the road. Outside composition, so that who is leaving finishes its way while the next one comes in.
+ *
+ * The queue never changes order, because nobody can overtake on one road: who is at the head leaves ahead, who has someone in
+ * front backs out where it came from. Until 31/12/2026 the last line, taken away, drove through the two in front of it.
+ */
+internal class CardRoad(private val scope: CoroutineScope) {
     val vehicles = mutableStateListOf<CardRoadVehicle>()
 
     fun show(codes: List<String>, roadLength: Float, isReducedMotion: Boolean) {
@@ -1765,38 +1773,42 @@ private class CardRoad(private val scope: CoroutineScope) {
             codes.forEachIndexed { i, code -> vehicles += CardRoadVehicle(code, stops[i]) }
             return
         }
-        val beyondRight = -12f
-        fun beyondLeft(vehicle: CardRoadVehicle) = roadLength + vehicle.length + 30f
-        val before = vehicles.filterNot { it.isLeaving }.map { it.code }
-        val isAdding = codes.any { it !in before }
+        // As far as the one in front moves on: they come in and back out together, always at the same distance
+        val beyondRight = -ROAD_GAP
+        fun beyondLeft(length: Float) = roadLength + length + 30f
+        // By place on the road, the head first: the list is in the order they were made
+        val before = vehicles.filterNot { it.isLeaving }.sortedByDescending { it.wheels.value }.map { it.code }
         var isRoadBusy = false
         vehicles.filter { it.code !in codes && !it.isLeaving }.forEach { vehicle ->
+            val hasSomeoneInFront = before.takeWhile { it != vehicle.code }.any { it in codes }
             vehicle.isLeaving = true
-            // On along the road, unless someone who stays is in front of it: then back where it came from
-            val isLast = before.last() == vehicle.code && before.size > 1
-            val goesOn = isAdding || !isLast
-            isRoadBusy = isRoadBusy || goesOn
+            vehicle.leavesAhead = !hasSomeoneInFront
+            isRoadBusy = isRoadBusy || vehicle.leavesAhead
             vehicle.job?.cancel()
             vehicle.job = scope.launch {
-                vehicle.driveAway(if (goesOn) beyondLeft(vehicle) else beyondRight)
+                if (hasSomeoneInFront) vehicle.driveTo(beyondRight) else vehicle.driveAway(beyondLeft(vehicle.length))
                 vehicles.remove(vehicle)
             }
         }
+        val leavingAhead = vehicles.filter { it.isLeaving && it.leavesAhead }
         var arriving = 0
         codes.forEachIndexed { i, code ->
-            val known = vehicles.find { it.code == code }
-            // Comes back from ahead when the one behind it never left
-            val fromLeft = known == null && codes.drop(i + 1).any { it in before }
-            val vehicle = known ?: CardRoadVehicle(code, beyondRight).also { vehicles += it }
+            // Its place is in front of someone who never left
+            val isAhead = codes.drop(i + 1).any { it in before }
+            // One that is leaving turns back only if its place is on the side where it is going
+            val known = vehicles.find { it.code == code && (!it.isLeaving || it.leavesAhead == isAhead) }
+            val fromLeft = known == null && isAhead
+            val vehicle = known ?: CardRoadVehicle(code, if (isAhead) beyondLeft(LeadVehicleModel.kindOf(code).roadLength()) else beyondRight).also { vehicles += it }
             val wait = (if (isRoadBusy) 200L else 0L) + if (known == null && !fromLeft) 90L + 260L * arriving++ else 0L
             vehicle.isLeaving = false
             vehicle.job?.cancel()
             vehicle.job = scope.launch {
                 if (fromLeft) {
-                    vehicle.wheels.snapTo(beyondLeft(vehicle))
-                    vehicle.body.snapTo(beyondLeft(vehicle))
+                    // Not against who is going out on that side
+                    leavingAhead.forEach { it.job?.join() }
+                } else {
+                    delay(wait)
                 }
-                delay(wait)
                 vehicle.driveTo(stops[i])
             }
         }
