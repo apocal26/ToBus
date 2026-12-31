@@ -220,7 +220,7 @@ class FullAuditUiRegressionTest {
             ToBusTheme {
                 GttAlertsDialog(
                     selectedLine = "4",
-                    favoriteLines = listOf("4", "15"),
+                    favoriteLines = listOf("4"),
                     lineAlerts = alerts.take(1),
                     allAlerts = alerts,
                     onDismiss = { dismissed = true },
@@ -229,9 +229,12 @@ class FullAuditUiRegressionTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("alerts_scope_active_line").assertIsDisplayed().performClick()
+        // It opens on what the bell counts; the notices of the other lines are in the second tab
+        composeRule.onNodeWithText("Manifestazione", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("alerts_scope_all").assertIsDisplayed().performClick()
         composeRule.mainClock.advanceTimeBy(300L)
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Manifestazione", substring = true).assertExists()
 
         composeRule.onNodeWithTag("close_alerts_dialog_button").assertIsDisplayed().performClick()
         composeRule.mainClock.advanceTimeBy(400L)
@@ -281,12 +284,6 @@ class FullAuditUiRegressionTest {
         composeRule.onNodeWithTag("alerts_long_running_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Linea 68 deviata").assertDoesNotExist()
-
-        composeRule.onNodeWithTag("alerts_scope_active_line").performClick()
-        composeRule.mainClock.advanceTimeBy(600L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Linea 68 deviata").assertIsDisplayed()
-        composeRule.onNodeWithText("Linea 6 deviata").assertDoesNotExist()
     }
 
     @Test

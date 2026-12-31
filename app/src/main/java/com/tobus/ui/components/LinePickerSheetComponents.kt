@@ -113,7 +113,7 @@ private val InactiveTileBorder: Color
     @Composable @ReadOnlyComposable get() =
         if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f) else RawInactiveTileBorder
 
-private val PickerSliderBrush = Brush.verticalGradient(
+internal val PickerSliderBrush = Brush.verticalGradient(
     colors = listOf(GlassSliderTop, GlassSliderMid, GlassSliderBottom),
 )
 private val PickerSliderRimBrush = liquidGlassRimBrush(

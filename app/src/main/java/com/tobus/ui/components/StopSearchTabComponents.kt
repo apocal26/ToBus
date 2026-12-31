@@ -556,7 +556,7 @@ private fun StopSearchFilterBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "filter_all") {
-            StopFilterGlassChip(
+            FilterGlassChip(
                 label = tr("Tutte", "All"),
                 icon = null,
                 selected = activeFilter == StopSearchFilterMode.ALL,
@@ -568,7 +568,7 @@ private fun StopSearchFilterBar(
         // Second, never last: it is the most used one and at the end of the row it was cut off
         if (hasUserLocation) {
             item(key = "filter_nearby") {
-                StopFilterGlassChip(
+                FilterGlassChip(
                     label = tr("Più vicine", "Nearest"),
                     icon = Icons.Rounded.Place,
                     selected = activeFilter == StopSearchFilterMode.NEARBY,
@@ -587,7 +587,7 @@ private fun StopSearchFilterBar(
             }
         } else if (onRequestUserLocation != null) {
             item(key = "filter_enable_location") {
-                StopFilterGlassChip(
+                FilterGlassChip(
                     label = tr("Vicino a me", "Near me"),
                     icon = ToBusIcons.MyLocation,
                     selected = false,
@@ -599,7 +599,7 @@ private fun StopSearchFilterBar(
         }
         if (cleanLine.isNotEmpty()) {
             item(key = "filter_active_line") {
-                StopFilterGlassChip(
+                FilterGlassChip(
                     label = if (cleanLine.equals("METRO", ignoreCase = true) || cleanLine.equals("M1", ignoreCase = true)) {
                         tr("Solo $cleanLine", "$cleanLine only")
                     } else {
@@ -623,7 +623,7 @@ private fun StopSearchFilterBar(
         }
         if (hasFavoriteLines) {
             item(key = "filter_fav_lines") {
-                StopFilterGlassChip(
+                FilterGlassChip(
                     label = tr("Le mie linee", "My lines"),
                     icon = Icons.Rounded.Star,
                     selected = activeFilter == StopSearchFilterMode.FAVORITE_LINES,
@@ -645,13 +645,14 @@ private fun StopSearchFilterBar(
 }
 
 @Composable
-private fun StopFilterGlassChip(
+internal fun FilterGlassChip(
     label: String,
     icon: ImageVector?,
     selected: Boolean,
     accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconTint: Color? = null,
 ) {
     val view = LocalView.current
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -708,7 +709,7 @@ private fun StopFilterGlassChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = contentColor,
+                tint = iconTint ?: contentColor,
                 modifier = Modifier.size(15.dp),
             )
         }

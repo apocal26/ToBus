@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.R
+import com.tobus.data.model.OrganizedServiceAlerts
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
@@ -84,6 +85,7 @@ import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.tr
 import com.tobus.data.network.AppNotice
 import com.tobus.ui.components.AppNoticeCard
+import com.tobus.ui.components.FilterGlassChip
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.GlassShimmerBox
@@ -108,17 +110,15 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.visualStyle
 import java.util.Locale
 
+/** [MINE] is what the bell counts: the line on screen, the favourites, the whole network. */
 internal enum class AlertsScopeFilter {
+    MINE,
     ALL,
-    ACTIVE_LINE,
-    FAVORITES,
-    NETWORK_WIDE,
 }
 
 internal data class AlertsScopeOption(
     val scope: AlertsScopeFilter,
-    val fullLabel: String,
-    val compactLabel: String,
+    val label: String,
     val count: Int,
     val accent: Color,
     val testTag: String,
@@ -131,13 +131,11 @@ internal data class AlertsViewportKey(
 )
 
 /**
- * Optically centered Liquid Glass modal displaying deduplicated GTT service alerts.
- * Matches the app's design language across inspector cards, sheets, and segmented controls:
- * - Signature [AccentIconBadge] + ghost action buttons + hairline divider.
- * - Single elastic sliding Liquid Glass scope control ([AlertsSlidingScopeBar]) using [com.tobus.ui.glass.glassSpring].
- * - Slim recessed search pill + quiet borderless dot category filters.
- * - Locked modal geometry across scope/filter switches, clean crossfade transitions, subtle edge fade,
- *   and accent scrollbar thumb.
+ * GTT's public notices, made of the same pieces as the lines and stops picker: two tabs, chips, group headings, rows.
+ *
+ * It had four tabs, a search field and a row of categories, each with its numbers, above everybody's thirty notices
+ * (31/12/2026): what matters to who opens it was below the controls. Now it opens on "Your lines", without controls; search
+ * and categories are in "All", where there is something to look for.
  */
 @Composable
 internal fun GttAlertsDialog(
@@ -189,35 +187,16 @@ internal fun GttAlertsDialog(
         longRunningAlerts.filter { ServiceAlertOrganizer.matchesLine(it, normalizedSelected) }
     }
 
-    val allFavoritesCount = remember(deduplicatedAll, favoriteSet) {
-        if (favoriteSet.isEmpty()) 0
-        else deduplicatedAll.count { alert ->
-            favoriteSet.any { fav -> ServiceAlertOrganizer.matchesLine(alert, fav) }
-        }
-    }
+    val mineCount = organized.selectedLineAlerts.size + organized.favoriteLineAlerts.size + organized.networkWideAlerts.size
+    // Without a line of one's own, or when no notice is about other lines, the two tabs would be the same list
+    val hasTabs = (normalizedSelected.isNotEmpty() || favoriteSet.isNotEmpty()) && organized.otherLineAlerts.isNotEmpty()
 
-    var scopeFilter by rememberSaveable { mutableStateOf(AlertsScopeFilter.ALL) }
+    var scopeFilter by rememberSaveable { mutableStateOf(AlertsScopeFilter.MINE) }
     var selectedCategory by rememberSaveable { mutableStateOf<ServiceAlertCategory?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val openAlerts = rememberOpenAlerts()
 
-    val effectiveScope = when {
-        scopeFilter == AlertsScopeFilter.ACTIVE_LINE && normalizedSelected.isEmpty() -> AlertsScopeFilter.ALL
-        scopeFilter == AlertsScopeFilter.FAVORITES && favoriteSet.isEmpty() -> AlertsScopeFilter.ALL
-        scopeFilter == AlertsScopeFilter.NETWORK_WIDE && organized.networkWideAlerts.isEmpty() -> AlertsScopeFilter.ALL
-        else -> scopeFilter
-    }
-
-    val scopeAlerts = remember(effectiveScope, organized, deduplicatedAll, favoriteSet) {
-        when (effectiveScope) {
-            AlertsScopeFilter.ALL -> organized.allOrdered
-            AlertsScopeFilter.ACTIVE_LINE -> organized.selectedLineAlerts
-            AlertsScopeFilter.FAVORITES -> deduplicatedAll.filter { alert ->
-                favoriteSet.any { fav -> ServiceAlertOrganizer.matchesLine(alert, fav) }
-            }
-            AlertsScopeFilter.NETWORK_WIDE -> organized.networkWideAlerts
-        }
-    }
+    val effectiveScope = if (hasTabs) scopeFilter else AlertsScopeFilter.ALL
 
     val categoryByAlert = remember(deduplicatedAll) {
         HashMap<ServiceAlertInfo, ServiceAlertCategory>(deduplicatedAll.size * 2).apply {
@@ -227,9 +206,9 @@ internal fun GttAlertsDialog(
         }
     }
 
-    val categoryCounts = remember(scopeAlerts, categoryByAlert) {
+    val categoryCounts = remember(deduplicatedAll, categoryByAlert) {
         val rawCounts = HashMap<ServiceAlertCategory, Int>(ServiceAlertCategory.entries.size * 2)
-        for (alert in scopeAlerts) {
+        for (alert in deduplicatedAll) {
             val cat = categoryByAlert[alert] ?: alert.classifyCategory()
             rawCounts[cat] = (rawCounts[cat] ?: 0) + 1
         }
@@ -240,10 +219,12 @@ internal fun GttAlertsDialog(
         }
         ordered
     }
-    val effectiveCategory = selectedCategory?.takeIf { (categoryCounts[it] ?: 0) > 0 }
+    // Chosen in "All", where they can be seen: they never hide a notice of the other tab
+    val effectiveCategory = selectedCategory?.takeIf { effectiveScope == AlertsScopeFilter.ALL && (categoryCounts[it] ?: 0) > 0 }
+    val effectiveQuery = if (effectiveScope == AlertsScopeFilter.ALL) searchQuery else ""
 
-    val normalizedQuery = remember(searchQuery) { ServiceAlertOrganizer.normalizeForMatch(searchQuery) }
-    val rawQueryUpper = remember(searchQuery) { searchQuery.trim().uppercase(Locale.ROOT) }
+    val normalizedQuery = remember(effectiveQuery) { ServiceAlertOrganizer.normalizeForMatch(effectiveQuery) }
+    val rawQueryUpper = remember(effectiveQuery) { effectiveQuery.trim().uppercase(Locale.ROOT) }
 
     fun matchesAlert(
         alert: ServiceAlertInfo,
@@ -267,26 +248,13 @@ internal fun GttAlertsDialog(
             ServiceAlertOrganizer.normalizeForMatch(alert.descriptionText).contains(normalizedQuery)
     }
 
-    val hasAnyVisible = remember(
-        effectiveScope,
-        effectiveCategory,
-        organized,
-        scopeAlerts,
-        lineLongRunning,
-        normalizedQuery,
-        rawQueryUpper,
-    ) {
-        val showsLongRunning = effectiveScope == AlertsScopeFilter.ALL || effectiveScope == AlertsScopeFilter.ACTIVE_LINE
-        if (showsLongRunning && lineLongRunning.any { matchesAlert(it, effectiveCategory) }) {
-            true
-        } else if (effectiveScope == AlertsScopeFilter.ALL) {
-            organized.selectedLineAlerts.any { matchesAlert(it, effectiveCategory) } ||
-                organized.favoriteLineAlerts.any { matchesAlert(it, effectiveCategory) } ||
-                organized.networkWideAlerts.any { matchesAlert(it, effectiveCategory) } ||
-                organized.otherLineAlerts.any { matchesAlert(it, effectiveCategory) }
-        } else {
-            scopeAlerts.any { matchesAlert(it, effectiveCategory) }
-        }
+    val hasAnyVisible = remember(effectiveScope, effectiveCategory, organized, lineLongRunning, normalizedQuery, rawQueryUpper) {
+        fun List<ServiceAlertInfo>.hasMatch() = any { matchesAlert(it, effectiveCategory) }
+        lineLongRunning.hasMatch() ||
+            organized.selectedLineAlerts.hasMatch() ||
+            organized.favoriteLineAlerts.hasMatch() ||
+            organized.networkWideAlerts.hasMatch() ||
+            (effectiveScope == AlertsScopeFilter.ALL && organized.otherLineAlerts.hasMatch())
     }
 
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -301,68 +269,23 @@ internal fun GttAlertsDialog(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val headerAccent = highestHeaderStyle?.accent ?: secondaryAccent
-    val headerSubtitleColor = highestHeaderStyle?.softText ?: TextSubtitle
 
-    val scopeOptions = remember(
-        deduplicatedAll.size,
-        normalizedSelected,
-        organized.selectedLineAlerts.size,
-        favoriteSet.size,
-        allFavoritesCount,
-        organized.networkWideAlerts.size,
-        primaryAccent,
-        secondaryAccent,
-        highestHeaderStyle,
-    ) {
-        buildList {
-            add(
-                AlertsScopeOption(
-                    scope = AlertsScopeFilter.ALL,
-                    fullLabel = tr("Tutti", "All"),
-                    compactLabel = tr("Tutti", "All"),
-                    count = deduplicatedAll.size,
-                    accent = highestHeaderStyle?.accent ?: primaryAccent,
-                    testTag = "alerts_scope_all",
-                ),
-            )
-            if (normalizedSelected.isNotEmpty()) {
-                add(
-                    AlertsScopeOption(
-                        scope = AlertsScopeFilter.ACTIVE_LINE,
-                        fullLabel = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
-                        compactLabel = "L. ${lineDisplayName(normalizedSelected)}",
-                        count = organized.selectedLineAlerts.size,
-                        accent = highestHeaderStyle?.accent ?: primaryAccent,
-                        testTag = "alerts_scope_active_line",
-                    ),
-                )
-            }
-            if (favoriteSet.isNotEmpty()) {
-                add(
-                    AlertsScopeOption(
-                        scope = AlertsScopeFilter.FAVORITES,
-                        fullLabel = tr("Preferite", "Favorites"),
-                        compactLabel = tr("Pref", "Fav"),
-                        count = allFavoritesCount,
-                        accent = primaryAccent,
-                        testTag = "alerts_scope_favorites",
-                    ),
-                )
-            }
-            if (organized.networkWideAlerts.isNotEmpty()) {
-                add(
-                    AlertsScopeOption(
-                        scope = AlertsScopeFilter.NETWORK_WIDE,
-                        fullLabel = tr("Rete", "Network"),
-                        compactLabel = tr("Rete", "Net"),
-                        count = organized.networkWideAlerts.size,
-                        accent = secondaryAccent,
-                        testTag = "alerts_scope_network",
-                    ),
-                )
-            }
-        }
-    }
+    val scopeOptions = listOf(
+        AlertsScopeOption(
+            scope = AlertsScopeFilter.MINE,
+            label = tr("Le tue linee", "Your lines"),
+            count = mineCount,
+            accent = primaryAccent,
+            testTag = "alerts_scope_mine",
+        ),
+        AlertsScopeOption(
+            scope = AlertsScopeFilter.ALL,
+            label = tr("Tutti", "All"),
+            count = deduplicatedAll.size,
+            accent = secondaryAccent,
+            testTag = "alerts_scope_all",
+        ),
+    )
 
     // After a failed reading, "Riprova" keeps the message with its light on amber: the window used to jump to full height and back
     var wasRefreshing by remember { mutableStateOf(false) }
@@ -377,7 +300,6 @@ internal fun GttAlertsDialog(
 
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = headerAccent,
         maxWidth = 540.dp,
         maxHeightFraction = 0.84f,
         fillMaxHeight = shouldFillModalHeight,
@@ -417,21 +339,13 @@ internal fun GttAlertsDialog(
                         tr("Avvisi non disponibili", "Alerts unavailable")
                     deduplicatedAll.isEmpty() ->
                         tr("Nessun avviso attivo o nei prossimi 7 gg", "No active or 7-day alerts")
-                    else -> buildList {
-                        if (organized.selectedLineAlerts.isNotEmpty()) {
-                            add("${organized.selectedLineAlerts.size} ${tr("su Linea", "on Line")} $normalizedSelected")
-                        }
-                        if (organized.networkWideAlerts.isNotEmpty()) {
-                            add("${organized.networkWideAlerts.size} ${tr("rete", "network")}")
-                        }
-                        add("${deduplicatedAll.size} ${tr("attivi", "active")}")
-                    }.joinToString(" · ")
+                    else -> tr("In corso e dei prossimi 7 giorni", "Now and in the next 7 days")
                 }
                 Text(
                     text = subtitleText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = headerSubtitleColor.copy(alpha = 0.88f),
-                    maxLines = 1,
+                    color = TextSubtitle,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -566,25 +480,13 @@ internal fun GttAlertsDialog(
                 }
 
                 else -> {
-                    // Snapshot last multi-category map so collapsing AnimatedVisibility never snaps empty mid-exit
-                    var lastMultiCategoryCounts by remember { mutableStateOf(categoryCounts) }
-                    if (categoryCounts.size >= 2) {
-                        lastMultiCategoryCounts = categoryCounts
-                    }
-                    val displayedCategoryCounts = if (categoryCounts.size >= 2) {
-                        categoryCounts
-                    } else {
-                        lastMultiCategoryCounts
-                    }
-
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // 2. Controls Cluster: Single Elastic Sliding Glass Scope Bar + Slim Search + Quiet Dot Filters
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 12.dp, bottom = 6.dp),
                         ) {
-                            if (scopeOptions.size >= 2) {
+                            if (hasTabs) {
                                 AlertsSlidingScopeBar(
                                     options = scopeOptions,
                                     selectedScope = effectiveScope,
@@ -599,20 +501,8 @@ internal fun GttAlertsDialog(
                                 )
                             }
 
-                            if (deduplicatedAll.size >= 6 || searchQuery.isNotEmpty()) {
-                                if (scopeOptions.size >= 2) {
-                                    Spacer(modifier = Modifier.height(9.dp))
-                                }
-                                AlertsSearchBar(
-                                    query = searchQuery,
-                                    onQueryChange = { searchQuery = it },
-                                    modifier = Modifier.padding(horizontal = 18.dp),
-                                )
-                            }
-
-                            // Spacer lives inside AnimatedVisibility so vertical collapse glides smoothly down to 0px
                             AnimatedVisibility(
-                                visible = categoryCounts.size >= 2,
+                                visible = effectiveScope == AlertsScopeFilter.ALL && deduplicatedAll.size >= 6,
                                 enter = if (isReducedMotion) {
                                     EnterTransition.None
                                 } else {
@@ -645,12 +535,16 @@ internal fun GttAlertsDialog(
                                             shrinkTowards = Alignment.Top,
                                         )
                                 },
-                                label = "alerts_category_strip_visibility",
+                                label = "alerts_tools_visibility",
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    if (scopeOptions.size >= 2 || deduplicatedAll.size >= 6 || searchQuery.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(9.dp))
-                                    }
+                                    if (hasTabs) Spacer(modifier = Modifier.height(10.dp))
+                                    AlertsSearchBar(
+                                        query = searchQuery,
+                                        onQueryChange = { searchQuery = it },
+                                        modifier = Modifier.padding(horizontal = 18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     val categoryListState = rememberLazyListState()
                                     val isCategoriesRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                                     val canCatScrollBackState = remember(categoryListState) {
@@ -710,40 +604,35 @@ internal fun GttAlertsDialog(
                                                 },
                                             ),
                                         contentPadding = PaddingValues(start = 18.dp, end = 20.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         item(key = "cat_all") {
-                                            AlertCategoryDotFilter(
-                                                label = tr("Tutte", "All"),
-                                                count = null,
-                                                dotColor = null,
+                                            FilterGlassChip(
+                                                label = tr("Tutti", "All"),
+                                                icon = null,
                                                 selected = effectiveCategory == null,
-                                                accent = secondaryAccent,
+                                                accentColor = secondaryAccent,
                                                 onClick = {
                                                     focusManager.clearFocus()
-                                                    if (selectedCategory != null) {
-                                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                                        selectedCategory = null
-                                                    }
+                                                    selectedCategory = null
                                                 },
-                                                testTag = "alerts_cat_all",
+                                                modifier = Modifier.testTag("alerts_cat_all"),
                                             )
                                         }
-                                        items(displayedCategoryCounts.entries.toList(), key = { it.key.id }) { (category, count) ->
+                                        items(categoryCounts.keys.toList(), key = { it.id }) { category ->
                                             val style = category.visualStyle(isDarkSurface = isDarkSurface)
-                                            AlertCategoryDotFilter(
+                                            FilterGlassChip(
                                                 label = category.label,
-                                                count = count,
-                                                dotColor = style.accent,
+                                                icon = style.icon,
                                                 selected = effectiveCategory == category,
-                                                accent = style.accent,
+                                                accentColor = style.softText,
                                                 onClick = {
                                                     focusManager.clearFocus()
-                                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
                                                     selectedCategory = if (effectiveCategory == category) null else category
                                                 },
-                                                testTag = "alerts_cat_${category.id}",
+                                                modifier = Modifier.testTag("alerts_cat_${category.id}"),
+                                                iconTint = style.softText,
                                             )
                                         }
                                     }
@@ -818,15 +707,15 @@ internal fun GttAlertsDialog(
                                         Text(
                                             text = if (normalizedQuery.isNotEmpty()) {
                                                 tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
-                                            } else if (target.scope == AlertsScopeFilter.ACTIVE_LINE) {
-                                                tr("Nessun avviso specifico attivo per la Linea ${lineDisplayName(normalizedSelected)}.", "No specific active alerts for Line ${lineDisplayName(normalizedSelected)}.")
+                                            } else if (target.scope == AlertsScopeFilter.MINE) {
+                                                tr("Nessun avviso sulle tue linee.", "No alerts on your lines.")
                                             } else {
                                                 tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = TextBody,
                                         )
-                                        if (target.scope != AlertsScopeFilter.ALL || target.category != null || searchQuery.isNotEmpty()) {
+                                        run {
                                             val resetInt = remember { MutableInteractionSource() }
                                             val resetShape = RoundedCornerShape(999.dp)
                                             Box(
@@ -868,76 +757,17 @@ internal fun GttAlertsDialog(
                                     }
                                 }
                             } else {
-                                // Compute only the lists needed by `target.scope` so first-open and scope switches stay light
-                                val targetSelected = remember(target.scope, target.category, organized.selectedLineAlerts, normalizedQuery, rawQueryUpper) {
-                                    if (target.scope == AlertsScopeFilter.ALL) {
-                                        organized.selectedLineAlerts.filter { matchesAlert(it, target.category) }
-                                    } else {
-                                        emptyList()
-                                    }
+                                fun shown(alerts: List<ServiceAlertInfo>) = alerts.filter { matchesAlert(it, target.category) }
+                                val lists = remember(target, organized, lineLongRunning, normalizedQuery, rawQueryUpper) {
+                                    OrganizedServiceAlerts(
+                                        selectedLineAlerts = shown(organized.selectedLineAlerts),
+                                        favoriteLineAlerts = shown(organized.favoriteLineAlerts),
+                                        networkWideAlerts = shown(organized.networkWideAlerts),
+                                        otherLineAlerts = if (target.scope == AlertsScopeFilter.ALL) shown(organized.otherLineAlerts) else emptyList(),
+                                    )
                                 }
-                                val targetFavorites = remember(target.scope, target.category, organized.favoriteLineAlerts, normalizedQuery, rawQueryUpper) {
-                                    if (target.scope == AlertsScopeFilter.ALL) {
-                                        organized.favoriteLineAlerts.filter { matchesAlert(it, target.category) }
-                                    } else {
-                                        emptyList()
-                                    }
-                                }
-                                val targetNetwork = remember(target.scope, target.category, organized.networkWideAlerts, normalizedQuery, rawQueryUpper) {
-                                    if (target.scope == AlertsScopeFilter.ALL) {
-                                        organized.networkWideAlerts.filter { matchesAlert(it, target.category) }
-                                    } else {
-                                        emptyList()
-                                    }
-                                }
-                                val targetOther = remember(target.scope, target.category, organized.otherLineAlerts, normalizedQuery, rawQueryUpper) {
-                                    if (target.scope == AlertsScopeFilter.ALL) {
-                                        organized.otherLineAlerts.filter { matchesAlert(it, target.category) }
-                                    } else {
-                                        emptyList()
-                                    }
-                                }
-                                val targetScopedFlat = remember(
-                                    target.scope,
-                                    target.category,
-                                    organized,
-                                    deduplicatedAll,
-                                    favoriteSet,
-                                    normalizedQuery,
-                                    rawQueryUpper,
-                                ) {
-                                    if (target.scope == AlertsScopeFilter.ALL) {
-                                        emptyList()
-                                    } else {
-                                        val base = when (target.scope) {
-                                            AlertsScopeFilter.ALL -> organized.allOrdered
-                                            AlertsScopeFilter.ACTIVE_LINE -> organized.selectedLineAlerts
-                                            AlertsScopeFilter.FAVORITES -> deduplicatedAll.filter { alert ->
-                                                favoriteSet.any { fav -> ServiceAlertOrganizer.matchesLine(alert, fav) }
-                                            }
-                                            AlertsScopeFilter.NETWORK_WIDE -> organized.networkWideAlerts
-                                        }
-                                        base.filter { matchesAlert(it, target.category) }
-                                    }
-                                }
-
-                                val targetLongRunning = remember(
-                                    target.scope,
-                                    target.category,
-                                    lineLongRunning,
-                                    normalizedQuery,
-                                    rawQueryUpper,
-                                ) {
-                                    when (target.scope) {
-                                        AlertsScopeFilter.ALL, AlertsScopeFilter.ACTIVE_LINE ->
-                                            lineLongRunning.filter { matchesAlert(it, target.category) }
-                                        else -> emptyList()
-                                    }
-                                }
-                                // Folded among all alerts, open when the user asks for this line
-                                var longRunningExpanded by rememberSaveable(target.scope, normalizedSelected) {
-                                    mutableStateOf(target.scope == AlertsScopeFilter.ACTIVE_LINE)
-                                }
+                                val targetLongRunning = remember(target, lineLongRunning, normalizedQuery, rawQueryUpper) { shown(lineLongRunning) }
+                                var longRunningExpanded by rememberSaveable(normalizedSelected) { mutableStateOf(false) }
 
                                 // Fresh LazyListState per scope/category guarantees every switch opens cleanly at index 0
                                 val listState = rememberLazyListState()
@@ -1000,7 +830,7 @@ internal fun GttAlertsDialog(
                                                     cornerRadius = radius,
                                                 )
                                                 drawRoundRect(
-                                                    color = headerAccent.copy(alpha = 0.62f),
+                                                    color = secondaryAccent.copy(alpha = 0.62f),
                                                     topLeft = Offset(barX, thumbY),
                                                     size = Size(barWidth, thumbHeight),
                                                     cornerRadius = radius,
@@ -1008,7 +838,6 @@ internal fun GttAlertsDialog(
                                             }
                                         },
                                 ) {
-                                    val otherSectionAccent = TextSubtitle
                                     CompositionLocalProvider(LocalOpenAlerts provides openAlerts) {
                                         LazyColumn(
                                             state = listState,
@@ -1019,110 +848,62 @@ internal fun GttAlertsDialog(
                                             if (appNotice != null) {
                                                 item(key = "app_notice") { AppNoticeCard(appNotice, Modifier.padding(bottom = 6.dp)) }
                                             }
-                                            if (target.scope == AlertsScopeFilter.ALL) {
-                                                var isFirstSection = true
-                                                if (targetSelected.isNotEmpty()) {
-                                                    alertSectionBlock(
-                                                        sectionKey = "sec_active",
-                                                        title = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
-                                                        countLabel = tr("Linea attiva", "Active line"),
-                                                        accent = highestHeaderStyle?.accent ?: secondaryAccent,
-                                                        alerts = targetSelected,
-                                                        selectedLine = normalizedSelected,
-                                                        favoriteSet = favoriteSet,
-                                                        nowSec = nowSec,
-                                                        highlightForLine = true,
-                                                        showNetworkBadgeOnCards = false,
-                                                        isFirstSection = isFirstSection,
-                                                        categoryByAlert = categoryByAlert,
-                                                    )
-                                                    isFirstSection = false
-                                                }
-                                                if (targetLongRunning.isNotEmpty()) isFirstSection = false
-                                                longRunningAlertsBlock(
-                                                    alerts = targetLongRunning,
-                                                    expanded = longRunningExpanded,
-                                                    onToggle = { longRunningExpanded = !longRunningExpanded },
-                                                    selectedLine = normalizedSelected,
-                                                    favoriteSet = favoriteSet,
-                                                    nowSec = nowSec,
-                                                )
-                                                if (targetFavorites.isNotEmpty()) {
-                                                    alertSectionBlock(
-                                                        sectionKey = "sec_favorites",
-                                                        title = tr("Linee preferite", "Favorite lines"),
-                                                        countLabel = "${targetFavorites.size}",
-                                                        accent = primaryAccent,
-                                                        alerts = targetFavorites,
-                                                        selectedLine = normalizedSelected,
-                                                        favoriteSet = favoriteSet,
-                                                        nowSec = nowSec,
-                                                        highlightForLine = false,
-                                                        showNetworkBadgeOnCards = false,
-                                                        isFirstSection = isFirstSection,
-                                                        categoryByAlert = categoryByAlert,
-                                                    )
-                                                    isFirstSection = false
-                                                }
-                                                if (targetNetwork.isNotEmpty()) {
-                                                    alertSectionBlock(
-                                                        sectionKey = "sec_network",
-                                                        title = tr("Tutta la rete GTT", "Entire GTT network"),
-                                                        countLabel = "${targetNetwork.size}",
-                                                        accent = secondaryAccent,
-                                                        alerts = targetNetwork,
-                                                        selectedLine = normalizedSelected,
-                                                        favoriteSet = favoriteSet,
-                                                        nowSec = nowSec,
-                                                        highlightForLine = false,
-                                                        showNetworkBadgeOnCards = false,
-                                                        isFirstSection = isFirstSection,
-                                                        categoryByAlert = categoryByAlert,
-                                                    )
-                                                    isFirstSection = false
-                                                }
-                                                if (targetOther.isNotEmpty()) {
-                                                    alertSectionBlock(
-                                                        sectionKey = "sec_other",
-                                                        title = tr("Altre linee", "Other lines"),
-                                                        countLabel = "${targetOther.size}",
-                                                        accent = otherSectionAccent,
-                                                        alerts = targetOther,
-                                                        selectedLine = normalizedSelected,
-                                                        favoriteSet = favoriteSet,
-                                                        nowSec = nowSec,
-                                                        highlightForLine = false,
-                                                        showNetworkBadgeOnCards = false,
-                                                        isFirstSection = isFirstSection,
-                                                        categoryByAlert = categoryByAlert,
-                                                    )
-                                                }
-                                            } else {
-                                                itemsIndexed(
-                                                    items = targetScopedFlat,
-                                                    key = { _, it -> "flat_${it.id}_${it.headerText.hashCode()}" },
-                                                ) { idx, alert ->
-                                                    AlertItemCard(
-                                                        alert = alert,
-                                                        selectedLine = normalizedSelected,
-                                                        favoriteSet = favoriteSet,
-                                                        nowSec = nowSec,
-                                                        highlightForLine = target.scope == AlertsScopeFilter.ACTIVE_LINE,
-                                                        showNetworkBadge = target.scope != AlertsScopeFilter.NETWORK_WIDE,
-                                                        indexInGroup = idx,
-                                                        groupSize = targetScopedFlat.size,
-                                                        precomputedCategory = categoryByAlert[alert],
-                                                    )
-                                                }
-                                                longRunningAlertsBlock(
-                                                    alerts = targetLongRunning,
-                                                    expanded = longRunningExpanded,
-                                                    onToggle = { longRunningExpanded = !longRunningExpanded },
-                                                    selectedLine = normalizedSelected,
-                                                    favoriteSet = favoriteSet,
-                                                    nowSec = nowSec,
-                                                )
-                                            }
+                                            alertSectionBlock(
+                                                sectionKey = "sec_active",
+                                                title = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
+                                                icon = ToBusIcons.DirectionsBus,
+                                                alerts = lists.selectedLineAlerts,
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                                highlightForLine = true,
+                                                isFavorites = false,
+                                                categoryByAlert = categoryByAlert,
+                                            )
+                                            longRunningAlertsBlock(
+                                                alerts = targetLongRunning,
+                                                expanded = longRunningExpanded,
+                                                onToggle = { longRunningExpanded = !longRunningExpanded },
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                            )
+                                            alertSectionBlock(
+                                                sectionKey = "sec_favorites",
+                                                title = tr("Linee preferite", "Favorite lines"),
+                                                icon = Icons.Rounded.Star,
+                                                alerts = lists.favoriteLineAlerts,
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                                highlightForLine = false,
+                                                isFavorites = true,
+                                                categoryByAlert = categoryByAlert,
+                                            )
+                                            alertSectionBlock(
+                                                sectionKey = "sec_network",
+                                                title = tr("Tutta la rete GTT", "Entire GTT network"),
+                                                icon = ToBusIcons.MapRounded,
+                                                alerts = lists.networkWideAlerts,
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                                highlightForLine = false,
+                                                isFavorites = false,
+                                                categoryByAlert = categoryByAlert,
+                                            )
+                                            alertSectionBlock(
+                                                sectionKey = "sec_other",
+                                                title = tr("Altre linee", "Other lines"),
+                                                icon = ToBusIcons.DirectionsBus,
+                                                alerts = lists.otherLineAlerts,
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                                highlightForLine = false,
+                                                isFavorites = false,
+                                                categoryByAlert = categoryByAlert,
+                                            )
                                         }
                                     }
 

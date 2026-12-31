@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,7 +59,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -73,21 +73,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -97,14 +91,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
+import com.tobus.ui.components.LineGroupHeader
+import com.tobus.ui.components.PickerSliderBrush
+import com.tobus.ui.components.RegularTileFill
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LightHapticKind
@@ -113,13 +108,9 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassTactileSpring
-import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.glass.selectedForAccessibility
-import com.tobus.ui.theme.GlassSliderBottom
-import com.tobus.ui.theme.GlassSliderMid
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
@@ -134,23 +125,23 @@ private val EXTRA_BLANK_LINES_REGEX = Regex("\\n{2,}")
 internal fun LazyListScope.alertSectionBlock(
     sectionKey: String,
     title: String,
-    countLabel: String,
-    accent: Color,
+    icon: ImageVector,
     alerts: List<ServiceAlertInfo>,
     selectedLine: String,
     favoriteSet: Set<String>,
     nowSec: Long,
     highlightForLine: Boolean,
-    showNetworkBadgeOnCards: Boolean,
-    isFirstSection: Boolean,
+    isFavorites: Boolean,
     categoryByAlert: Map<ServiceAlertInfo, ServiceAlertCategory> = emptyMap(),
 ) {
+    if (alerts.isEmpty()) return
     item(key = "${sectionKey}_header") {
-        AlertSectionHeader(
+        LineGroupHeader(
             title = title,
-            countLabel = countLabel,
-            accent = accent,
-            topSpacing = if (isFirstSection) 2.dp else 10.dp,
+            icon = icon,
+            detail = "${alerts.size}",
+            isFavorites = isFavorites,
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
     itemsIndexed(
@@ -163,7 +154,6 @@ internal fun LazyListScope.alertSectionBlock(
             favoriteSet = favoriteSet,
             nowSec = nowSec,
             highlightForLine = highlightForLine,
-            showNetworkBadge = showNetworkBadgeOnCards,
             indexInGroup = idx,
             groupSize = alerts.size,
             precomputedCategory = categoryByAlert[alert],
@@ -288,46 +278,7 @@ internal fun LazyListScope.longRunningAlertsBlock(
     }
 }
 
-@Composable
-private fun AlertSectionHeader(
-    title: String,
-    countLabel: String,
-    accent: Color,
-    topSpacing: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = topSpacing, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .background(accent, CircleShape),
-        )
-        Text(
-            text = title.uppercase(Locale.ITALIAN),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-            ),
-            color = if (accent == TextSubtitle) TextSubtitle else accent,
-        )
-        Text(
-            text = "· $countLabel",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextTertiary,
-        )
-    }
-}
-
-/**
- * Elastic Sliding Liquid Glass Scope Selector matching [com.tobus.ui.glass.SlidingGlassSegmentedControl]
- * and [com.tobus.ui.components.LinePickerSheet]'s segmented switcher (zero stacked rounded boxes).
- */
+/** The two tabs, drawn as those of the lines and stops picker; here each has its number. */
 @Composable
 internal fun AlertsSlidingScopeBar(
     options: List<AlertsScopeOption>,
@@ -359,23 +310,22 @@ internal fun AlertsSlidingScopeBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp, max = 42.dp)
+            .height(if (isExpressive) 52.dp else 48.dp)
             .clip(pillShape)
             .then(
                 if (isExpressive) {
-                    Modifier.background(cs.surfaceContainerHighest, pillShape)
+                    Modifier.background(cs.primaryContainer, pillShape)
                 } else {
                     Modifier
-                        .background(LiquidGlassBrushes.TrackSurfaceBrush, pillShape)
+                        .background(RegularTileFill, pillShape)
                         .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
                 },
             )
-            .padding(3.5.dp),
+            .padding(4.dp),
     ) {
         val density = LocalDensity.current
         val slotWidth = maxWidth / options.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        val useCompactLabels = slotWidth < 86.dp
         val drop = rememberSlidingDrop(selectedIndex, options.size)
 
         Box(
@@ -384,14 +334,9 @@ internal fun AlertsSlidingScopeBar(
                 .slidingDrop(
                     state = drop,
                     fills = if (isExpressive) {
-                        listOf(SolidColor(cs.primaryContainer))
+                        listOf(SolidColor(cs.primary))
                     } else {
-                        listOf(
-                            Brush.verticalGradient(
-                                colors = listOf(selectedAccent.copy(alpha = 0.24f), GlassSliderMid, GlassSliderBottom),
-                            ),
-                            LiquidGlassBrushes.PillSpecularSheenBrush,
-                        )
+                        listOf(PickerSliderBrush, LiquidGlassBrushes.PillSpecularSheenBrush)
                     },
                     rim = if (isExpressive) null else indicatorRimBrush,
                     stepPx = slotWidthPx,
@@ -423,7 +368,8 @@ internal fun AlertsSlidingScopeBar(
                 )
                 val labelColor by animateColorAsState(
                     targetValue = when {
-                        isSelected && isExpressive -> cs.onPrimaryContainer
+                        isSelected && isExpressive -> cs.onPrimary
+                        isExpressive -> cs.onPrimaryContainer.copy(alpha = 0.78f)
                         isSelected -> TextPrimary
                         else -> TextSubtitle.copy(alpha = 0.85f)
                     },
@@ -432,7 +378,7 @@ internal fun AlertsSlidingScopeBar(
                 )
                 val countColor by animateColorAsState(
                     targetValue = when {
-                        isSelected && isExpressive -> cs.onPrimaryContainer.copy(alpha = 0.85f)
+                        isExpressive -> labelColor
                         isSelected -> option.accent
                         else -> TextTertiary
                     },
@@ -454,7 +400,7 @@ internal fun AlertsSlidingScopeBar(
                             onClick = { onSelect(option.scope) },
                         )
                         .liquidGlassSpecularPress(interaction, tint = option.accent, pressAlpha = 0.14f, hoverAlpha = 0.06f)
-                        .padding(horizontal = if (useCompactLabels) 2.dp else 4.dp)
+                        .padding(horizontal = 4.dp)
                         .graphicsLayer {
                             val s = labelScaleState.value
                             scaleX = s
@@ -462,44 +408,38 @@ internal fun AlertsSlidingScopeBar(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(
-                        if (useCompactLabels) 3.dp else 5.dp,
+                        6.dp,
                         Alignment.CenterHorizontally,
                     ),
                 ) {
                     Text(
-                        text = if (useCompactLabels) option.compactLabel else option.fullLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = if (useCompactLabels) 11.sp else 12.sp,
-                        ),
+                        text = option.label,
+                        style = MaterialTheme.typography.labelLarge,
                         color = labelColor,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (option.count > 0) {
+                    // With the largest letters the number would cut the name of the tab
+                    if (option.count > 0 && density.fontScale < 1.6f) {
                         val badgeBg = when {
-                            isSelected && isExpressive -> cs.onPrimaryContainer.copy(alpha = 0.14f)
+                            isExpressive -> labelColor.copy(alpha = 0.14f)
                             isSelected -> option.accent.copy(alpha = 0.18f)
-                            isExpressive -> cs.onSurface.copy(alpha = 0.08f)
                             else -> Color.White.copy(alpha = 0.09f)
                         }
                         Box(
                             modifier = Modifier
                                 .background(badgeBg, CircleShape)
                                 .padding(
-                                    horizontal = if (useCompactLabels) 4.5.dp else 5.5.dp,
+                                    horizontal = 7.dp,
                                     vertical = 1.dp,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = option.count.toString(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontSize = if (useCompactLabels) 9.5.sp else 10.sp,
-                                    lineHeight = 12.sp,
-                                ),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = countColor,
                                 maxLines = 1,
                                 softWrap = false,
@@ -507,108 +447,6 @@ internal fun AlertsSlidingScopeBar(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AlertCategoryDotFilter(
-    label: String,
-    count: Int?,
-    dotColor: Color?,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val interaction = remember(testTag) { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> tween(durationMillis = 180)
-            else -> liquidGlassEffectsSpec(190)
-        },
-        label = "cat_filter_bg",
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> tween(durationMillis = 180)
-            else -> liquidGlassEffectsSpec(190)
-        },
-        label = "cat_filter_text",
-    )
-    val dotScale by animateFloatAsState(
-        targetValue = if (selected) 1.25f else 1f,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> glassTactileSpring()
-            else -> LiquidGlassMotion.silkyFast()
-        },
-        label = "cat_filter_dot_scale",
-    )
-    val pillShape = RoundedCornerShape(999.dp)
-    val selectedRim = remember(accent) {
-        liquidGlassTintedRimBrush(accent, topWhiteAlpha = 0.44f, midAccentAlpha = 0.24f, bottomAccentAlpha = 0.34f)
-    }
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
-            .selectedForAccessibility(selected)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 34.dp)
-                .clip(pillShape)
-                .background(bgColor, pillShape)
-                .then(
-                    if (!isExpressive && selected) {
-                        Modifier
-                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
-                            .border(0.85.dp, selectedRim, pillShape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .liquidGlassSpecularPress(interaction, tint = accent, pressAlpha = 0.16f, hoverAlpha = 0.07f)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (dotColor != null) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .graphicsLayer {
-                            scaleX = dotScale
-                            scaleY = dotScale
-                        }
-                        .background(dotColor, CircleShape),
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = labelColor,
-                maxLines = 1,
-            )
-            if (count != null) {
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) labelColor.copy(alpha = 0.78f) else TextTertiary,
-                    maxLines = 1,
-                )
             }
         }
     }
@@ -768,6 +606,11 @@ internal class OpenAlerts(keys: List<String> = emptyList()) {
 @Composable
 internal fun rememberOpenAlerts(): OpenAlerts = rememberSaveable(saver = OpenAlerts.Saver) { OpenAlerts() }
 
+/** The lines are written below the text only when the title does not name them all already. */
+internal fun titleNamesEveryLine(title: String, lines: Collection<String>): Boolean = lines.all { line ->
+    Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(lineDisplayName(line)) + "(?![\\p{L}\\p{N}+])", RegexOption.IGNORE_CASE).containsMatchIn(title)
+}
+
 /** Null outside the alerts window: a card on its own keeps its own state. */
 internal val LocalOpenAlerts = staticCompositionLocalOf<OpenAlerts?> { null }
 
@@ -778,7 +621,6 @@ internal fun AlertItemCard(
     favoriteSet: Set<String>,
     nowSec: Long,
     highlightForLine: Boolean,
-    showNetworkBadge: Boolean = false,
     indexInGroup: Int = 0,
     groupSize: Int = 1,
     precomputedCategory: ServiceAlertCategory? = null,
@@ -799,11 +641,7 @@ internal fun AlertItemCard(
     val bgColor = when {
         highlightForLine -> style.accent.copy(alpha = if (isExpressive && !isDarkSurface) 0.12f else 0.16f)
         isExpressive -> cs.surfaceContainer
-        else -> Color(0xF5161C29)
-    }
-    val borderColor = when {
-        highlightForLine -> style.accent.copy(alpha = 0.44f)
-        else -> Color(0x18FFFFFF)
+        else -> Color.Transparent
     }
     val isItalian = AppLocale.isItalian()
     val validity = validityOverride
@@ -821,12 +659,10 @@ internal fun AlertItemCard(
                 .then(ServiceAlertOrganizer.naturalLineComparator),
         )
     }
-    val visibleLines = remember(sortedLines) { sortedLines.take(8) }
-    val extraLinesCount = (sortedLines.size - visibleLines.size).coerceAtLeast(0)
-    val isNetworkWide = remember(alert, showNetworkBadge) {
-        if (showNetworkBadge) ServiceAlertOrganizer.isNetworkWide(alert) else false
+    val visibleLines = remember(sortedLines, alert.headerText) {
+        if (titleNamesEveryLine(alert.headerText, sortedLines)) emptyList() else sortedLines.take(8)
     }
-
+    val extraLinesCount = (sortedLines.size - visibleLines.size).coerceAtLeast(0)
     val hasBarrier = showsDetourBarrier(
         category = category,
         isActiveNow = activeNow,
@@ -851,22 +687,9 @@ internal fun AlertItemCard(
                         .background(bgColor, cardShape)
                         .background(LiquidGlassBrushes.CardTopSheenBrush, cardShape)
                 } else {
-                    Modifier
-                        .background(bgColor, cardShape)
-                        .background(LiquidGlassBrushes.CardTopSheenBrush, cardShape)
+                    Modifier.background(LiquidGlassBrushes.SubtleRowSurfaceBrush, cardShape)
                 },
             )
-            .drawBehind {
-                val barWidth = (if (highlightForLine) 3.5.dp else 2.5.dp).toPx()
-                val vInset = 16.dp.toPx().coerceAtMost(size.height * 0.25f)
-                val barHeight = (size.height - vInset * 2f).coerceAtLeast(14.dp.toPx())
-                drawRoundRect(
-                    color = style.accent.copy(alpha = if (highlightForLine) 0.92f else 0.72f),
-                    topLeft = Offset(1.dp.toPx(), vInset),
-                    size = Size(width = barWidth, height = barHeight),
-                    cornerRadius = CornerRadius(barWidth, barWidth),
-                )
-            }
             .then(
                 if (isExpressive) {
                     Modifier
@@ -907,8 +730,15 @@ internal fun AlertItemCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // 1. Quiet typographic metadata line (category + validity — zero competing pill boxes)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (alert.headerText.isNotBlank()) {
+                    Text(
+                        text = alert.headerText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                    )
+                }
+                // The only colour of the card: what kind of notice it is
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -936,20 +766,11 @@ internal fun AlertItemCard(
                             text = validity,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (activeNow) TextBody.copy(alpha = 0.86f) else TextSubtitle,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                }
-
-                // 2. Hero Title — immediate visual focus
-                if (alert.headerText.isNotBlank()) {
-                    Text(
-                        text = alert.headerText,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
-                    )
                 }
             }
             if (hasBarrier) {
@@ -958,7 +779,6 @@ internal fun AlertItemCard(
             }
         }
 
-        // 3. Clean body copy
         if (alert.descriptionText.isNotBlank() && alert.descriptionText != alert.headerText) {
             val cleanDisplayDesc = remember(alert.descriptionText) {
                 EXTRA_BLANK_LINES_REGEX.replace(alert.descriptionText, "\n")
@@ -967,7 +787,7 @@ internal fun AlertItemCard(
                 text = cleanDisplayDesc,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextBody.copy(alpha = 0.94f),
-                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { result ->
                     if (!isExpanded && result.hasVisualOverflow) {
@@ -978,15 +798,13 @@ internal fun AlertItemCard(
             if (canExpand) {
                 Text(
                     text = if (isExpanded) tr("Riduci", "Less") else tr("Leggi tutto", "Read more"),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = style.softText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ToBusThemeTokens.secondaryAccent,
                 )
             }
         }
 
-        // 4. Compact borderless line tags at bottom (only when specific lines apply, or network-wide in flat views)
         val primaryAccent = ToBusThemeTokens.primaryAccent
-        val secondaryAccent = ToBusThemeTokens.secondaryAccent
         if (visibleLines.isNotEmpty()) {
             FastWrapChipRow(
                 horizontalSpacing = 5.dp,
@@ -1041,13 +859,6 @@ internal fun AlertItemCard(
                     }
                 }
             }
-        } else if (isNetworkWide && showNetworkBadge) {
-            Text(
-                text = tr("Tutta la rete GTT", "Entire GTT network"),
-                style = MaterialTheme.typography.labelSmall,
-                color = secondaryAccent.copy(alpha = 0.86f),
-                modifier = Modifier.padding(top = 1.dp),
-            )
         }
     }
 }
