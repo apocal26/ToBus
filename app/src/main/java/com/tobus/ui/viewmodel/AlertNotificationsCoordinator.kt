@@ -11,6 +11,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
@@ -126,7 +127,7 @@ internal class AlertNotificationsCoordinator(
             if (direction == rule.directionId) return rule
             // A terminus read from the wrong path goes with it; one that came from an arrival was already right
             val wrongTermini = patterns.filter { it.directionId == rule.directionId }.mapNotNull { it.terminusName() }
-            val terminus = rule.terminusName?.takeIf { saved -> wrongTermini.none { it.equals(saved, ignoreCase = true) } }
+            val terminus = rule.terminusName?.takeIf { saved -> wrongTermini.none { it.equals(shortTurinPlaceName(saved), ignoreCase = true) } }
                 ?: patterns.firstOrNull { it.directionId == direction }?.terminusName()
             return rule.copy(directionId = direction, terminusName = terminus)
         }

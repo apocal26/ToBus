@@ -453,9 +453,9 @@ fun formatTurinLabel(raw: String): String {
         }
     }
     val hasLower = trimmed.any { it.isLowerCase() }
-    if (hasLower) return trimmed
+    if (hasLower) return withFinalAccents(trimmed)
 
-    return trimmed.split(" ").mapIndexed { idx, token ->
+    return withFinalAccents(trimmed).split(" ").mapIndexed { idx, token ->
         val lower = token.lowercase()
         when {
             lower in TURIN_ITALIAN_ABBR -> TURIN_ITALIAN_ABBR.getValue(lower)
@@ -481,6 +481,26 @@ fun formatTurinLabel(raw: String): String {
         }
     }.joinToString(" ")
 }
+
+/**
+ * GTT writes the accent of a last letter as an apostrophe in most names ("CITTA' GIARDINO", 1500 times in the timetable of
+ * 31/12/2026) and properly in others ("LIBERTÀ"). Always the grave one, as GTT does where it writes it ("CUORGNÈ").
+ * "CA' ROSSA" and "PO'" are cut words: their apostrophe is right.
+ */
+private fun withFinalAccents(label: String): String {
+    if ('\'' !in label) return label
+    return FINAL_APOSTROPHE_REGEX.replace(label) { match ->
+        val word = match.groupValues[1]
+        if (word.uppercase() in CUT_WORDS) match.value else word.dropLast(1) + GRAVE.getValue(word.last())
+    }
+}
+
+private val FINAL_APOSTROPHE_REGEX = Regex("(\\p{L}*[aeiouAEIOU])'(?![\\p{L}\\p{N}])")
+private val CUT_WORDS = setOf("CA", "PO", "DE", "MO")
+private val GRAVE = mapOf(
+    'a' to 'à', 'e' to 'è', 'i' to 'ì', 'o' to 'ò', 'u' to 'ù',
+    'A' to 'À', 'E' to 'È', 'I' to 'Ì', 'O' to 'Ò', 'U' to 'Ù',
+)
 
 /**
  * Cleans non-essential boilerplate from Turin GTT stop/terminus names while ALWAYS preserving

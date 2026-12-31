@@ -42,8 +42,16 @@ class StopSearchOrderTest {
     @Test
     fun theNumberOnThePoleStillWins() {
         val index = listOf(stop("460", "COLLEGNO", "9"), stop("46", "NIZZA", "35"), stop("1303", "CIRIE'", "46"))
-        assertEquals(listOf("Nizza", "Collegno", "Cirie'"), search(index, "46"))
+        assertEquals(listOf("Nizza", "Collegno", "Ciriè"), search(index, "46"))
         assertTrue(search(index, "fermata").isEmpty())
+    }
+
+    /** GTT writes "CIRIE'", the app shows "Ciriè": whoever types either, or neither, finds it. */
+    @Test
+    fun anAccentedNameIsFoundHoweverItIsTyped() {
+        val index = listOf(stop("1303", "CIRIE'", "46"), stop("2", "MARTIRI DELLA LIBERTA'", "4"))
+        for (typed in listOf("cirie", "ciriè", "cirie'", "CIRIE’")) assertEquals(typed, listOf("Ciriè"), search(index, typed))
+        assertEquals(listOf("Martiri della Libertà"), search(index, "libertà"))
     }
 
     /** What is written on the pole and in GTT's own names: 1.1.0 found it, then the word was no longer in the searched name. */
