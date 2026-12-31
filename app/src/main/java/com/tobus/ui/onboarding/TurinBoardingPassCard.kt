@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -32,10 +33,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,11 +52,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,16 +78,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -94,16 +104,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.BuildConfig
 import com.tobus.data.model.AppVisualStyle
-import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
-import com.tobus.ui.components.LineVehicleMotion
-import com.tobus.ui.components.LineVehicleScene
-import com.tobus.ui.components.lineTileUi
 import com.tobus.ui.components.rememberLineTileStyle
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.screens.LeadVehicle
+import com.tobus.ui.screens.LeadVehicleModel
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -115,6 +123,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -745,10 +756,14 @@ internal fun TurinBoardingPassCard(
         remember { mutableFloatStateOf(1f) }
     }
 
-    val perforationFraction = if (isCompact) 0.67f else 0.70f
     val cornerRadius = if (isExpressive) 26.dp else 22.dp
-    // No tear-off notches and no dashed line: with them the card looked like a ticket on sale (27/12/2026)
-    val notchRadius = 0.dp
+    // Taller with large text: the lines would end up on the vehicles
+    val cardHeight = (if (isCompact) 182.dp else 220.dp) + 52.dp * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)
+    // The shape of a ticket: a notch on each side and a dashed line above the road. They were taken away on 27/12/2026, when
+    // someone asked whether the app sells tickets, and without them the card was only a rectangle (31/12). What misled were the
+    // barcode, the "VALID" stamp and the words, which stay out: see IntroductionWordingTest.
+    val notchRadius = 10.dp
+    val perforationFraction = 1f - cardRoadHeight(isCompact) / cardHeight
     val ticketShape = remember(cornerRadius, notchRadius, perforationFraction) {
         TurinTicketShape(
             cornerRadius = cornerRadius,
@@ -917,8 +932,6 @@ internal fun TurinBoardingPassCard(
 
     val routeDir0Color = Color(routePalette.primaryArgb)
     val routeDir1Color = Color(routePalette.secondaryArgb)
-    // Taller with large text: the lines and "INSERISCI" would end up on the vehicle
-    val cardHeight = (if (isCompact) 176.dp else 208.dp) + 52.dp * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)
     val ticketBgBrush = remember(ticketBgTop, ticketBgBottom) {
         Brush.linearGradient(
             colors = listOf(ticketBgTop, ticketBgBottom),
@@ -1431,14 +1444,15 @@ private fun BoxScope.TurinTicketFrontFace(
         }
     }
 
-    // The foot: the road of the last line chosen, with its vehicle coming in, as on the card of a favourite
+    // The foot: the road, with the vehicles of the lines chosen so far
     CardLineScene(
-        lineCode = favoriteLines.lastOrNull() ?: "4",
-        isLit = true,
+        lines = favoriteLines,
+        // Room for "INSERISCI", which grows with the text
+        startInset = if (isValidated || showInsertCue) 94.dp * LocalDensity.current.fontScale else 0.dp,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .height(if (isCompact) 64.dp else 78.dp),
+            .height(cardRoadHeight(isCompact)),
     )
     val cueActive = showInsertCue && !isValidated && !isReducedMotion
     val stubValidatedAccent = if (isStampRuined) {
@@ -1639,12 +1653,11 @@ private fun TurinTicketBackFace(
         }
         // Bus and tram are on the front: who turns the card finds the metro
         CardLineScene(
-            lineCode = "METRO",
-            isLit = true,
+            lines = listOf("METRO"),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(if (isCompact) 64.dp else 78.dp),
+                .height(cardRoadHeight(isCompact)),
         )
     }
 }
@@ -1696,35 +1709,164 @@ private fun TicketPrintedLineBadge(
     }
 }
 
-/**
- * The road at the foot of the card. There was a barcode here once: with a stamp that said "VALID" it made a first user ask
- * whether the app sells tickets (27/12/2026). A vehicle that comes in when its line is chosen says what the app is for.
- */
-@Composable
-private fun CardLineScene(lineCode: String, isLit: Boolean, modifier: Modifier = Modifier) {
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val style = rememberLineTileStyle()
-    val tile = remember(lineCode) {
-        lineTileUi(LineSummary(lineCode = lineCode, rawRouteIds = emptySet(), activeVehicleCount = 0), areCountsUnavailable = true)
+private fun cardRoadHeight(isCompact: Boolean): Dp = if (isCompact) 66.dp else 76.dp
+
+/** Vehicles that stay on the road, and the space between them: closer or more of them read as one long tram. */
+private const val ROAD_VEHICLES = 2
+private const val ROAD_GAP = 26f
+
+/** One vehicle on the road. Positions are how far its front is from the right edge, in units of the drawing. */
+@Stable
+private class CardRoadVehicle(val code: String, start: Float) {
+    val kind = LeadVehicleModel.kindOf(code)
+    val label = if (kind == LeadVehicle.METRO) "M" else lineDisplayName(code)
+    val length = kind.roadLength()
+    val wheels = Animatable(start)
+
+    /** Softer than the wheels: what it lags behind them is the lean of the body. */
+    val body = Animatable(start)
+    var isLeaving = false
+    var job: Job? = null
+
+    suspend fun driveTo(target: Float) = coroutineScope {
+        launch { body.animateTo(target, spring(dampingRatio = 0.42f, stiffness = 100f)) }
+        launch { wheels.animateTo(target, spring(dampingRatio = 0.90f, stiffness = 105f)) }
     }
-    val motion = remember(lineCode) { LineVehicleMotion(startsAway = !isReducedMotion) }
-    LaunchedEffect(motion) {
-        if (!isReducedMotion) {
-            delay(260L)
-            motion.rollIn()
+
+    suspend fun driveAway(target: Float) = coroutineScope {
+        launch { body.animateTo(target, tween(820, delayMillis = 45, easing = LeavingEasing)) }
+        launch { wheels.animateTo(target, tween(820, easing = LeavingEasing)) }
+    }
+}
+
+private val LeavingEasing = CubicBezierEasing(0.35f, 0f, 0.85f, 0.9f)
+
+private fun LeadVehicle.roadLength(): Float = when (this) {
+    LeadVehicle.BUS -> 47f
+    LeadVehicle.TRAM -> 57f
+    LeadVehicle.METRO -> 61f
+}
+
+/** Where the front of each of these vehicles stops, the last one nearest to the right edge. */
+internal fun cardRoadStops(lengths: List<Float>, gap: Float): List<Float> {
+    var back = 0f
+    return lengths.asReversed().map { length -> (back + length).also { back = it + gap } }.asReversed()
+}
+
+/** Who is on the road. Outside composition, so that who is leaving finishes its way while the next one comes in. */
+private class CardRoad(private val scope: CoroutineScope) {
+    val vehicles = mutableStateListOf<CardRoadVehicle>()
+
+    fun show(codes: List<String>, roadLength: Float, isReducedMotion: Boolean) {
+        val stops = cardRoadStops(codes.map { LeadVehicleModel.kindOf(it).roadLength() }, ROAD_GAP)
+        if (isReducedMotion) {
+            vehicles.forEach { it.job?.cancel() }
+            vehicles.clear()
+            codes.forEachIndexed { i, code -> vehicles += CardRoadVehicle(code, stops[i]) }
+            return
+        }
+        val beyondRight = -12f
+        fun beyondLeft(vehicle: CardRoadVehicle) = roadLength + vehicle.length + 30f
+        val before = vehicles.filterNot { it.isLeaving }.map { it.code }
+        val isAdding = codes.any { it !in before }
+        var isRoadBusy = false
+        vehicles.filter { it.code !in codes && !it.isLeaving }.forEach { vehicle ->
+            vehicle.isLeaving = true
+            // On along the road, unless someone who stays is in front of it: then back where it came from
+            val isLast = before.last() == vehicle.code && before.size > 1
+            val goesOn = isAdding || !isLast
+            isRoadBusy = isRoadBusy || goesOn
+            vehicle.job?.cancel()
+            vehicle.job = scope.launch {
+                vehicle.driveAway(if (goesOn) beyondLeft(vehicle) else beyondRight)
+                vehicles.remove(vehicle)
+            }
+        }
+        var arriving = 0
+        codes.forEachIndexed { i, code ->
+            val known = vehicles.find { it.code == code }
+            // Comes back from ahead when the one behind it never left
+            val fromLeft = known == null && codes.drop(i + 1).any { it in before }
+            val vehicle = known ?: CardRoadVehicle(code, beyondRight).also { vehicles += it }
+            val wait = (if (isRoadBusy) 200L else 0L) + if (known == null && !fromLeft) 90L + 260L * arriving++ else 0L
+            vehicle.isLeaving = false
+            vehicle.job?.cancel()
+            vehicle.job = scope.launch {
+                if (fromLeft) {
+                    vehicle.wheels.snapTo(beyondLeft(vehicle))
+                    vehicle.body.snapTo(beyondLeft(vehicle))
+                }
+                delay(wait)
+                vehicle.driveTo(stops[i])
+            }
         }
     }
-    LineVehicleScene(
-        tile = tile,
-        isLit = isLit,
-        palette = style.vehicle,
-        // The card is a light or dark surface in Material, not the full colour of a chosen favourite
-        colors = if (style.isExpressive) style.scene else style.sceneSelected,
-        motion = motion,
-        endInset = 8.dp,
-        maxScale = 1.6f,
-        modifier = modifier.clearAndSetSemantics {},
-    )
+}
+
+/**
+ * The road at the foot of the card. Empty until a line is chosen, because a line there would look like someone's choice; then
+ * its vehicle comes in, and with a third one the first goes on along the road and out of sight.
+ */
+@Composable
+private fun CardLineScene(lines: List<String>, modifier: Modifier = Modifier, startInset: Dp = 0.dp) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val style = rememberLineTileStyle()
+    val textMeasurer = rememberTextMeasurer()
+    val scope = rememberCoroutineScope()
+    val road = remember(scope) { CardRoad(scope) }
+    val colors = if (style.isExpressive) style.scene else style.sceneSelected
+    BoxWithConstraints(modifier = modifier.clearAndSetSemantics {}) {
+        // Always sized for two trams: they must not shrink while lines are added
+        val row = ROAD_VEHICLES * LeadVehicle.TRAM.roadLength() + ROAD_GAP
+        val unit = ((maxWidth - 28.dp) / row).coerceAtMost(1.55.dp)
+        val end = maxWidth - 14.dp
+        val codes = remember(lines, end, unit, startInset) {
+            val last = lines.takeLast(ROAD_VEHICLES)
+            val front = cardRoadStops(last.map { LeadVehicleModel.kindOf(it).roadLength() }, ROAD_GAP).firstOrNull() ?: 0f
+            // "INSERISCI" stands at the left: where there is no room for both, only the last one stays
+            if (end - unit * front < startInset) last.takeLast(1) else last
+        }
+        LaunchedEffect(road, codes, isReducedMotion) { road.show(codes, roadLength = end / unit, isReducedMotion = isReducedMotion) }
+        val vehicles = road.vehicles.toList()
+        Spacer(
+            modifier = Modifier.fillMaxSize().drawWithCache {
+                val dp = 1.dp.toPx()
+                val u = unit.toPx()
+                val ground = size.height - 10f * dp
+                val drawn = vehicles.map { vehicle ->
+                    // In dp, not sp: it is painted on the vehicle and must not outgrow it
+                    fun measured(px: Float) = textMeasurer.measure(
+                        text = vehicle.label,
+                        style = TextStyle(fontSize = px.toSp(), fontWeight = FontWeight.Bold),
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                    val full = measured(7.5f * u)
+                    val room = LeadVehicleModel.NUMBER_ROOM * u
+                    val number = if (full.size.width <= room) full else measured(7.5f * u * room / full.size.width)
+                    Triple(vehicle, LeadVehicleModel(vehicle.kind, u, style.vehicle), number)
+                }
+                onDrawBehind {
+                    drawRect(colors.road, Offset(0f, ground - 3f * dp), Size(size.width, size.height - ground + 3f * dp))
+                    drawLine(colors.rail, Offset(0f, ground + 1.2f * dp), Offset(size.width, ground + 1.2f * dp), 1.3f * dp)
+                    for ((vehicle, model, number) in drawn) {
+                        val at = vehicle.wheels.value
+                        val x = end.toPx() - at * u
+                        // Still beyond the edge, waiting for its turn
+                        if (at < 0f && x >= size.width) continue
+                        translate(left = x, top = ground) {
+                            drawOval(style.vehicle.contactShadowColor, Offset(-3f * u, -2.2f * u), Size(model.length + 6f * u, 5.4f * u))
+                            val lean = ((at - vehicle.body.value) * 0.45f).coerceIn(-model.maxLean, model.maxLean)
+                            with(model) { draw(wheelTurn = x, lean = lean, lamps = 0.3f) }
+                            rotate(lean, model.pivot) {
+                                drawText(number, style.vehicle.headlightCore, model.numberTopLeft(number.size.width, number.size.height))
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
 }
 
 private fun DrawScope.drawTicketSurfaceDetails(
@@ -1859,5 +2001,22 @@ private fun DrawScope.drawTicketSurfaceDetails(
             topLeft = Offset((scanX - 28.dp.toPx()).coerceAtLeast(0f), scanTop),
             size = Size(40.dp.toPx(), (scanBottom - scanTop).coerceAtLeast(8f)),
         )
+    }
+
+    // 8. The dashed line from notch to notch
+    val tearY = h * perforationFraction
+    val inset = 17.dp.toPx()
+    val dash = 5.dp.toPx()
+    val tearColor = when {
+        !isExpressive -> Color.White.copy(alpha = 0.30f)
+        isDarkSurface -> Color.White.copy(alpha = 0.26f)
+        else -> Color.Black.copy(alpha = 0.22f)
+    }
+    val dashes = ((w - 2f * inset + dash) / (2f * dash)).toInt().coerceAtLeast(1)
+    // Spread so that the row starts and ends with a whole dash
+    val pitch = (w - 2f * inset - dash) / (dashes - 1).coerceAtLeast(1)
+    for (i in 0 until dashes) {
+        val x = inset + i * pitch
+        drawLine(tearColor, Offset(x, tearY), Offset(x + dash, tearY), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
     }
 }

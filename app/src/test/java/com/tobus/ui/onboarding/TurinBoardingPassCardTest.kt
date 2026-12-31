@@ -72,6 +72,14 @@ class TurinBoardingPassCardTest {
         assertEquals(340f, flatBounds.bottom, 0.5f)
     }
 
+    @Test
+    fun `on the road the last line chosen is nearest to the edge and they keep their distance`() {
+        assertEquals(emptyList<Float>(), cardRoadStops(emptyList(), gap = 26f))
+        assertEquals(listOf(57f), cardRoadStops(listOf(57f), gap = 26f))
+        // A bus chosen first, then a tram: the bus is ahead, its tail 26 before the front of the tram
+        assertEquals(listOf(57f + 26f + 47f, 57f), cardRoadStops(listOf(47f, 57f), gap = 26f))
+    }
+
     private fun assertTextsAreWhole(style: AppVisualStyle) {
         composeRule.setContent {
             ToBusTheme(visualStyle = style, darkThemeOverride = true) {
