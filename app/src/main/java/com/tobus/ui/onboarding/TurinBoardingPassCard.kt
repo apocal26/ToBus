@@ -1274,34 +1274,29 @@ private fun BoxScope.TurinTicketFrontFace(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "TOBUS",
+                                text = "ToBus",
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 1.2.sp,
                                 ),
                                 color = ticketTextPrimary,
                             )
-                            val headerPillAccent = when {
-                                isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
-                                isValidated -> liveEmerald
-                                else -> primaryAccent
-                            }
-                            // With very large text there is no room for it beside the time, and it is the least useful word here
-                            if (isValidated || LocalDensity.current.fontScale < 1.5f) {
+                            if (isValidated) {
+                                val headerPillAccent = if (isStampRuined) {
+                                    if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
+                                } else {
+                                    liveEmerald
+                                }
                                 Box(
                                     modifier = Modifier
                                         .background(
-                                            color = headerPillAccent.copy(alpha = if (isValidated) 0.20f else 0.18f),
+                                            color = headerPillAccent.copy(alpha = 0.20f),
                                             shape = RoundedCornerShape(999.dp),
                                         )
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                 ) {
                                     Text(
-                                        text = when {
-                                            isValidated && isStampRuined -> tr("PRONTA?", "READY?")
-                                            isValidated -> tr("PRONTA", "READY")
-                                            else -> "TORINO"
-                                        },
+                                        text = if (isStampRuined) tr("PRONTA?", "READY?") else tr("PRONTA", "READY"),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,

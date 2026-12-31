@@ -98,12 +98,13 @@ class TurinBoardingPassCardTest {
                 }
             }
         }
-        listOf("01:54", "▲ INSERISCI", "TORINO").forEach { text ->
+        listOf("01:54", "▲ INSERISCI", "ToBus").forEach { text ->
             val layout = layoutOf(text)
             assertEquals("lines of $text", 1, layout.lineCount)
             assertFalse("$text ends with dots", layout.isLineEllipsized(0))
             assertTrue("$text is cut", layout.getLineRight(0) <= layout.size.width)
         }
+        composeRule.onNodeWithText("TORINO", useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun layoutOf(text: String): TextLayoutResult {
