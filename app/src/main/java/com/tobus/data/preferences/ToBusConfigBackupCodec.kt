@@ -313,6 +313,7 @@ object ToBusConfigBackupCodec {
             .put("cameraMode", s.cameraMode.id)
             .put("fixedCamera", fixedCamObj)
             .put("showVehicleLabels", s.showVehicleLabels)
+            .put("showNearbyVehicles", s.showNearbyVehicles)
             .put("showRouteLine", s.showRouteLine)
             .put("showStopsOnMap", s.showStopsOnMap)
             .put("showDepotsOnMap", s.showDepotsOnMap)
@@ -392,6 +393,7 @@ object ToBusConfigBackupCodec {
             cameraMode = WidgetCameraMode.fromId(optStringOrNull(obj, "cameraMode") ?: defaults.cameraMode.id),
             fixedCamera = fixedCamera,
             showVehicleLabels = obj.optBoolean("showVehicleLabels", defaults.showVehicleLabels),
+            showNearbyVehicles = obj.optBoolean("showNearbyVehicles", defaults.showNearbyVehicles),
             showRouteLine = obj.optBoolean("showRouteLine", defaults.showRouteLine),
             showStopsOnMap = obj.optBoolean("showStopsOnMap", defaults.showStopsOnMap),
             showDepotsOnMap = obj.optBoolean("showDepotsOnMap", defaults.showDepotsOnMap),

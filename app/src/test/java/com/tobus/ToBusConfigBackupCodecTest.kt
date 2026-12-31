@@ -47,6 +47,7 @@ class ToBusConfigBackupCodecTest {
                 zoom = 15.4,
             ),
             showVehicleLabels = true,
+            showNearbyVehicles = false,
             showRouteLine = false,
             showStopsOnMap = false,
             showDepotsOnMap = false,

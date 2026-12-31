@@ -118,6 +118,7 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
             ).takeIf { it.isFinite() } ?: 13.2).coerceIn(CameraState.MIN_ZOOM, CameraState.MAX_ZOOM),
         ),
         showVehicleLabels = prefs.getBoolean(ToBusPreferences.KEY_SHOW_LABELS, false),
+        showNearbyVehicles = prefs.getBoolean(ToBusPreferences.KEY_SHOW_NEARBY_VEHICLES, true),
         showRouteLine = prefs.getBoolean(ToBusPreferences.KEY_SHOW_ROUTE, true),
         showStopsOnMap = prefs.getBoolean(ToBusPreferences.KEY_SHOW_STOPS_MAP, true),
         showDepotsOnMap = prefs.getBoolean(ToBusPreferences.KEY_SHOW_DEPOTS_MAP, true),
@@ -180,6 +181,7 @@ internal fun ToBusPreferences.saveSettings(s: UserWidgetSettings) {
         .putLong(ToBusPreferences.KEY_FIXED_LON, java.lang.Double.doubleToRawLongBits(s.fixedCamera.centerLon))
         .putLong(ToBusPreferences.KEY_FIXED_ZOOM, java.lang.Double.doubleToRawLongBits(s.fixedCamera.zoom))
         .putBoolean(ToBusPreferences.KEY_SHOW_LABELS, s.showVehicleLabels)
+        .putBoolean(ToBusPreferences.KEY_SHOW_NEARBY_VEHICLES, s.showNearbyVehicles)
         .putBoolean(ToBusPreferences.KEY_SHOW_ROUTE, s.showRouteLine)
         .putBoolean(ToBusPreferences.KEY_SHOW_STOPS_MAP, s.showStopsOnMap)
         .putBoolean(ToBusPreferences.KEY_SHOW_DEPOTS_MAP, s.showDepotsOnMap)

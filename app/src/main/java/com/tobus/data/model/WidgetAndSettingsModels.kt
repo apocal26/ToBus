@@ -546,6 +546,8 @@ data class UserWidgetSettings(
     val cameraMode: WidgetCameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
     val fixedCamera: CameraState = CameraState(),
     val showVehicleLabels: Boolean = false,
+    /** The row of vehicles above the line button, nearest first. See [showsVehicleChips] for when it really appears. */
+    val showNearbyVehicles: Boolean = true,
     val showRouteLine: Boolean = true,
     val showStopsOnMap: Boolean = true,
     val showDepotsOnMap: Boolean = true,

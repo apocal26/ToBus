@@ -28,6 +28,7 @@ class DataSourceAndSettingsTest {
         assertTrue(defaults.showServiceAlerts)
         assertFalse(defaults.hideInactiveOnMap)
         assertFalse(defaults.showVehicleLabels)
+        assertTrue(defaults.showNearbyVehicles)
         assertTrue(defaults.showStopsOnMap)
         assertTrue(defaults.showDepotsOnMap)
         assertEquals(RouteColorPalette.TURIN_GOLD, defaults.routeColorPalette)

@@ -676,6 +676,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setShowVehicleLabels(show: Boolean) = setShowVehicleLabelsImpl(show)
 
+    fun setShowNearbyVehicles(show: Boolean) = setShowNearbyVehiclesImpl(show)
+
     fun setShowRouteLine(show: Boolean) = setShowRouteLineImpl(show)
 
     fun setShowStopsOnMap(show: Boolean) = setShowStopsOnMapImpl(show)

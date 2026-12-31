@@ -1,5 +1,6 @@
 package com.tobus.ui.screens
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -55,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -102,6 +105,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
@@ -962,9 +966,36 @@ internal fun emptyMapNeedsNote(uiState: ToBusUiState, focusedDirectionFilter: In
         uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE
 }
 
+/**
+ * When the row of vehicles above the line button is worth its space: with the location on it says how far each one is,
+ * nearest first. Without it, it was only a row of fleet numbers over the map, where the same vehicles can be tapped; it
+ * stays for who asked for fleet numbers, and for a screen reader, which cannot reach the vehicles drawn on the map.
+ */
+internal fun showsVehicleChips(
+    settings: UserWidgetSettings,
+    hasDistances: Boolean,
+    isTouchExplorationOn: Boolean,
+): Boolean = settings.showNearbyVehicles && (hasDistances || settings.showVehicleLabels || isTouchExplorationOn)
+
+/** Whether a screen reader is exploring the screen by touch, also when it is turned on with the map open. */
+@Composable
+internal fun rememberIsTouchExplorationOn(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    var isOn by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { isOn = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return isOn
+}
+
 @Composable
 internal fun ActiveBusChipsBar(
     sortedVehicles: List<BusVehicle>,
+    /** From [showsVehicleChips]. The note for an empty map does not depend on it. */
+    showsChips: Boolean = true,
     uiState: ToBusUiState,
     healthByVehicleId: Map<String, VehicleHealthAssessment>,
     resolvedDirectionById: Map<String, Int?>,
@@ -979,6 +1010,12 @@ internal fun ActiveBusChipsBar(
 ) {
     val view = LocalView.current
 if (sortedVehicles.isNotEmpty()) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    AnimatedVisibility(
+        visible = showsChips,
+        enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(180)) + slideInVertically(spring(0.72f, 420f)) { it / 2 },
+        exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 2 },
+    ) {
     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
     val chipsListState = remember(uiState.settings.selectedLine) { LazyListState() }
@@ -1080,6 +1117,7 @@ if (sortedVehicles.isNotEmpty()) {
                 modifier = Modifier.animateItem(),
             )
         }
+    }
     }
 } else if (emptyMapNeedsNote(uiState, focusedDirectionFilter)) {
     val isFilteredDirectionEmpty = focusedDirectionFilter != null && uiState.lineVehicles.isNotEmpty()

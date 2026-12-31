@@ -310,6 +310,11 @@ internal fun ToBusViewModel.setShowVehicleLabelsImpl(show: Boolean) {
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
+internal fun ToBusViewModel.setShowNearbyVehiclesImpl(show: Boolean) {
+    val updated = preferences.updateSettings { it.copy(showNearbyVehicles = show) }
+    _uiState.update { it.copy(settings = updated) }
+}
+
 internal fun ToBusViewModel.setShowRouteLineImpl(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showRouteLine = show) }
     _uiState.update { it.copy(settings = updated) }

@@ -1340,6 +1340,7 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_FIXED_LON = "fixed_lon"
         internal const val KEY_FIXED_ZOOM = "fixed_zoom"
         internal const val KEY_SHOW_LABELS = "show_vehicle_labels"
+        internal const val KEY_SHOW_NEARBY_VEHICLES = "show_nearby_vehicles"
         internal const val KEY_SHOW_ROUTE = "show_route_line"
         internal const val KEY_SHOW_STOPS_MAP = "show_stops_on_map"
         internal const val KEY_SHOW_DEPOTS_MAP = "show_depots_on_map"

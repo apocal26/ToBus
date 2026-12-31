@@ -2,6 +2,7 @@ package com.tobus.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
@@ -355,6 +356,12 @@ internal fun MapScreen(
                     .thenBy { it.vehicleId },
             )
     }
+
+    val showsVehicleChips = showsVehicleChips(
+        settings = uiState.settings,
+        hasDistances = distanceByVehicleId.isNotEmpty(),
+        isTouchExplorationOn = rememberIsTouchExplorationOn(),
+    )
 
     val effectiveMapStyle = uiState.settings.resolvedMapStyle(isSystemInDarkTheme())
     val crowdedVehicleIds = remember(
@@ -739,6 +746,7 @@ internal fun MapScreen(
             ) {
                 ActiveBusChipsBar(
                     sortedVehicles = sortedVehicles,
+                    showsChips = showsVehicleChips,
                     uiState = uiState,
                     healthByVehicleId = healthByVehicleId,
                     resolvedDirectionById = resolvedDirectionById,
@@ -777,7 +785,17 @@ internal fun MapScreen(
             val compactFontScale = LocalDensity.current.fontScale
             val dockGrowth = computeCompactDockHeight(compactFontScale) - CompactDockHeight
             val chipGrowth = 16.dp * (compactFontScale - 1f).coerceAtLeast(0f)
-            val hasCompactChipsOrStatus = sortedVehicles.isNotEmpty() || uiState.settings.hasSelectedLine
+            val hasCompactChipsOrStatus = if (sortedVehicles.isNotEmpty()) {
+                showsVehicleChips
+            } else {
+                emptyMapNeedsNote(uiState, focusedDirectionFilter)
+            }
+            // What stands above the chips comes down onto the dock when they are not there
+            val aboveChipsPadding by animateDpAsState(
+                targetValue = if (hasCompactChipsOrStatus) 126.dp + chipGrowth else 74.dp,
+                animationSpec = if (LocalToBusReducedMotion.current) snap() else tween(180),
+                label = "above_chips_padding",
+            )
             val isReducedMotionCompact = LocalToBusReducedMotion.current
             AnimatedVisibility(
                 visible = !isInspectingCard && !isDockPickerOpen,
@@ -802,6 +820,7 @@ internal fun MapScreen(
             ) {
                 ActiveBusChipsBar(
                     sortedVehicles = sortedVehicles,
+                    showsChips = showsVehicleChips,
                     uiState = uiState,
                     healthByVehicleId = healthByVehicleId,
                     resolvedDirectionById = resolvedDirectionById,
@@ -822,7 +841,7 @@ internal fun MapScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = 126.dp + dockGrowth + chipGrowth),
+                    .padding(bottom = aboveChipsPadding + dockGrowth),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (bottomToastSlot != null) {

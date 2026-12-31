@@ -94,6 +94,7 @@ internal fun WidgetControlsColumn(
     onSelectMapStyle: (MapStyle) -> Unit,
     onToggleAutoMapStyle: (Boolean) -> Unit = {},
     onToggleVehicleLabels: (Boolean) -> Unit,
+    onToggleNearbyVehicles: (Boolean) -> Unit = {},
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit = {},
     onToggleDepotsOnMap: (Boolean) -> Unit = {},
@@ -170,6 +171,7 @@ internal fun WidgetControlsColumn(
             onToggleRouteLine = onToggleRouteLine,
             onToggleStopsOnMap = onToggleStopsOnMap,
             onToggleVehicleLabels = onToggleVehicleLabels,
+            onToggleNearbyVehicles = onToggleNearbyVehicles,
             onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
             onToggleDepotsOnMap = onToggleDepotsOnMap,
             onToggleKeepScreenOn = onToggleKeepScreenOn,
@@ -204,6 +206,7 @@ internal fun LazyListScope.widgetControlsItems(
     onSelectMapStyle: (MapStyle) -> Unit,
     onToggleAutoMapStyle: (Boolean) -> Unit = {},
     onToggleVehicleLabels: (Boolean) -> Unit,
+    onToggleNearbyVehicles: (Boolean) -> Unit = {},
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit = {},
     onToggleDepotsOnMap: (Boolean) -> Unit = {},
@@ -279,6 +282,7 @@ internal fun LazyListScope.widgetControlsItems(
                 onToggleRouteLine = onToggleRouteLine,
                 onToggleStopsOnMap = onToggleStopsOnMap,
                 onToggleVehicleLabels = onToggleVehicleLabels,
+                onToggleNearbyVehicles = onToggleNearbyVehicles,
                 onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
                 onToggleDepotsOnMap = onToggleDepotsOnMap,
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
@@ -346,6 +350,7 @@ internal fun MapSettingsSection(
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
+    onToggleNearbyVehicles: (Boolean) -> Unit = {},
     onToggleHideInactiveOnMap: (Boolean) -> Unit,
     onToggleDepotsOnMap: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
@@ -578,7 +583,18 @@ internal fun MapSettingsSection(
                     checked = settings.showVehicleLabels,
                     onCheckedChange = onToggleVehicleLabels,
                     testTag = "toggle_vehicle_labels",
-                    restingShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(0, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Mezzi vicini a te", "Vehicles near you"),
+                    subtitle = tr("Con la posizione attiva, in basso con la distanza", "With location on, at the bottom with their distance"),
+                    icon = ToBusIcons.MyLocation,
+                    iconAccent = secondaryAccent,
+                    checked = settings.showNearbyVehicles,
+                    onCheckedChange = onToggleNearbyVehicles,
+                    testTag = "toggle_nearby_vehicles",
+                    restingShape = expressiveGroupedShape(1, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
@@ -589,7 +605,7 @@ internal fun MapSettingsSection(
                     checked = settings.hideInactiveOnMap,
                     onCheckedChange = onToggleHideInactiveOnMap,
                     testTag = "toggle_hide_inactive_map",
-                    restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(2, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
@@ -600,7 +616,7 @@ internal fun MapSettingsSection(
                     checked = settings.keepScreenOn,
                     onCheckedChange = onToggleKeepScreenOn,
                     testTag = "toggle_keep_screen_on",
-                    restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(3, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
             }
         }

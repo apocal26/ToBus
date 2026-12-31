@@ -1062,6 +1062,7 @@ private fun ToBusApp(
                     onSelectMapStyle = viewModel::setMapStyle,
                     onToggleAutoMapStyle = viewModel::setAutoMapStyle,
                     onToggleVehicleLabels = viewModel::setShowVehicleLabels,
+                    onToggleNearbyVehicles = viewModel::setShowNearbyVehicles,
                     onToggleRouteLine = viewModel::setShowRouteLine,
                     onToggleStopsOnMap = viewModel::setShowStopsOnMap,
                     onToggleDepotsOnMap = viewModel::setShowDepotsOnMap,
