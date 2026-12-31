@@ -931,58 +931,47 @@ fun LinePickerSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    val stopsPillFg = when {
-                                        isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
-                                        isExpressive -> colorScheme.onSurfaceVariant
-                                        userLocation != null -> secondaryAccent
-                                        else -> TextSubtitle
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .background(
-                                                if (userLocation != null) {
-                                                    if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f)
-                                                } else {
-                                                    if (isExpressive) colorScheme.surfaceContainerHigh else Color(0x14FFFFFF)
-                                                },
-                                                PillShape,
-                                            )
-                                            .then(
-                                                if (isExpressive) {
-                                                    Modifier
-                                                } else {
-                                                    Modifier.border(
-                                                        1.dp,
-                                                        if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
-                                                        PillShape,
-                                                    )
-                                                },
-                                            )
-                                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Box(
+                                    if (userLocation != null) {
+                                        val stopsPillFg = if (isExpressive) {
+                                            colorScheme.onSecondaryContainer
+                                        } else {
+                                            secondaryAccent
+                                        }
+                                        Row(
                                             modifier = Modifier
-                                                .size(6.dp)
                                                 .background(
-                                                    when {
-                                                        isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
-                                                        userLocation != null -> secondaryAccent
-                                                        else -> TextTertiary
+                                                    if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
+                                                    PillShape,
+                                                )
+                                                .then(
+                                                    if (isExpressive) {
+                                                        Modifier
+                                                    } else {
+                                                        Modifier.border(
+                                                            1.dp,
+                                                            secondaryAccent.copy(alpha = 0.34f),
+                                                            PillShape,
+                                                        )
                                                     },
-                                                    CircleShape,
-                                                ),
-                                        )
-                                        Text(
-                                            text = if (userLocation != null) {
-                                                tr("Vicino a te", "Near you")
-                                            } else {
-                                                tr("Torino", "Turin")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = stopsPillFg,
-                                        )
+                                                )
+                                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .background(
+                                                        if (isExpressive) colorScheme.onSecondaryContainer else secondaryAccent,
+                                                        CircleShape,
+                                                    ),
+                                            )
+                                            Text(
+                                                text = tr("Vicino a te", "Near you"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = stopsPillFg,
+                                            )
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
@@ -1015,19 +1004,19 @@ fun LinePickerSheet(
                                         isInitialSetup && !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown && activeNowCount > 0 ->
                                             if (activeNowCount == 1) {
                                                 tr(
-                                                    "1 linea attiva ora · usata su mappa e widget",
-                                                    "1 active line now · used on map & widgets",
+                                                    "1 linea attiva ora",
+                                                    "1 active line now",
                                                 )
                                             } else {
                                                 tr(
-                                                    "$activeNowCount linee attive ora · usata su mappa e widget",
-                                                    "$activeNowCount active lines now · used on map & widgets",
+                                                    "$activeNowCount linee attive ora",
+                                                    "$activeNowCount active lines now",
                                                 )
                                             }
                                         isInitialSetup && !isCatalogMissing ->
                                             tr(
-                                                "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget",
-                                                "${stableActiveLines.size} GTT lines available · used on map & widgets",
+                                                "${stableActiveLines.size} linee GTT disponibili",
+                                                "${stableActiveLines.size} GTT lines available",
                                             )
                                         isInitialSetup ->
                                             tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")

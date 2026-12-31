@@ -96,7 +96,7 @@ class LinePickerOfflineTest {
         composeRule.onNodeWithText("1 linea attiva ora su Torino").assertIsDisplayed()
         firstSetup = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("1 linea attiva ora · usata su mappa e widget").assertIsDisplayed()
+        composeRule.onNodeWithText("1 linea attiva ora").assertIsDisplayed()
     }
 
     @Test
