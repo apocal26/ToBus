@@ -503,6 +503,23 @@ private val GRAVE = mapOf(
 )
 
 /**
+ * Destination written on a row of the board: the one of its next vehicle. The sources name the same place in two ways, the
+ * last stop ("PORTA PALAZZO EST") and the timetable ("CIRCOLARE DESTRA, PORTA PALAZZO"): when the row has both, the
+ * timetable one, or the name would change by itself when that vehicle leaves (16CD at 199, 31/12/2026). Two different
+ * places are never swapped: a run that ends earlier keeps its own.
+ */
+fun rowHeadsign(rowArrivals: List<StopArrival>): String? {
+    val known = rowArrivals.map { it.headsign.trim() }.filterNot(::isGenericDirectionLabel)
+    val next = known.firstOrNull() ?: return null
+    if (',' in next) return next
+    val nextPlace = next.uppercase()
+    return known.firstOrNull { other ->
+        val place = other.substringAfter(',', "").trim().uppercase()
+        place.length >= 4 && (nextPlace == place || nextPlace.startsWith("$place "))
+    } ?: next
+}
+
+/**
  * Cleans non-essential boilerplate from Turin GTT stop/terminus names while ALWAYS preserving
  * the exact recognizable stop/capolinea name:
  * - "SICCARDI CAP" -> "Siccardi Cap" (keeps "Cap"!)

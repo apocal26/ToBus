@@ -22,8 +22,8 @@ import com.tobus.R
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.WidgetStopConfig
-import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.rowHeadsign
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.model.turinClockFormat
@@ -811,9 +811,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 .map { (lineCode, lineList) ->
                     val sorted = lineList.take(3)
                     val isPrimary = savedLine.isNotEmpty() && lineCode.equals(savedLine, ignoreCase = true)
-                    val headsign = sorted
-                        .firstOrNull { !isGenericDirectionLabel(it.headsign) }
-                        ?.headsign
+                    val headsign = rowHeadsign(sorted)
                         ?.let(::shortTurinPlaceName)
                         ?: (if (isPrimary) savedTerminus else null)
                         ?: sorted

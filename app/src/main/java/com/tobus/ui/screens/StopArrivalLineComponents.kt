@@ -98,9 +98,9 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.headsignBesideLineBadge
-import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.rowHeadsign
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -176,9 +176,7 @@ internal fun StopArrivalLineCard(
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val isTrackedLine = lineCode.equals(selectedLine, ignoreCase = true)
-    val headsign = lineArrivals
-        .firstOrNull { !isGenericDirectionLabel(it.headsign) }
-        ?.headsign
+    val headsign = rowHeadsign(lineArrivals)
         ?.let(::shortTurinPlaceName)
         ?: (if (isTrackedLine) shortTerminus else null)
         ?: lineArrivals
