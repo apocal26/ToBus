@@ -1,5 +1,6 @@
 package com.tobus.data.model
 
+import com.tobus.ui.screens.headerTerminus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,5 +40,12 @@ class StopLabelsTest {
         val whole = arrival("16CD", "CIRCOLARE DESTRA, PIAZZA SABOTINO", 2_000L)
         assertEquals("PORTA PALAZZO EST", rowHeadsign(listOf(shorter, whole)))
         assertNull(rowHeadsign(listOf(arrival("4", "Linea 4"))))
+    }
+
+    @Test
+    fun theHeaderNamesADestinationOnlyWhereOneLineCalls() {
+        assertNull(headerTerminus("Hermada Cap", listOf("3", "16CD", "STAR 2"), emptyList()))
+        assertNull(headerTerminus("Crocetta", emptyList(), listOf(arrival("11", "A"), arrival("58", "B"))))
+        assertEquals("Hermada Cap", headerTerminus("Hermada Cap", listOf("3"), listOf(arrival("3", "A"))))
     }
 }

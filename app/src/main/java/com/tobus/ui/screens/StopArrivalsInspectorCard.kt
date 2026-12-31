@@ -142,6 +142,13 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
+/**
+ * Destination in the header, only where a single line calls: at Porta Palazzo "→ Hermada Cap" was the one of the 3 above
+ * the rows of four lines, each with its own (31/12/2026).
+ */
+internal fun headerTerminus(terminus: String?, stopLines: List<String>, arrivals: List<StopArrival>): String? =
+    terminus.takeIf { timetableLinesForEmptyStop("", stopLines + arrivals.map { it.lineCode }).size <= 1 }
+
 /** The line on screen first, then the others of the stop, once each: the metro has more than one code. */
 internal fun timetableLinesForEmptyStop(trackedLine: String, stopLines: List<String>): List<String> =
     (listOf(trackedLine) + stopLines)
@@ -334,7 +341,7 @@ internal fun SelectedStopArrivalsCard(
                     stopKey = stop.stopId,
                     displayStopName = displayStopName,
                     displayCode = stop.displayCode,
-                    shortTerminus = shortTerminus,
+                    shortTerminus = remember(shortTerminus, stopLines, arrivals) { headerTerminus(shortTerminus, stopLines, arrivals) },
                     isServedBothWays = isServedBothWays,
                     badgeAccent = badgeAccent,
                     favoriteAccent = if (ToBusThemeTokens.isExpressive) {
