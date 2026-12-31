@@ -793,19 +793,19 @@ private fun LineSelectorZoneBody(
                             )
                         activeReliableCount == 1 ->
                             if (isSelectedTramLine) {
-                                LineStatusText(tr("1 tram attivo", "1 active tram"), "1 tram")
+                                LineStatusText(tr("1 tram in giro", "1 tram running"), "1 tram")
                             } else {
-                                LineStatusText(tr("1 bus attivo", "1 active bus"), "1 bus")
+                                LineStatusText(tr("1 bus in giro", "1 bus running"), "1 bus")
                             }
                         else ->
                             if (isSelectedTramLine) {
                                 LineStatusText(
-                                    tr("$activeReliableCount tram attivi", "$activeReliableCount active trams"),
+                                    tr("$activeReliableCount tram in giro", "$activeReliableCount trams running"),
                                     tr("$activeReliableCount tram", "$activeReliableCount trams"),
                                 )
                             } else {
                                 LineStatusText(
-                                    tr("$activeReliableCount bus attivi", "$activeReliableCount active buses"),
+                                    tr("$activeReliableCount bus in giro", "$activeReliableCount buses running"),
                                     tr("$activeReliableCount bus", "$activeReliableCount buses"),
                                 )
                             }

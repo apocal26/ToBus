@@ -869,12 +869,12 @@ internal fun LineFavoritesSettingsSection(
                                 uiState.isVehicleDataMissing && activeReliableCount == 0 ->
                                     tr("Dati in tempo reale non raggiungibili", "Real-time data unreachable")
                                 uiState.lineVehicles.isEmpty() ->
-                                    if (isSelectedTram) tr("Nessun tram attivo ora", "No active trams now") else tr("Nessun mezzo attivo ora", "No active buses now")
+                                    if (isSelectedTram) tr("Nessun tram in giro ora", "No trams running now") else tr("Nessun mezzo in giro ora", "No buses running now")
                                 activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")}"
                                 activeReliableCount == 1 ->
-                                    "${if (isSelectedTram) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")}"
+                                    "${if (isSelectedTram) tr("1 tram in giro", "1 tram running") else tr("1 bus in giro", "1 bus running")}"
                                 else ->
-                                    "$activeReliableCount ${if (isSelectedTram) tr("tram attivi", "active trams") else tr("bus attivi", "active buses")}"
+                                    "$activeReliableCount ${if (isSelectedTram) tr("tram in giro", "trams running") else tr("bus in giro", "buses running")}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
