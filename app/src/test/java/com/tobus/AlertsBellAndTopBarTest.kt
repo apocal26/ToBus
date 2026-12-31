@@ -56,6 +56,7 @@ class AlertsBellAndTopBarTest {
             lineAlerts = emptyList(),
             allAlerts = listOf(generalAlert1, generalAlert2),
             readAlertFingerprints = emptySet(),
+            favoriteLines = listOf("4", "55"),
         )
         assertNull(generalUnread.lineAlertCategory)
         assertEquals(2, generalUnread.badgeCount)
@@ -70,6 +71,7 @@ class AlertsBellAndTopBarTest {
             lineAlerts = emptyList(),
             allAlerts = listOf(generalAlert1, generalAlert2),
             readAlertFingerprints = generalReadFps,
+            favoriteLines = listOf("4", "55"),
         )
         assertNull(generalRead.lineAlertCategory)
         assertEquals(0, generalRead.badgeCount)
@@ -80,6 +82,7 @@ class AlertsBellAndTopBarTest {
             lineAlerts = listOf(lineAlert),
             allAlerts = allAlerts,
             readAlertFingerprints = emptySet(),
+            favoriteLines = listOf("4", "55"),
         )
         assertNotNull(lineUnread.lineAlertCategory)
         assertEquals(ServiceAlertCategory.DISRUPTION, lineUnread.lineAlertCategory)
@@ -95,6 +98,7 @@ class AlertsBellAndTopBarTest {
             lineAlerts = listOf(lineAlert),
             allAlerts = allAlerts,
             readAlertFingerprints = allReadFps,
+            favoriteLines = listOf("4", "55"),
         )
         assertEquals(ServiceAlertCategory.DISRUPTION, lineRead.lineAlertCategory)
         assertEquals(0, lineRead.badgeCount)
@@ -112,10 +116,26 @@ class AlertsBellAndTopBarTest {
             lineAlerts = listOf(lineAlert),
             allAlerts = allAlerts + newAlert,
             readAlertFingerprints = allReadFps,
+            favoriteLines = listOf("4", "55"),
         )
         assertEquals(ServiceAlertCategory.DISRUPTION, afterNewAlert.lineAlertCategory)
         assertEquals(1, afterNewAlert.badgeCount)
         assertFalse(afterNewAlert.isLineAlertBadge)
+    }
+
+    /** Video of 31/12/2026: 1 on the 10, 9+ on the 3 and on the 18, which had no notice at all. */
+    @Test
+    fun theBadgeLeavesOutTheNoticesOfOtherLines() {
+        val others = (60..75).map { sampleAlert("o$it", "Linea $it deviata", setOf("$it")) }
+        val favorite = sampleAlert("f", "Intensificazione linee 4 e 10", setOf("4", "10"))
+        fun badge(all: List<ServiceAlertInfo>) = computeAlertsBellUiState(
+            lineAlerts = emptyList(),
+            allAlerts = all,
+            readAlertFingerprints = emptySet(),
+            favoriteLines = listOf("3", "10"),
+        ).badgeCount
+        assertEquals(0, badge(others))
+        assertEquals(1, badge(others + favorite))
     }
 
     @Test

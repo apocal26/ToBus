@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.highestAlertCategory
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
@@ -122,6 +123,8 @@ internal data class AlertsBellUiState(
 /**
  * Resolves the top-bar GTT alerts bell visual state:
  * - Numeric badge reflects strictly UNREAD alerts (disappears once the user opens the Alerts sheet).
+ * - Without notices on the selected line it counts those on the favourites and on the whole network. Those on other lines
+ *   stay in the sheet: they turned "1" into "9+" on every change of line.
  * - [lineAlertCategory] remains active whenever alerts affect the selected line so the bell stays
  *   colored even after the user has read them.
  */
@@ -129,6 +132,7 @@ internal fun computeAlertsBellUiState(
     lineAlerts: List<ServiceAlertInfo>,
     allAlerts: List<ServiceAlertInfo>,
     readAlertFingerprints: Set<String>,
+    favoriteLines: List<String>,
 ): AlertsBellUiState {
     fun isUnread(alert: ServiceAlertInfo): Boolean {
         if (readAlertFingerprints.isEmpty()) return true
@@ -137,16 +141,20 @@ internal fun computeAlertsBellUiState(
     }
     val lineAlertCategory = lineAlerts.highestAlertCategory()
     val unreadLine = lineAlerts.count(::isUnread)
-    val unreadAll = allAlerts.count(::isUnread)
+    val favorites = favoriteLines.map { it.trim() }.filter { it.isNotEmpty() }
+    val unreadGeneral = allAlerts.count { alert ->
+        isUnread(alert) &&
+            (ServiceAlertOrganizer.isNetworkWide(alert) || favorites.any { ServiceAlertOrganizer.matchesLine(alert, it) })
+    }
     val badgeCount = when {
         unreadLine > 0 -> unreadLine
-        unreadAll > 0 -> unreadAll
+        unreadGeneral > 0 -> unreadGeneral
         else -> 0
     }
     return AlertsBellUiState(
         lineAlertCategory = lineAlertCategory,
         unreadLineAlertCount = unreadLine,
-        unreadGeneralAlertCount = unreadAll,
+        unreadGeneralAlertCount = unreadGeneral,
         badgeCount = badgeCount,
         isLineAlertBadge = unreadLine > 0,
     )
@@ -201,11 +209,12 @@ internal fun MapScreenTopBar(
         ) {
             // Glowing Glass GTT Alerts Button (optional via Settings)
             if (uiState.settings.showServiceAlerts) {
-                val bellState = remember(uiState.lineAlerts, uiState.allAlerts, uiState.readAlertFingerprints) {
+                val bellState = remember(uiState.lineAlerts, uiState.allAlerts, uiState.readAlertFingerprints, uiState.favoriteLines) {
                     computeAlertsBellUiState(
                         lineAlerts = uiState.lineAlerts,
                         allAlerts = uiState.allAlerts,
                         readAlertFingerprints = uiState.readAlertFingerprints,
+                        favoriteLines = uiState.favoriteLines,
                     )
                 }
                 GttAlertsGlassButton(
