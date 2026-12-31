@@ -23,7 +23,6 @@ import com.tobus.data.model.DataSourceStatus
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.viewmodel.ToBusUiState
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -54,11 +53,16 @@ class MapScreenTopBarNarrowTest {
 
     @Test
     fun `large text uses the short status in Expressive`() =
-        assertStatus(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.3f, widthDp = 360, expected = "0 tram")
+        assertStatus(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1.6f, widthDp = 360, expected = "0 tram")
 
     @Test
     fun `large text uses the short status in Liquid Glass`() =
-        assertStatus(AppVisualStyle.LIQUID_GLASS, fontScale = 1.3f, widthDp = 360, expected = "0 tram")
+        assertStatus(AppVisualStyle.LIQUID_GLASS, fontScale = 1.6f, widthDp = 320, expected = "0 tram")
+
+    // At 1.3x it was short too, until the refresh button left its room to the line (31/12/2026)
+    @Test
+    fun `without the refresh button the full status fits at 1_3x`() =
+        assertStatus(AppVisualStyle.LIQUID_GLASS, fontScale = 1.3f, widthDp = 360, expected = "Nessun tram")
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xhdpi")
@@ -91,7 +95,6 @@ class MapScreenTopBarNarrowTest {
                             settings = UserWidgetSettings(selectedLine = "68B"),
                             isLoadingFeed = false,
                         ),
-                        pollProgressFlow = MutableStateFlow(0f),
                         isForegroundActive = true,
                         isLightBasemap = false,
                         isWideScreen = false,
@@ -107,7 +110,6 @@ class MapScreenTopBarNarrowTest {
                         onSelectLine = {},
                         onOpenAlertsDialog = {},
                         onUserLocationTap = {},
-                        onRefresh = {},
                         onOpenFavoriteStop = {},
                     )
                 }
@@ -143,7 +145,6 @@ class MapScreenTopBarNarrowTest {
                                 isLoadingFeed = false,
                                 sourceStatuses = sources.map { (id, online) -> DataSourceStatus(id, id, online, 0L, 0, "") },
                             ),
-                            pollProgressFlow = MutableStateFlow(0f),
                             isForegroundActive = true,
                             isLightBasemap = false,
                             isWideScreen = true,
@@ -158,7 +159,6 @@ class MapScreenTopBarNarrowTest {
                             onSelectLine = {},
                             onOpenAlertsDialog = {},
                             onUserLocationTap = {},
-                            onRefresh = {},
                             onOpenFavoriteStop = {},
                         )
                     }

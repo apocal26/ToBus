@@ -82,7 +82,6 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
     refreshLiveJob?.cancel()
     refreshLiveJob = viewModelScope.launch {
         try {
-            _pollProgress.value = 0f
             _uiState.update {
                 it.copy(
                     isLoadingFeed = isInitial && it.lastUpdatedMillis == null,

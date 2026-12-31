@@ -34,7 +34,6 @@ import com.tobus.ui.screens.SelectedBusInspectorCard
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.viewmodel.ToBusUiState
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -64,12 +63,10 @@ class BrainstormFeaturesUiTest {
             favoriteLines = listOf("12", "55", "5B"),
         )
 
-        val pollFlow = MutableStateFlow(0.2f)
         composeRule.setContent {
             ToBusTheme {
                 MapScreenTopBar(
                     uiState = state,
-                    pollProgressFlow = pollFlow,
                     isForegroundActive = true,
                     isLightBasemap = false,
                     isWideScreen = true,
@@ -84,7 +81,6 @@ class BrainstormFeaturesUiTest {
                     onSelectLine = { selectedLines += it },
                     onOpenAlertsDialog = {},
                     onUserLocationTap = {},
-                    onRefresh = {},
                     onOpenFavoriteStop = {},
                 )
             }

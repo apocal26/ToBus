@@ -89,17 +89,12 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     )
     val linePickerState: StateFlow<LinePickerUiState> = _linePickerState.asStateFlow()
 
-    // Isolated 1Hz poll countdown flow so RefreshProgressGlassButton animates independently
-    // without forcing full-screen recompositions on MapScreen / LinePickerSheet every second.
     val longRunningAlerts: StateFlow<List<com.tobus.data.model.ServiceAlertInfo>> =
         repository.longRunningAlertsFlow.asStateFlow()
 
     internal val _drawnDetours = MutableStateFlow<List<com.tobus.data.model.DrawnDetour>>(emptyList())
     /** Of every line, not only the one on the map: a stop card also speaks of the others. */
     val drawnDetours: StateFlow<List<com.tobus.data.model.DrawnDetour>> = _drawnDetours.asStateFlow()
-
-    internal val _pollProgress = MutableStateFlow(0f)
-    val pollProgress: StateFlow<Float> = _pollProgress.asStateFlow()
 
     internal var hasAutoCenteredCurrentLine = false
     internal var needsRouteRefit = true
@@ -500,10 +495,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                     while (isActive) {
                         val pollIntervalMs = _uiState.value.settings.livePollInterval.millis
                         val elapsed = System.currentTimeMillis() - startMs
-                        if (!isLinePickerOpen) {
-                            val progress = (elapsed.toFloat() / pollIntervalMs.toFloat()).coerceIn(0f, 1f)
-                            _pollProgress.value = progress
-                        }
                         if (elapsed >= pollIntervalMs) break
                         delay(1000L)
                     }

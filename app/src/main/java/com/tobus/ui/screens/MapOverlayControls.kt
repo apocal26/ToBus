@@ -5,7 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,7 +16,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,34 +36,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobus.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -92,7 +81,6 @@ import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSoftBurstShape
-import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.expressive.expressiveMapControlChrome
@@ -126,16 +114,12 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.theme.visualStyle
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
-import kotlin.math.abs
 
 /**
  * Floating Liquid Glass controls overlaid on [MapScreen]:
  * - [StartupGlassLoadingOverlay] shown while cold-boot route and live feeds hydrate.
  * - [ActiveBusDirectionGlassPill] bottom fleet chips colored by direction and health.
- * - [GttAlertsGlassButton], [UserLocationGlassButton], and [RefreshProgressGlassButton] top-right actions.
+ * - [GttAlertsGlassButton] and [UserLocationGlassButton] top-right actions.
  */
 @Composable
 internal fun StartupGlassLoadingOverlay(
@@ -1156,227 +1140,6 @@ internal fun UserLocationGlassButton(
                     .graphicsLayer {
                         alpha = locatingAlphaState?.value ?: if (isLocating) 0.78f else 1f
                     },
-            )
-        }
-    }
-}
-
-/** Steps of the whole refresh ring: about half a dp each, too small to be seen one by one. */
-private const val REFRESH_RING_STEPS = 270f
-
-/**
- * Fills the gaps between two values of the countdown to the next refresh, which come once a second. This runs all the
- * time the map is open: an animation would redraw at every frame (60-120 a second) an end that moves by a few pixels.
- */
-@Composable
-internal fun rememberRefreshRingProgress(target: Float, isSmooth: Boolean): State<Float> {
-    val shown = remember { mutableFloatStateOf(target) }
-    LaunchedEffect(target, isSmooth) {
-        val from = shown.floatValue
-        val steps = (abs(target - from) * REFRESH_RING_STEPS).roundToInt()
-        // A big step back is a new countdown
-        if (isSmooth && steps > 1 && target >= from - 0.12f) {
-            for (step in 1 until steps) {
-                delay(960L / steps)
-                shown.floatValue = from + (target - from) * step / steps
-            }
-            delay(960L / steps)
-        }
-        shown.floatValue = target
-    }
-    return shown
-}
-
-@Composable
-internal fun RefreshProgressGlassButton(
-    pollProgressFlow: StateFlow<Float>,
-    isRefreshing: Boolean,
-    isForegroundActive: Boolean = true,
-    isLightBasemap: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val progress by pollProgressFlow.collectAsStateWithLifecycle()
-    val interaction = remember { MutableInteractionSource() }
-    val clampedProgress = progress.coerceIn(0f, 1f)
-    val fillColor = when {
-        isExpressive -> colorScheme.surfaceContainerHigh
-        isLightBasemap -> OverlayPillLightMapFill
-        else -> OverlayPillFill
-    }
-    val smoothProgress = rememberRefreshRingProgress(clampedProgress, isSmooth = isForegroundActive && !isReducedMotion)
-
-    if (isExpressive) {
-        val pressed by interaction.collectIsPressedAsState()
-        val refreshCorner by animateDpAsState(
-            targetValue = if (pressed || isRefreshing) 13.dp else 23.dp,
-            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
-            label = "exp_refresh_corner",
-        )
-        val expShape = RoundedCornerShape(refreshCorner)
-        val refreshChrome = expressiveMapControlChrome(
-            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
-            isLightBasemap = isLightBasemap,
-            shadowElevationOverride = 8.dp,
-        )
-        Box(
-            modifier = modifier
-                .size(48.dp)
-                .glassInteractive(interaction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .shadow(elevation = refreshChrome.shadowElevation, shape = expShape, clip = false)
-                    .background(refreshChrome.containerColor, expShape)
-                    .border(refreshChrome.borderWidth, refreshChrome.borderColor, expShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isRefreshing) {
-                    ExpressiveMorphingLoader(
-                        size = 32.dp,
-                        containerColor = Color.Transparent,
-                        indicatorColor = colorScheme.primary,
-                        showContainer = false,
-                    )
-                } else {
-                    ExpressiveWavyRingProgress(
-                        progressProvider = { smoothProgress.value.coerceAtLeast(0.18f) },
-                        activeColor = colorScheme.primary,
-                        trackColor = colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                        strokeWidth = 2.8.dp,
-                        amplitude = 1.4.dp,
-                        waveCycles = 9,
-                        animateWave = false,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(3.dp),
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.cd_refresh_map),
-                        tint = colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    val rotationState: State<Float>? = if (isRefreshing && isForegroundActive && !isReducedMotion) {
-        val transition = rememberInfiniteTransition(label = "refresh_icon_spin")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "refresh_spin_angle",
-        )
-    } else {
-        null
-    }
-
-    Box(
-        modifier = modifier
-            .size(48.dp)
-            .glassInteractive(interaction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        val secondaryAccent = ToBusThemeTokens.secondaryAccent
-        val refreshIconTint by animateColorAsState(
-            targetValue = if (isRefreshing) secondaryAccent else TextPrimary,
-            animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-            label = "glass_refresh_icon_tint",
-        )
-        val trackRimColor = Color.White.copy(alpha = 0.20f)
-        val sweepColor = Color.White.copy(alpha = 0.88f)
-        val tipColor = Color.White.copy(alpha = 0.94f)
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
-                .clip(CircleShape)
-                .glassOr(fillColor)
-                .liquidGlassSpecularPress(
-                    interactionSource = interaction,
-                    tint = if (isRefreshing) secondaryAccent else Color.White,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokePx = 2.dp.toPx()
-                val inset = strokePx / 2f
-                val arcSize = Size(
-                    width = size.width - strokePx,
-                    height = size.height - strokePx,
-                )
-                drawArc(
-                    color = trackRimColor,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                if (isRefreshing) {
-                    val rotation = rotationState?.value ?: 0f
-                    drawArc(
-                        color = secondaryAccent.copy(alpha = 0.28f),
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = strokePx),
-                    )
-                    drawArc(
-                        color = secondaryAccent,
-                        startAngle = -90f + rotation,
-                        sweepAngle = 135f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                    )
-                    drawArc(
-                        color = tipColor,
-                        startAngle = -90f + rotation + 92f,
-                        sweepAngle = 42f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                    )
-                } else {
-                    val sweep = smoothProgress.value * 360f
-                    if (sweep > 0.5f) {
-                        drawArc(
-                            color = sweepColor,
-                            startAngle = -90f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = arcSize,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                        )
-                    }
-                }
-            }
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = stringResource(R.string.cd_refresh_map),
-                tint = refreshIconTint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
             )
         }
     }

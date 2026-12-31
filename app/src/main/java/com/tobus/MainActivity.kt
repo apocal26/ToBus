@@ -989,7 +989,6 @@ private fun ToBusApp(
                     uiState = uiState,
                     fleetSnapshot = mapFleetSnapshot,
                     longRunningAlerts = longRunningAlerts,
-                    pollProgressFlow = viewModel.pollProgress,
                     isForegroundActive = mapForegroundActive,
                     isWideScreen = useNavigationRail,
                     maxViewportHeight = availableHeight,

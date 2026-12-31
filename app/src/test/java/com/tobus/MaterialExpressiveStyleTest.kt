@@ -1386,8 +1386,6 @@ class MaterialExpressiveStyleTest {
         var busClicks = 0
         var alertsClicks = 0
         var locationClicks = 0
-        var refreshClicks = 0
-        val pollProgress = kotlinx.coroutines.flow.MutableStateFlow(0.65f)
         val bus = BusVehicle(
             entityId = "e9015",
             vehicleId = "9015",
@@ -1432,7 +1430,6 @@ class MaterialExpressiveStyleTest {
                     ) {
                         MapScreenTopBar(
                             uiState = uiState,
-                            pollProgressFlow = pollProgress,
                             isForegroundActive = true,
                             isLightBasemap = false,
                             isWideScreen = true,
@@ -1446,7 +1443,6 @@ class MaterialExpressiveStyleTest {
                             onOpenLinePicker = { linePickerClicks++ },
                             onOpenAlertsDialog = { alertsClicks++ },
                             onUserLocationTap = { locationClicks++ },
-                            onRefresh = { refreshClicks++ },
                             onOpenFavoriteStop = { favClicks++ },
                         )
                         ActiveBusDirectionGlassPill(
@@ -1487,7 +1483,8 @@ class MaterialExpressiveStyleTest {
         composeRule.onNodeWithTag("open_line_picker_pill").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("gtt_alerts_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("user_location_button").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("refresh_map_button").assertIsDisplayed().performClick()
+        // 31/12/2026: the map updates by itself, the button did nothing one could see
+        composeRule.onNodeWithTag("refresh_map_button").assertDoesNotExist()
         composeRule.onNodeWithTag("direction_focus_chip").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("favorite_stop_chip_1001").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("bus_chip_9015").assertIsDisplayed().performClick()
@@ -1496,7 +1493,6 @@ class MaterialExpressiveStyleTest {
         assertEquals(1, linePickerClicks)
         assertEquals(1, alertsClicks)
         assertEquals(1, locationClicks)
-        assertEquals(1, refreshClicks)
         assertEquals(1, directionClicks)
         assertEquals(1, favClicks)
         assertEquals(1, busClicks)

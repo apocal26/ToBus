@@ -84,12 +84,10 @@ import com.tobus.ui.theme.ScrimTopStart
 import com.tobus.ui.glass.glassBackdropSource
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
-import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun MapScreen(
     uiState: ToBusUiState,
-    pollProgressFlow: StateFlow<Float>,
     isForegroundActive: Boolean,
     isWideScreen: Boolean = false,
     maxViewportHeight: Dp = 760.dp,
@@ -542,7 +540,6 @@ internal fun MapScreen(
         Box(modifier = Modifier.graphicsLayer { alpha = topBarAlpha }) {
             MapScreenTopBar(
                 uiState = uiState,
-                pollProgressFlow = pollProgressFlow,
                 isForegroundActive = isForegroundActive,
                 isLightBasemap = isLightBasemap,
                 isWideScreen = isWideScreen,
@@ -571,7 +568,6 @@ internal fun MapScreen(
                 onSelectLine = onSelectLine,
                 onOpenAlertsDialog = { showAlertsDialog = true },
                 onUserLocationTap = handleUserLocationTap,
-                onRefresh = onRefresh,
                 onOpenFavoriteStop = handleOpenFavoriteStop,
                 onOpenUpdateDialog = onOpenUpdateDialog,
                 onDismissUpdateBanner = onDismissUpdateBanner,

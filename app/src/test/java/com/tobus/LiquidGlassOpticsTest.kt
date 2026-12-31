@@ -60,7 +60,6 @@ import com.tobus.ui.glass.liquidGlassTopRefraction
 import com.tobus.ui.screens.ActiveBusDirectionGlassPill
 import com.tobus.ui.screens.GttAlertsGlassButton
 import com.tobus.ui.screens.MapScreenTopBar
-import com.tobus.ui.screens.RefreshProgressGlassButton
 import com.tobus.ui.screens.SelectedBusInspectorCard
 import com.tobus.ui.screens.SelectedStopArrivalsCard
 import com.tobus.ui.screens.UserLocationGlassButton
@@ -69,7 +68,6 @@ import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -293,12 +291,10 @@ class LiquidGlassOpticsTest {
     @Test
     fun liquidGlassMapControlsAndNavigation_renderAndInvokeCallbacksCleanly() {
         val nowMillis = 1_760_000_000_000L
-        val pollFlow = MutableStateFlow(0.45f)
         var selectedDest by mutableStateOf(AppDestination.MAP)
         var railDest by mutableStateOf(AppDestination.MAP)
         var alertsOpened = false
         var gpsClicked = false
-        var refreshClicked = false
         var busPillClicked = false
         var isLightBasemap by mutableStateOf(false)
 
@@ -358,7 +354,6 @@ class LiquidGlassOpticsTest {
                     ) {
                         MapScreenTopBar(
                             uiState = uiState,
-                            pollProgressFlow = pollFlow,
                             isForegroundActive = true,
                             isLightBasemap = isLightBasemap,
                             isWideScreen = true,
@@ -373,7 +368,6 @@ class LiquidGlassOpticsTest {
                             onSelectLine = {},
                             onOpenAlertsDialog = { alertsOpened = true },
                             onUserLocationTap = { gpsClicked = true },
-                            onRefresh = { refreshClicked = true },
                             onOpenFavoriteStop = {},
                         )
 
@@ -392,14 +386,6 @@ class LiquidGlassOpticsTest {
                             isLightBasemap = isLightBasemap,
                             onClick = { gpsClicked = true },
                             modifier = Modifier.testTag("lg_standalone_gps_btn"),
-                        )
-
-                        RefreshProgressGlassButton(
-                            pollProgressFlow = pollFlow,
-                            isRefreshing = false,
-                            isLightBasemap = isLightBasemap,
-                            onClick = { refreshClicked = true },
-                            modifier = Modifier.testTag("lg_standalone_refresh_btn"),
                         )
 
                         ActiveBusDirectionGlassPill(
@@ -439,17 +425,12 @@ class LiquidGlassOpticsTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        composeRule.onNodeWithTag("lg_standalone_refresh_btn")
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
         composeRule.onNodeWithTag("lg_bus_pill").performClick()
         composeRule.onNodeWithTag("nav_widget_studio_screen").performClick()
         composeRule.waitForIdle()
 
         assertTrue(alertsOpened)
         assertTrue(gpsClicked)
-        assertTrue(refreshClicked)
         assertTrue(busPillClicked)
         assertEquals(AppDestination.WIDGET, selectedDest)
         composeRule.onNodeWithTag("lg_nav_rail").assertIsDisplayed()

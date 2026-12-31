@@ -110,7 +110,6 @@ import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
-import kotlinx.coroutines.flow.StateFlow
 
 internal data class AlertsBellUiState(
     val lineAlertCategory: ServiceAlertCategory?,
@@ -156,7 +155,6 @@ internal fun computeAlertsBellUiState(
 @Composable
 internal fun MapScreenTopBar(
     uiState: ToBusUiState,
-    pollProgressFlow: StateFlow<Float>,
     isForegroundActive: Boolean,
     isLightBasemap: Boolean,
     isWideScreen: Boolean = false,
@@ -178,7 +176,6 @@ internal fun MapScreenTopBar(
     onSelectLine: (String) -> Unit = {},
     onOpenAlertsDialog: () -> Unit,
     onUserLocationTap: () -> Unit,
-    onRefresh: () -> Unit,
     onOpenFavoriteStop: (FavoriteStop) -> Unit,
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateBanner: () -> Unit = {},
@@ -220,22 +217,12 @@ internal fun MapScreenTopBar(
                 )
             }
 
-            // Discreet optional GPS Location button right beside Refresh
+            // No refresh button: the vehicles update by themselves, and "Riprova" appears when the data do not arrive
             UserLocationGlassButton(
                 isEnabled = uiState.isUserLocationEnabled,
                 isLocating = uiState.isLocatingUser && isForegroundActive,
                 isLightBasemap = isLightBasemap,
                 onClick = onUserLocationTap,
-            )
-
-            // Refresh button with integrated circular live-countdown progress ring
-            RefreshProgressGlassButton(
-                pollProgressFlow = pollProgressFlow,
-                isRefreshing = uiState.isRefreshing && isForegroundActive,
-                isForegroundActive = isForegroundActive,
-                isLightBasemap = isLightBasemap,
-                onClick = onRefresh,
-                modifier = Modifier.testTag("refresh_map_button"),
             )
         }
     }
