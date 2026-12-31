@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import com.tobus.AppDestination
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
@@ -108,10 +107,10 @@ class BrainstormFeaturesUiTest {
     }
 
     @Test
-    fun compactBottomDock_horizontalSwipeCyclesFavoritesWithoutOpeningPickerOrSettings() {
+    fun compactBottomDock_horizontalSwipeCyclesFavoritesWithoutOpeningPickerOrLocation() {
         val selectedLines = mutableListOf<String>()
         var pickerOpenedCount = 0
-        var settingsOpenedCount = 0
+        var locationTapCount = 0
 
         val state = ToBusUiState(
             settings = com.tobus.data.model.UserWidgetSettings(selectedLine = "12"),
@@ -128,7 +127,8 @@ class BrainstormFeaturesUiTest {
                     isFollowingSelectedBus = false,
                     showSourceCount = false,
                     maxAvailableHeight = 800.dp,
-                    onSelectDestination = { if (it == AppDestination.WIDGET) settingsOpenedCount++ },
+                    onSelectDestination = {},
+                    onUserLocationTap = { locationTapCount++ },
                     onOpenLinePicker = { pickerOpenedCount++ },
                     onRecenterBus = {},
                     onCloseBus = {},
@@ -147,7 +147,7 @@ class BrainstormFeaturesUiTest {
         composeRule.waitForIdle()
         assertEquals(listOf("55"), selectedLines)
         assertEquals(0, pickerOpenedCount)
-        assertEquals(0, settingsOpenedCount)
+        assertEquals(0, locationTapCount)
 
         composeRule.onNodeWithTag("open_line_picker_pill").performTouchInput { swipeRight() }
         composeRule.waitForIdle()
@@ -157,9 +157,9 @@ class BrainstormFeaturesUiTest {
         composeRule.waitForIdle()
         assertEquals(1, pickerOpenedCount)
 
-        composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}").performClick()
+        composeRule.onNodeWithTag("user_location_button").performClick()
         composeRule.waitForIdle()
-        assertEquals(1, settingsOpenedCount)
+        assertEquals(1, locationTapCount)
     }
 
     @Test

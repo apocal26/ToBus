@@ -119,6 +119,9 @@ class MapScreenTopBarNarrowTest {
         composeRule.onNodeWithTag("stop_search_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("inspector_active_line_badge").assertDoesNotExist()
         composeRule.onNodeWithTag("direction_focus_chip").assertIsDisplayed()
+        // On a phone the settings are up here and the location is the island beside the line
+        composeRule.onNodeWithTag("nav_widget_studio_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("user_location_button").assertDoesNotExist()
 
         composeRule.runOnIdle { isInspecting = true }
         composeRule.waitForIdle()

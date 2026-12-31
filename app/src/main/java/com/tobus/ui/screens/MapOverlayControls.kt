@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,10 +53,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tobus.AppDestination
 import com.tobus.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -986,30 +989,10 @@ internal fun GttAlertsGlassButton(
     }
 }
 
+/** The location icon breathes while the position is being looked for, and is still in every other moment. */
 @Composable
-internal fun UserLocationGlassButton(
-    isEnabled: Boolean,
-    isLocating: Boolean,
-    isLightBasemap: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
+internal fun rememberLocatingAlpha(isLocating: Boolean): () -> Float {
     val isReducedMotion = LocalToBusReducedMotion.current
-    val interaction = remember { MutableInteractionSource() }
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val iconTint by animateColorAsState(
-        targetValue = when {
-            isExpressive && isEnabled -> colorScheme.onPrimary
-            isExpressive -> lerp(colorScheme.onSurface, colorScheme.onSurfaceVariant, 0.25f)
-            isEnabled -> secondaryAccent
-            else -> TextPrimary.copy(alpha = 0.88f)
-        },
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "gps_icon_tint",
-    )
-
     val locatingAlphaState: State<Float>? = if (isLocating && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "gps_locating_pulse")
         transition.animateFloat(
@@ -1024,28 +1007,87 @@ internal fun UserLocationGlassButton(
     } else {
         null
     }
+    return { locatingAlphaState?.value ?: if (isLocating) 0.78f else 1f }
+}
+
+/** On tablets only: on phones the location is the island beside the line, under the thumb. */
+@Composable
+internal fun UserLocationGlassButton(
+    isEnabled: Boolean,
+    isLocating: Boolean,
+    isLightBasemap: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) = MapControlButton(
+    isOn = isEnabled,
+    icon = ToBusIcons.MyLocation,
+    description = stringResource(R.string.cd_user_location),
+    hapticKind = if (isEnabled) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+    isLightBasemap = isLightBasemap,
+    iconAlpha = rememberLocatingAlpha(isLocating),
+    onClick = onClick,
+    modifier = modifier.testTag("user_location_button"),
+)
+
+/** On phones only: tablets open the settings from the side rail. */
+@Composable
+internal fun MapSettingsGlassButton(isLightBasemap: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = MapControlButton(
+    isOn = false,
+    icon = Icons.Outlined.Settings,
+    description = AppDestination.WIDGET.localizedLabel(),
+    hapticKind = LightHapticKind.TAP_SOFT,
+    isLightBasemap = isLightBasemap,
+    onClick = onClick,
+    modifier = modifier.testTag("nav_${AppDestination.WIDGET.route}"),
+)
+
+@Composable
+private fun MapControlButton(
+    isOn: Boolean,
+    icon: ImageVector,
+    description: String,
+    hapticKind: LightHapticKind,
+    isLightBasemap: Boolean,
+    iconAlpha: () -> Float = { 1f },
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            isExpressive && isOn -> colorScheme.onPrimary
+            isExpressive -> lerp(colorScheme.onSurface, colorScheme.onSurfaceVariant, 0.25f)
+            isOn -> secondaryAccent
+            else -> TextPrimary.copy(alpha = 0.88f)
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "map_control_icon_tint",
+    )
 
     Box(
         modifier = modifier
             .size(48.dp)
             .glassInteractive(
                 interactionSource = interaction,
-                hapticKind = if (isEnabled) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+                hapticKind = hapticKind,
                 onClick = onClick,
-            )
-            .testTag("user_location_button"),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val locationBoxModifier = if (isExpressive) {
             val pressed by interaction.collectIsPressedAsState()
             val expressiveCorner by animateDpAsState(
-                targetValue = if (pressed || isEnabled) 12.dp else 23.dp,
+                targetValue = if (pressed || isOn) 12.dp else 23.dp,
                 animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
-                label = "gps_btn_corner",
+                label = "map_control_btn_corner",
             )
             val expressiveShape = RoundedCornerShape(expressiveCorner)
             val gpsChrome = expressiveMapControlChrome(
-                tone = if (isEnabled) {
+                tone = if (isOn) {
                     ExpressiveMapChromeTone.PRIMARY_SOLID
                 } else {
                     ExpressiveMapChromeTone.NEUTRAL
@@ -1056,12 +1098,12 @@ internal fun UserLocationGlassButton(
             val animatedGpsBg by animateColorAsState(
                 targetValue = gpsChrome.containerColor,
                 animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-                label = "gps_btn_bg",
+                label = "map_control_btn_bg",
             )
             val animatedGpsBorder by animateColorAsState(
                 targetValue = gpsChrome.borderColor,
                 animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-                label = "gps_btn_border",
+                label = "map_control_btn_border",
             )
             Modifier
                 .size(46.dp)
@@ -1077,9 +1119,9 @@ internal fun UserLocationGlassButton(
                 )
         } else {
             val activeAlpha by animateFloatAsState(
-                targetValue = if (isEnabled) 1f else 0f,
+                targetValue = if (isOn) 1f else 0f,
                 animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                label = "gps_active_alpha",
+                label = "map_control_active_alpha",
             )
             val baseFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
             val activeSheenBrush = remember(secondaryAccent, activeAlpha) {
@@ -1119,11 +1161,11 @@ internal fun UserLocationGlassButton(
                 )
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
-                    tint = if (isEnabled) secondaryAccent else Color.White,
+                    tint = if (isOn) secondaryAccent else Color.White,
                 )
                 .border(
-                    width = if (isEnabled) 1.35.dp else 1.dp,
-                    brush = if (isEnabled) activeRimBrush else inactiveRimBrush,
+                    width = if (isOn) 1.35.dp else 1.dp,
+                    brush = if (isOn) activeRimBrush else inactiveRimBrush,
                     shape = CircleShape,
                 )
         }
@@ -1132,14 +1174,12 @@ internal fun UserLocationGlassButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = ToBusIcons.MyLocation,
-                contentDescription = stringResource(R.string.cd_user_location),
+                imageVector = icon,
+                contentDescription = description,
                 tint = iconTint,
                 modifier = Modifier
                     .size(19.dp)
-                    .graphicsLayer {
-                        alpha = locatingAlphaState?.value ?: if (isLocating) 0.78f else 1f
-                    },
+                    .graphicsLayer { alpha = iconAlpha() },
             )
         }
     }

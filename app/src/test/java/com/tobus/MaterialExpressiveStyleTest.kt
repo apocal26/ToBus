@@ -488,8 +488,7 @@ class MaterialExpressiveStyleTest {
                             onCheckedChange = { switchChecked = it },
                             modifier = Modifier.testTag("rtl_expressive_switch"),
                         )
-                        DetachedSettingsIslandButton(
-                            isSelected = selectedDest == AppDestination.WIDGET,
+                        com.tobus.ui.screens.MapSettingsGlassButton(
                             isLightBasemap = false,
                             onClick = { selectedDest = AppDestination.WIDGET },
                         )

@@ -1,7 +1,9 @@
 package com.tobus
 
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import com.tobus.ui.glass.dragsTheDrop
 import com.tobus.ui.glass.slidingDrop
 import com.tobus.ui.glass.rememberSlidingDrop
@@ -95,6 +97,7 @@ import com.tobus.data.network.AppUpdateDownloader
 import com.tobus.data.network.UpdateInstallState
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.UpdateAvailableDialog
+import com.tobus.ui.screens.rememberLocatingAlpha
 import java.io.File
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
@@ -692,8 +695,8 @@ private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
 )
 
 internal val CompactDockHeight: Dp = 52.dp
-internal val DetachedSettingsIslandSize: Dp = 52.dp
-internal val DetachedSettingsIslandGap: Dp = 12.dp
+internal val DetachedIslandSize: Dp = 52.dp
+internal val DetachedIslandGap: Dp = 12.dp
 
 /**
  * Sleek 52 dp height at 1.0x–1.15x, breathing up gently (max 58 dp) at 1.3x–1.4x+ font scales
@@ -709,7 +712,7 @@ internal fun computeCompactDockHeight(fontScale: Float = 1f): Dp =
  */
 internal fun computeMapLineDockWidth(availableWidth: Dp, fontScale: Float = 1f): Dp {
     val islandSize = computeCompactDockHeight(fontScale)
-    val maxForPrimary = (availableWidth - 32.dp - islandSize - DetachedSettingsIslandGap)
+    val maxForPrimary = (availableWidth - 32.dp - islandSize - DetachedIslandGap)
         .coerceAtLeast(140.dp)
     val minForPrimary = minOf(184.dp, maxForPrimary)
     val preferred = (212f + (fontScale - 1f).coerceAtLeast(0f) * 110f).dp
@@ -719,7 +722,7 @@ internal fun computeMapLineDockWidth(availableWidth: Dp, fontScale: Float = 1f):
 /** Compact return-to-map island width on Settings, widening smoothly with font scale so "Mappa" never crowds. */
 internal fun computeSettingsReturnPillWidth(fontScale: Float, availableWidth: Dp): Dp {
     val islandSize = computeCompactDockHeight(fontScale)
-    val maxForPair = (availableWidth - 32.dp - islandSize - DetachedSettingsIslandGap)
+    val maxForPair = (availableWidth - 32.dp - islandSize - DetachedIslandGap)
         .coerceAtLeast(112.dp)
     val minForPair = minOf(124.dp, maxForPair)
     return (126f + (fontScale - 1f).coerceAtLeast(0f) * 84f).dp.coerceIn(minForPair, maxForPair)
@@ -727,7 +730,7 @@ internal fun computeSettingsReturnPillWidth(fontScale: Float, availableWidth: Dp
 
 /**
  * Compact return-to-map pill displayed inside the primary Dynamic Island while on Settings.
- * Paired beside the active [DetachedSettingsIslandButton], eliminating the cramped 12-letter "Impostazioni" tab.
+ * Alone in the middle: the location island beside it belongs to the map and tucks away.
  */
 @Composable
 internal fun SettingsReturnToMapPillContent(
@@ -803,35 +806,28 @@ internal fun SettingsReturnToMapPillContent(
 }
 
 /**
- * Detached circular Settings island beside the primary bottom Dynamic Island.
- * Physically separated from the line pill so horizontal favorite-line swipes can never open Settings.
+ * The location, as a round island beside the line: under the thumb because it is what one taps most after the line, and what
+ * makes the row of nearby vehicles appear above. The settings, opened rarely, are at the top. Detached from the pill so that a
+ * swipe between favourite lines cannot reach it.
  */
 @Composable
-internal fun DetachedSettingsIslandButton(
-    isSelected: Boolean,
+internal fun DetachedLocationIslandButton(
+    isOn: Boolean,
+    isLocating: Boolean,
     isLightBasemap: Boolean,
     enabled: Boolean = true,
-    size: Dp = DetachedSettingsIslandSize,
+    size: Dp = DetachedIslandSize,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
-    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    val gearRotation by animateFloatAsState(
-        targetValue = if (isSelected) 45f else 0f,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> ExpressiveMotion.defaultSpatial()
-            else -> LiquidGlassMotion.silkySpatial()
-        },
-        label = "detached_settings_gear_rot",
-    )
     val pressScale by animateFloatAsState(
         targetValue = when {
             isReducedMotion -> 1f
@@ -843,25 +839,33 @@ internal fun DetachedSettingsIslandButton(
             isExpressive -> ExpressiveMotion.fastSpatial()
             else -> LiquidGlassMotion.silkyFast()
         },
-        label = "detached_settings_scale",
+        label = "detached_location_scale",
     )
-    val settingsLabel = AppDestination.WIDGET.localizedLabel()
+    val locationLabel = stringResource(R.string.cd_user_location)
+    val iconAlpha = rememberLocatingAlpha(isLocating)
+    val tapModifier = Modifier
+        .toggleable(value = isOn, interactionSource = interaction, indication = null, enabled = enabled, role = Role.Switch) {
+            performLightHaptic(view, if (isOn) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON)
+            onClick()
+        }
+        .semantics { contentDescription = locationLabel }
+        .testTag("user_location_button")
 
     if (isExpressive) {
         val cornerDp by androidx.compose.animation.core.animateDpAsState(
             targetValue = when {
                 pressed -> 14.dp
-                isSelected -> 16.dp
+                isOn -> 16.dp
                 else -> size / 2f
             },
             animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
-            label = "detached_settings_exp_corner",
+            label = "detached_location_exp_corner",
         )
         val chrome = expressiveMapControlChrome(
-            tone = if (isSelected) {
+            tone = if (isOn) {
                 ExpressiveMapChromeTone.PRIMARY_SOLID
             } else {
-                ExpressiveMapChromeTone.PRIMARY_TONAL
+                ExpressiveMapChromeTone.NEUTRAL
             },
             isLightBasemap = isLightBasemap,
             shadowElevationOverride = 11.dp,
@@ -869,17 +873,17 @@ internal fun DetachedSettingsIslandButton(
         val fill by animateColorAsState(
             targetValue = chrome.containerColor,
             animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastEffects(),
-            label = "detached_settings_exp_fill",
+            label = "detached_location_exp_fill",
         )
         val borderColor by animateColorAsState(
             targetValue = chrome.borderColor,
             animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastEffects(),
-            label = "detached_settings_exp_border",
+            label = "detached_location_exp_border",
         )
         val iconTint by animateColorAsState(
-            targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
+            targetValue = if (isOn) colorScheme.onPrimary else colorScheme.onSurface,
             animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastEffects(),
-            label = "detached_settings_exp_tint",
+            label = "detached_location_exp_tint",
         )
         val shape = RoundedCornerShape(cornerDp)
         Surface(
@@ -889,24 +893,7 @@ internal fun DetachedSettingsIslandButton(
                     scaleX = pressScale
                     scaleY = pressScale
                 }
-                .semantics(mergeDescendants = true) {
-                    role = Role.Tab
-                    selected = isSelected
-                    contentDescription = settingsLabel
-                }
-                .selectable(
-                    selected = isSelected,
-                    interactionSource = interaction,
-                    indication = null,
-                    enabled = enabled,
-                    role = Role.Tab,
-                ) {
-                    if (!isSelected) {
-                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                    }
-                    onClick()
-                }
-                .testTag("nav_${AppDestination.WIDGET.route}"),
+                .then(tapModifier),
             shape = shape,
             color = fill,
             shadowElevation = chrome.shadowElevation,
@@ -914,12 +901,12 @@ internal fun DetachedSettingsIslandButton(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (isSelected) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                    imageVector = ToBusIcons.MyLocation,
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier
                         .size(21.dp)
-                        .graphicsLayer { rotationZ = gearRotation },
+                        .graphicsLayer { alpha = iconAlpha() },
                 )
             }
         }
@@ -934,25 +921,25 @@ internal fun DetachedSettingsIslandButton(
             Color(0xFB10131C)
         },
         animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-        label = "detached_settings_glass_fill",
+        label = "detached_location_glass_fill",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (isSelected) primaryAccent else TextPrimary.copy(alpha = 0.90f),
+        targetValue = if (isOn) secondaryAccent else TextPrimary.copy(alpha = 0.90f),
         animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-        label = "detached_settings_glass_tint",
+        label = "detached_location_glass_tint",
     )
-    val activeAccentWash = remember(primaryAccent) {
+    val activeAccentWash = remember(secondaryAccent) {
         Brush.verticalGradient(
             colors = listOf(
-                primaryAccent.copy(alpha = 0.26f),
-                primaryAccent.copy(alpha = 0.08f),
+                secondaryAccent.copy(alpha = 0.26f),
+                secondaryAccent.copy(alpha = 0.08f),
                 Color.Transparent,
             ),
         )
     }
-    val activeRimBrush = remember(primaryAccent) {
+    val activeRimBrush = remember(secondaryAccent) {
         liquidGlassTintedRimBrush(
-            accent = primaryAccent,
+            accent = secondaryAccent,
             topWhiteAlpha = 0.68f,
             midAccentAlpha = 0.36f,
             bottomAccentAlpha = 0.56f,
@@ -966,29 +953,12 @@ internal fun DetachedSettingsIslandButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .semantics(mergeDescendants = true) {
-                role = Role.Tab
-                selected = isSelected
-                contentDescription = settingsLabel
-            }
-            .selectable(
-                selected = isSelected,
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Tab,
-            ) {
-                if (!isSelected) {
-                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                }
-                onClick()
-            }
-            .testTag("nav_${AppDestination.WIDGET.route}"),
+            .then(tapModifier),
         shape = circleShape,
         color = if (realGlassNow) Color.Transparent else fallbackFill,
         shadowElevation = LiquidGlassElevation.DockCollapsed,
         border = when {
-            isSelected -> BorderStroke(1.35.dp, activeRimBrush)
+            isOn -> BorderStroke(1.35.dp, activeRimBrush)
             realGlassNow -> null
             else -> BorderStroke(1.2.dp, NavGlassRimBrush)
         },
@@ -1010,21 +980,21 @@ internal fun DetachedSettingsIslandButton(
                         Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush)
                     },
                 )
-                .then(if (isSelected) Modifier.background(activeAccentWash) else Modifier)
+                .then(if (isOn) Modifier.background(activeAccentWash) else Modifier)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
-                    tint = if (isSelected) primaryAccent else Color.White,
+                    tint = if (isOn) secondaryAccent else Color.White,
                     pressAlpha = 0.22f,
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (isSelected) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                imageVector = ToBusIcons.MyLocation,
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier
                     .size(24.dp)
-                    .graphicsLayer { rotationZ = gearRotation },
+                    .graphicsLayer { alpha = iconAlpha() },
             )
         }
     }

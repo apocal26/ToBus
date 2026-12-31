@@ -399,8 +399,7 @@ class LiquidGlassOpticsTest {
                             modifier = Modifier.testTag("lg_bus_pill"),
                         )
 
-                        DetachedSettingsIslandButton(
-                            isSelected = selectedDest == AppDestination.WIDGET,
+                        com.tobus.ui.screens.MapSettingsGlassButton(
                             isLightBasemap = isLightBasemap,
                             onClick = { selectedDest = AppDestination.WIDGET },
                         )

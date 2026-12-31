@@ -121,6 +121,7 @@ import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.screens.MapScreen
 import com.tobus.ui.screens.WidgetStudioScreen
+import com.tobus.ui.screens.rememberUserLocationTap
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
@@ -1004,6 +1005,7 @@ private fun ToBusApp(
                     onOpenStopSearch = openStopSearch,
                     onRefresh = refreshLive,
                     onUserLocationClick = viewModel::onUserLocationButtonClicked,
+                    onOpenSettings = { currentTab = AppDestination.WIDGET },
                     onLocationPermissionResult = viewModel::onLocationPermissionResult,
                     onSelectVehicle = viewModel::selectVehicle,
                     onSelectStop = viewModel::selectStop,
@@ -1255,6 +1257,10 @@ private fun ToBusApp(
                         showSourceCount = showSourceCount,
                         maxAvailableHeight = availableHeight,
                         onSelectDestination = { currentTab = it },
+                        onUserLocationTap = rememberUserLocationTap(
+                            onClick = viewModel::onUserLocationButtonClicked,
+                            onPermissionResult = viewModel::onLocationPermissionResult,
+                        ),
                         onOpenLinePicker = openLinePicker,
                         onRecenterBus = viewModel::selectVehicle,
                         onCloseBus = clearSelectedVehicle,

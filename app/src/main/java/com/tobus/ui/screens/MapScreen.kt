@@ -85,6 +85,40 @@ import com.tobus.ui.glass.glassBackdropSource
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 
+/** What the location button does, wherever it is: asks for the permission the first time, then turns the location on and off. */
+@Composable
+internal fun rememberUserLocationTap(onClick: () -> Unit, onPermissionResult: (Boolean) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val latestOnClick by rememberUpdatedState(onClick)
+    val latestOnPermissionResult by rememberUpdatedState(onPermissionResult)
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        latestOnPermissionResult(granted)
+    }
+
+    return remember(context, locationPermissionLauncher) {
+        {
+            val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            if (hasFine || hasCoarse) {
+                latestOnClick()
+            } else {
+                locationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MapScreen(
     uiState: ToBusUiState,
@@ -104,6 +138,7 @@ internal fun MapScreen(
     onOpenStopSearch: () -> Unit = {},
     onRefresh: () -> Unit,
     onUserLocationClick: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onLocationPermissionResult: (Boolean) -> Unit,
     onSelectVehicle: (BusVehicle?) -> Unit,
     onSelectStop: (TransitStop?) -> Unit,
@@ -169,7 +204,6 @@ internal fun MapScreen(
     val latestOnSelectStop by rememberUpdatedState(onSelectStop)
     val latestOnOpenFavoriteStop by rememberUpdatedState(onOpenFavoriteStop)
     val latestOnFocusArrivalBus by rememberUpdatedState(onFocusArrivalBus)
-    val latestOnUserLocationClick by rememberUpdatedState(onUserLocationClick)
 
     val handleSelectVehicle: (BusVehicle?) -> Unit = remember(view) {
         { vehicle ->
@@ -224,32 +258,7 @@ internal fun MapScreen(
         }
     }
 
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions(),
-    ) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        onLocationPermissionResult(granted)
-    }
-
-    val handleUserLocationTap = remember(context, locationPermissionLauncher) {
-        {
-            val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            if (hasFine || hasCoarse) {
-                latestOnUserLocationClick()
-            } else {
-                locationPermissionLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                    ),
-                )
-            }
-        }
-    }
+    val handleUserLocationTap = rememberUserLocationTap(onUserLocationClick, onLocationPermissionResult)
 
     val resolvedSnapshot = fleetSnapshot ?: rememberMapFleetSnapshot(uiState)
     val spatialByVehicleId = resolvedSnapshot.spatialByVehicleId
@@ -568,6 +577,7 @@ internal fun MapScreen(
                 onSelectLine = onSelectLine,
                 onOpenAlertsDialog = { showAlertsDialog = true },
                 onUserLocationTap = handleUserLocationTap,
+                onOpenSettings = onOpenSettings,
                 onOpenFavoriteStop = handleOpenFavoriteStop,
                 onOpenUpdateDialog = onOpenUpdateDialog,
                 onDismissUpdateBanner = onDismissUpdateBanner,

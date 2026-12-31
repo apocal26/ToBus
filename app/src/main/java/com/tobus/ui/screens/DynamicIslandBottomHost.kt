@@ -40,8 +40,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.AppDestination
-import com.tobus.DetachedSettingsIslandButton
-import com.tobus.DetachedSettingsIslandGap
+import com.tobus.DetachedIslandGap
+import com.tobus.DetachedLocationIslandButton
 import com.tobus.SettingsReturnToMapPillContent
 import com.tobus.computeCompactDockHeight
 import com.tobus.computeMapLineDockWidth
@@ -121,6 +121,7 @@ internal fun CompactDynamicIslandDockAndInspector(
     showSourceCount: Boolean,
     maxAvailableHeight: Dp,
     onSelectDestination: (AppDestination) -> Unit,
+    onUserLocationTap: () -> Unit = {},
     onOpenLinePicker: () -> Unit,
     onRecenterBus: (BusVehicle) -> Unit,
     onCloseBus: () -> Unit,
@@ -364,8 +365,9 @@ internal fun CompactDynamicIslandDockAndInspector(
             keyboardHeightPx = if (isLinePickerRendered) imeBottomPx else 0,
             useNeutralCollapsedExpressiveTone = true,
             trailingIslandWidth = dockHeight,
-            trailingIslandGap = DetachedSettingsIslandGap,
-            isTrailingIslandTucked = isPickerMorphActive,
+            trailingIslandGap = DetachedIslandGap,
+            // The location is about the map: on Settings the way back stays alone, in the middle
+            isTrailingIslandTucked = isPickerMorphActive || !isMapTabActive,
             externalSwipeOffsetPx = { if (isMapTabActive) pillSwipeOffsetPx.floatValue else 0f },
             dockInteractionSource = dockInteractionSource,
             // Closing the picker vibrates by itself
@@ -403,16 +405,13 @@ internal fun CompactDynamicIslandDockAndInspector(
                 }
             },
             trailingIslandContent = { isInteractive ->
-                DetachedSettingsIslandButton(
-                    isSelected = !isMapTabActive,
+                DetachedLocationIslandButton(
+                    isOn = uiState.isUserLocationEnabled,
+                    isLocating = uiState.isLocatingUser && isMapTabActive,
                     isLightBasemap = isLightBasemap,
                     enabled = isInteractive,
                     size = dockHeight,
-                    onClick = {
-                        if (isMapTabActive) {
-                            onSelectDestination(AppDestination.WIDGET)
-                        }
-                    },
+                    onClick = onUserLocationTap,
                 )
             },
             dockContent = { isDockInteractive ->

@@ -245,6 +245,16 @@ fun DynamicIslandMorphContainer(
         }
         val trailingTuckSlidePx = remember(density) { with(density) { 12.dp.toPx() } }
         val isTrailingVisible = hasTrailingIsland && !isExpanded && !isTrailingIslandTucked
+        // Tucked with the shell closed, the pair is one: the shell goes to the middle
+        val pairFraction by animateFloatAsState(
+            targetValue = if (isTrailingIslandTucked) 0f else 1f,
+            animationSpec = when {
+                LocalToBusReducedMotion.current -> snap()
+                ToBusThemeTokens.isExpressive -> ExpressiveMotion.fastSpatial()
+                else -> LiquidGlassMotion.silkyFast()
+            },
+            label = "dynamic_island_pair",
+        )
         val trailingRevealAnim = remember { Animatable(if (isTrailingVisible) 1f else 0f) }
         val expandProgressAnim = remember { Animatable(if (isExpanded) 1f else 0f) }
 
@@ -1153,7 +1163,7 @@ fun DynamicIslandMorphContainer(
             )
         }
 
-        // Optional detached trailing island (e.g., Settings circle) placed behind the main shell so it
+        // Optional detached trailing island (the location on the map) placed behind the main shell so it
         // smoothly tucks under the right edge when the Dynamic Island expands and springs back out on collapse.
         if (hasTrailingIsland) {
             Box(
@@ -1237,7 +1247,7 @@ fun DynamicIslandMorphContainer(
                         1f
                     }
                     val pairShiftX = if (hasTrailingIsland) {
-                        rtlSign * collapsedPairOffsetPx * (1f - expandFrac)
+                        rtlSign * collapsedPairOffsetPx * (1f - expandFrac) * pairFraction
                     } else {
                         0f
                     }

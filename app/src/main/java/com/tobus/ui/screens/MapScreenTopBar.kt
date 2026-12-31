@@ -176,6 +176,7 @@ internal fun MapScreenTopBar(
     onSelectLine: (String) -> Unit = {},
     onOpenAlertsDialog: () -> Unit,
     onUserLocationTap: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onOpenFavoriteStop: (FavoriteStop) -> Unit,
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateBanner: () -> Unit = {},
@@ -218,12 +219,16 @@ internal fun MapScreenTopBar(
             }
 
             // No refresh button: the vehicles update by themselves, and "Riprova" appears when the data do not arrive
-            UserLocationGlassButton(
-                isEnabled = uiState.isUserLocationEnabled,
-                isLocating = uiState.isLocatingUser && isForegroundActive,
-                isLightBasemap = isLightBasemap,
-                onClick = onUserLocationTap,
-            )
+            if (isWideScreen) {
+                UserLocationGlassButton(
+                    isEnabled = uiState.isUserLocationEnabled,
+                    isLocating = uiState.isLocatingUser && isForegroundActive,
+                    isLightBasemap = isLightBasemap,
+                    onClick = onUserLocationTap,
+                )
+            } else {
+                MapSettingsGlassButton(isLightBasemap = isLightBasemap, onClick = onOpenSettings)
+            }
         }
     }
 

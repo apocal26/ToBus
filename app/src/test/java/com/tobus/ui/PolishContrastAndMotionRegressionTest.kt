@@ -189,11 +189,12 @@ class PolishContrastAndMotionRegressionTest {
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertContentDescriptionContains("68+", substring = true)
-            composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}")
+            composeRule.onNodeWithTag("user_location_button")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
-                .performClick()
+            // The settings open from the top of the map; from there the way back is alone in the middle
+            isMapTab = false
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("nav_${AppDestination.MAP.route}")
                 .assertIsDisplayed()

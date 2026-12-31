@@ -17,7 +17,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tobus.AppDestination
-import com.tobus.DetachedSettingsIslandGap
+import com.tobus.DetachedIslandGap
 import com.tobus.SettingsReturnToMapPillContent
 import com.tobus.computeCompactDockHeight
 import com.tobus.computeMapLineDockWidth
@@ -89,8 +89,8 @@ class LargeTextLabelsTest {
                 assertTrue("dock height >= 52dp for $scale", height >= 52.dp)
                 if (widthDp >= 320) {
                     assertTrue(
-                        "Map dock pair ($mapW + $height + $DetachedSettingsIslandGap) must fit inside $widthDp dp",
-                        mapW + height + DetachedSettingsIslandGap <= widthDp.dp - 24.dp,
+                        "Map dock pair ($mapW + $height + $DetachedIslandGap) must fit inside $widthDp dp",
+                        mapW + height + DetachedIslandGap <= widthDp.dp - 24.dp,
                     )
                 }
             }
@@ -143,10 +143,10 @@ class LargeTextLabelsTest {
         }
         val linePill = composeRule.onNodeWithTag("open_line_picker_pill", useUnmergedTree = true)
             .assertIsDisplayed().getUnclippedBoundsInRoot()
-        val settingsBtn = composeRule.onNodeWithTag("nav_${AppDestination.WIDGET.route}", useUnmergedTree = true)
+        val locationIsland = composeRule.onNodeWithTag("user_location_button", useUnmergedTree = true)
             .assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue("Detached settings circle must be physically separated from line pill", settingsBtn.left > linePill.right)
-        assertTrue("Settings circle must fit within 360dp screen", settingsBtn.right <= 360.dp)
+        assertTrue("The location island must be physically separated from line pill", locationIsland.left > linePill.right)
+        assertTrue("The location island must fit within 360dp screen", locationIsland.right <= 360.dp)
     }
 
     private fun assertSettingsReturnLabelHasRoom(
