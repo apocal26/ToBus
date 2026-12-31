@@ -1,10 +1,7 @@
 package com.tobus.ui.timetable
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,11 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,13 +52,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.core.tr
-import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.transit.ScheduledStopDeparture
-import com.tobus.data.model.transit.StopLineDayTimetable
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
@@ -83,157 +71,33 @@ import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.glass.selectedForAccessibility
-import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.TextPrimary
-import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
-import java.util.Calendar
 import java.util.Locale
-import java.util.TimeZone
 
-internal data class TimetableHourGroup(
-    val key: String,
-    val hourOfDay: Int,
-    val isPostMidnight: Boolean,
-    val departures: List<ScheduledStopDeparture>,
-    val hasUpcoming: Boolean,
-    val isNextActiveHour: Boolean,
-)
-
-private val RomeTimeZone: TimeZone = TimeZone.getTimeZone("Europe/Rome")
-private val FloatingCapsuleShape = RoundedCornerShape(28.dp)
 private val ActiveHourCardShape = RoundedCornerShape(20.dp)
+
 private val TimeCellShape = RoundedCornerShape(14.dp)
-private val JumpChipShape = RoundedCornerShape(999.dp)
+
+internal val JumpChipShape = RoundedCornerShape(999.dp)
 
 private val NormalCellFillBrush = Brush.verticalGradient(
     colors = listOf(
         Color(0x1CFFFFFF),
         Color(0x0EFFFFFF),
     ),
+
 )
 private val NormalCellBorderBrush = glassRim(lit = Color(0x34FFFFFF), side = Color(0x0BFFFFFF), thrown = Color(0x16FFFFFF))
+
 private val SelectedCellSpecularBrush = Brush.verticalGradient(
     colors = listOf(
         Color(0x38FFFFFF),
         Color.Transparent,
     ),
 )
-
-/**
- * Groups chronologically sorted departures into clean hour blocks (`05`, `06`, ..., `23`, `00 notte`),
- * keeping early-morning `00:xx` runs (before 04:00) distinct from end-of-day post-midnight `00:xx` runs.
- */
-internal fun buildTimetableHourGroups(
-    departures: List<ScheduledStopDeparture>,
-    isToday: Boolean,
-    nowSec: Long,
-    includePast: Boolean,
-    nextUpcomingEpochSec: Long?,
-): List<TimetableHourGroup> {
-    if (departures.isEmpty()) return emptyList()
-    val filtered = if (isToday && !includePast) {
-        departures.filter { it.epochSeconds >= nowSec - 60L }
-    } else {
-        departures
-    }
-    if (filtered.isEmpty()) return emptyList()
-
-    val orderedGroups = LinkedHashMap<String, MutableList<ScheduledStopDeparture>>(24)
-    for (dep in filtered) {
-        val bucketKey = "${if (dep.isPostMidnight) "1" else "0"}_${dep.hourOfDay}"
-        orderedGroups.getOrPut(bucketKey) { ArrayList(8) }.add(dep)
-    }
-
-    return orderedGroups.entries.map { (bucketKey, items) ->
-        val first = items.first()
-        val hasUpcoming = !isToday || items.any { it.epochSeconds >= nowSec - 60L }
-        val isNextActiveHour = nextUpcomingEpochSec != null &&
-            items.any { it.epochSeconds == nextUpcomingEpochSec }
-        TimetableHourGroup(
-            key = bucketKey,
-            hourOfDay = first.hourOfDay,
-            isPostMidnight = first.isPostMidnight,
-            departures = items,
-            hasUpcoming = hasUpcoming,
-            isNextActiveHour = isNextActiveHour,
-        )
-    }
-}
-
-internal fun formatTimetableDateLabel(timetable: StopLineDayTimetable): String {
-    val dow = when (timetable.dayOfWeekCalendar) {
-        Calendar.MONDAY -> tr("Lunedì", "Monday")
-        Calendar.TUESDAY -> tr("Martedì", "Tuesday")
-        Calendar.WEDNESDAY -> tr("Mercoledì", "Wednesday")
-        Calendar.THURSDAY -> tr("Giovedì", "Thursday")
-        Calendar.FRIDAY -> tr("Venerdì", "Friday")
-        Calendar.SATURDAY -> tr("Sabato", "Saturday")
-        else -> tr("Domenica", "Sunday")
-    }
-    val month = when (timetable.monthZeroBased) {
-        Calendar.JANUARY -> tr("Gen", "Jan")
-        Calendar.FEBRUARY -> tr("Feb", "Feb")
-        Calendar.MARCH -> tr("Mar", "Mar")
-        Calendar.APRIL -> tr("Apr", "Apr")
-        Calendar.MAY -> tr("Mag", "May")
-        Calendar.JUNE -> tr("Giu", "Jun")
-        Calendar.JULY -> tr("Lug", "Jul")
-        Calendar.AUGUST -> tr("Ago", "Aug")
-        Calendar.SEPTEMBER -> tr("Set", "Sep")
-        Calendar.OCTOBER -> tr("Ott", "Oct")
-        Calendar.NOVEMBER -> tr("Nov", "Nov")
-        else -> tr("Dic", "Dec")
-    }
-    return "$dow ${timetable.dayOfMonth} $month"
-}
-
-/**
- * Formats a compact date suffix (`Sab 5`, `Dom 6`) directly from [nowMillis] + [dayOffset]
- * in `Europe/Rome` so the segmented day switcher renders immediately with zero flicker.
- */
-internal fun formatShortDayTag(nowMillis: Long, dayOffset: Int): String {
-    val cal = Calendar.getInstance(RomeTimeZone, Locale.ITALY).apply {
-        timeInMillis = nowMillis
-        add(Calendar.DAY_OF_YEAR, dayOffset)
-    }
-    val shortDow = when (cal.get(Calendar.DAY_OF_WEEK)) {
-        Calendar.MONDAY -> tr("Lun", "Mon")
-        Calendar.TUESDAY -> tr("Mar", "Tue")
-        Calendar.WEDNESDAY -> tr("Mer", "Wed")
-        Calendar.THURSDAY -> tr("Gio", "Thu")
-        Calendar.FRIDAY -> tr("Ven", "Fri")
-        Calendar.SATURDAY -> tr("Sab", "Sat")
-        else -> tr("Dom", "Sun")
-    }
-    return "$shortDow ${cal.get(Calendar.DAY_OF_MONTH)}"
-}
-
-/**
- * Computes the typical median headway (in minutes) across the upcoming window (~3 hours)
- * when at least 3 departures exist with realistic urban intervals (3..90 min).
- */
-internal fun computeTypicalHeadwayMinutes(
-    departures: List<ScheduledStopDeparture>,
-    fromEpochSec: Long,
-): Int? {
-    val windowEnd = fromEpochSec + 3L * 3600L
-    val window = departures.filter { it.epochSeconds in (fromEpochSec - 60L)..windowEnd }
-    if (window.size < 3) return null
-    val gaps = ArrayList<Int>(window.size - 1)
-    for (i in 1 until window.size) {
-        val diffMin = ((window[i].epochSeconds - window[i - 1].epochSeconds) / 60L).toInt()
-        if (diffMin in 3..90) {
-            gaps.add(diffMin)
-        }
-    }
-    if (gaps.size < 2) return null
-    gaps.sort()
-    return gaps[gaps.size / 2]
-}
 
 /**
  * Shared gentle breathing pulse (0.52f..1.0f) for active-hour & next-departure accents.
@@ -774,263 +638,6 @@ private fun TimetableTimeCell(
                         shape = CircleShape,
                     ),
             )
-        }
-    }
-}
-
-/**
- * Floating Dynamic-Island-inspired Liquid Glass action capsule detached from the sheet edges,
- * with concentric radii, soft ambient elevation, and odometer-smooth departure morphing.
- */
-@Composable
-internal fun TimetableFloatingAlertCapsule(
-    departure: ScheduledStopDeparture,
-    isToday: Boolean,
-    primaryHeadsignNorm: String?,
-    existingOneShotRule: StopArrivalAlertRule?,
-    supportsQuickAlert: Boolean,
-    accent: Color,
-    onAccent: Color,
-    onOpenQuickAlert: (ScheduledStopDeparture) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
-    val capsuleSurface = remember(isExpressive, colorScheme) {
-        if (isExpressive) {
-            null
-        } else {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFA192030),
-                    Color(0xFC131826),
-                    Color(0xFA172030),
-                ),
-            )
-        }
-    }
-    val capsuleAccentAura = remember(accent, isExpressive) {
-        if (isExpressive) {
-            null
-        } else {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.11f),
-                    Color.Transparent,
-                    accent.copy(alpha = 0.09f),
-                ),
-            )
-        }
-    }
-    val capsuleBorder = remember(accent, isExpressive, colorScheme) {
-        if (isExpressive) {
-            null
-        } else {
-            liquidGlassTintedRimBrush(
-                accent = accent,
-                topWhiteAlpha = 0.60f,
-                midAccentAlpha = 0.34f,
-                bottomAccentAlpha = 0.28f,
-            )
-        }
-    }
-    val medallionRim = remember(accent) {
-        liquidGlassTintedRimBrush(
-            accent = accent,
-            topWhiteAlpha = 0.52f,
-            midAccentAlpha = 0.32f,
-            bottomAccentAlpha = 0.42f,
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = if (isExpressive) 10.dp else 16.dp,
-                shape = FloatingCapsuleShape,
-                ambientColor = Color.Black,
-                spotColor = if (isExpressive) Color.Black.copy(alpha = 0.18f) else accent.copy(alpha = 0.45f),
-            )
-            .clip(FloatingCapsuleShape)
-            .then(
-                if (isExpressive) {
-                    Modifier
-                        .background(colorScheme.surfaceContainerHigh, FloatingCapsuleShape)
-                        .border(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.42f), FloatingCapsuleShape)
-                } else {
-                    Modifier
-                        .background(capsuleSurface!!, FloatingCapsuleShape)
-                        .background(capsuleAccentAura!!, FloatingCapsuleShape)
-                        .background(LiquidGlassBrushes.CardTopSheenBrush, FloatingCapsuleShape)
-                        .border(1.15.dp, capsuleBorder!!, FloatingCapsuleShape)
-                },
-            )
-            .padding(start = 12.dp, end = 9.dp, top = 9.dp, bottom = 9.dp)
-            .testTag("timetable_selected_departure_bar"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Left clock medallion anchors the capsule visually
-            Box(
-                modifier = if (isExpressive) {
-                    Modifier
-                        .size(40.dp)
-                        .background(colorScheme.primaryContainer, com.tobus.ui.expressive.ExpressiveSquircleShape)
-                } else {
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f), CircleShape)
-                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
-                        .border(0.95.dp, medallionRim, CircleShape)
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ToBusIcons.Schedule,
-                    contentDescription = null,
-                    tint = if (isExpressive) colorScheme.onPrimaryContainer else accent,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            AnimatedContent(
-                targetState = departure,
-                transitionSpec = {
-                    if (isReducedMotion) {
-                        fadeIn(snap()) togetherWith fadeOut(snap())
-                    } else {
-                        (fadeIn(tween(155)) + slideInVertically(tween(185, easing = FastOutSlowInEasing)) { it / 2 })
-                            .togetherWith(
-                                fadeOut(tween(95)) + slideOutVertically(tween(130, easing = LinearEasing)) { -it / 3 },
-                            )
-                            .using(SizeTransform(clip = false))
-                    }
-                },
-                label = "timetable_capsule_departure_morph",
-                modifier = Modifier.weight(1f),
-            ) { dep ->
-                val depDayLabel = if (isToday && !dep.isPostMidnight) {
-                    tr("Oggi", "Today")
-                } else if (isToday && dep.isPostMidnight) {
-                    tr("Stanotte", "Tonight")
-                } else if (dep.isPostMidnight) {
-                    // On tomorrow's timetable, but it leaves the day after ("Sun 27"), as the alert then says
-                    formatShortDayTag(dep.epochSeconds * 1000L, 0)
-                } else {
-                    tr("Domani", "Tomorrow")
-                }
-                val depShortHead = dep.headsign
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let(::shortTurinPlaceName)
-                val showVariantDir = !depShortHead.isNullOrBlank() &&
-                    !primaryHeadsignNorm.isNullOrBlank() &&
-                    !depShortHead.equals(primaryHeadsignNorm, ignoreCase = true)
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = dep.clockTime,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 18.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = TextPrimary,
-                            maxLines = 1,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .background(accent.copy(alpha = 0.16f), JumpChipShape)
-                                .padding(horizontal = 7.dp, vertical = 1.5.dp),
-                        ) {
-                            Text(
-                                text = depDayLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    val detailText = buildString {
-                        if (showVariantDir) {
-                            append("→ $depShortHead")
-                            if (supportsQuickAlert) append(" · ")
-                        }
-                        if (supportsQuickAlert) {
-                            append(
-                                if (existingOneShotRule != null) {
-                                    tr("Avviso rapido già attivo", "Quick alert already active")
-                                } else {
-                                    tr("Avviso GPS live prima dell'arrivo", "Live GPS alert before arrival")
-                                },
-                            )
-                        }
-                    }
-                    if (detailText.isNotEmpty()) {
-                        Text(
-                            text = detailText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary.copy(alpha = 0.70f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-
-            if (supportsQuickAlert) {
-                val ctaInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(JumpChipShape)
-                        .glassInteractive(ctaInt, hapticKind = LightHapticKind.TOGGLE_ON) {
-                            onOpenQuickAlert(departure)
-                        }
-                        .liquidGlassSpecularPress(ctaInt, tint = accent)
-                        .testTag("timetable_create_quick_alert_button"),
-                    shape = JumpChipShape,
-                    color = accent,
-                    border = if (isExpressive) null else BorderStroke(0.95.dp, Color.White.copy(alpha = 0.42f)),
-                ) {
-                    Box(
-                        modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = ToBusIcons.NotificationsActive,
-                                contentDescription = null,
-                                tint = onAccent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = if (existingOneShotRule != null) {
-                                    tr("Gestisci", "Manage")
-                                } else {
-                                    tr("Avviso live", "Live alert")
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = onAccent,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
