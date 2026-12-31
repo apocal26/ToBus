@@ -40,8 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -345,7 +344,6 @@ internal fun MapLineSelectorPill(
             fleetSummary = fleetSummary,
             showSourceCount = showSourceCount,
             visibleOutage = visibleOutage,
-            chevronPointsUp = false,
             lastSwipeDirection = lastSwipeDirection,
             lastSwipeAtMillis = lastSwipeAtMillis,
             endPadding = 12.dp,
@@ -486,7 +484,6 @@ internal fun LineSelectorPillContent(
                 fleetSummary = fleetSummary,
                 showSourceCount = showSourceCount,
                 visibleOutage = visibleOutage,
-                chevronPointsUp = true,
                 lastSwipeDirection = lastSwipeDirection,
                 lastSwipeAtMillis = lastSwipeAtMillis,
                 endPadding = 12.dp,
@@ -590,7 +587,6 @@ private fun LineSelectorZoneBody(
     fleetSummary: LineFleetSummary,
     showSourceCount: Boolean,
     visibleOutage: GttDataOutageReport?,
-    chevronPointsUp: Boolean,
     lastSwipeDirection: Int,
     lastSwipeAtMillis: Long,
     endPadding: androidx.compose.ui.unit.Dp,
@@ -882,12 +878,8 @@ private fun LineSelectorZoneBody(
                 }
             }
             Spacer(modifier = Modifier.width(5.dp))
-            val chevronIcon = if (chevronPointsUp) {
-                Icons.Rounded.KeyboardArrowUp
-            } else {
-                Icons.Rounded.KeyboardArrowDown
-            }
-            if (isExpressive && !chevronPointsUp) {
+            // A lens and not an arrow: what opens is the search of lines and stops
+            if (isExpressive && !isCompactDock) {
                 Box(
                     modifier = Modifier
                         .size(24.dp)
@@ -895,7 +887,7 @@ private fun LineSelectorZoneBody(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = chevronIcon,
+                        imageVector = Icons.Rounded.Search,
                         contentDescription = stringResource(R.string.cd_select_line),
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(17.dp),
@@ -903,14 +895,14 @@ private fun LineSelectorZoneBody(
                 }
             } else {
                 // The marker of the favourites used to lie on the lower rim of the pill, and with large text on the words
-                // above it. Under the arrow it has its own room at every size.
+                // above it. Under the lens it has its own room at every size.
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Icon(
-                        imageVector = chevronIcon,
-                        contentDescription = if (chevronPointsUp) null else stringResource(R.string.cd_select_line),
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = if (isCompactDock) null else stringResource(R.string.cd_select_line),
                         tint = TextSubtitle,
                         modifier = Modifier.size(18.dp),
                     )
@@ -921,7 +913,7 @@ private fun LineSelectorZoneBody(
             }
         }
 
-        // The older pill at the top has room below its text; in the dock the marker sits beside the arrow
+        // The older pill at the top has room below its text; in the dock the marker sits under the lens
         if (showFavoriteDots && !isCompactDock) {
             FavoriteLineDots(
                 count = favDotCount,
