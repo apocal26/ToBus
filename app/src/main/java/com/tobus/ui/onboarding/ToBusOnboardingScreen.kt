@@ -752,7 +752,8 @@ private fun OnboardingTopBar(
             }
         }
 
-        if (!isValidated) {
+        // On the last step "Apri la mappa" already does the same
+        if (!isValidated && currentStep < TOTAL_ONBOARDING_STEPS - 1) {
             val skipInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
