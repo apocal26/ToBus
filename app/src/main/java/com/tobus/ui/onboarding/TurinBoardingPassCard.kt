@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2028,20 +2029,23 @@ private fun DrawScope.drawTicketSurfaceDetails(
         val scanTop = h * 0.36f
         val scanBottom = h * (perforationFraction - 0.03f)
         val scanAlpha = sin(printScanProgress * PI).toFloat()
-        drawRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    primaryAccent.copy(alpha = scanAlpha * 0.48f),
-                    Color.White.copy(alpha = scanAlpha * 0.85f),
-                    Color.Transparent,
+        val scanHeight = (scanBottom - scanTop).coerceAtLeast(8f)
+        val scanCenter = Offset(scanX, scanTop + scanHeight / 2f)
+        // A glow that fades on every side: as a band it ended square, and looked like a drawing error on the card
+        val scanRadius = 34.dp.toPx()
+        scale(scaleX = 1f, scaleY = scanHeight * 0.75f / scanRadius, pivot = scanCenter) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color.White.copy(alpha = scanAlpha * 0.42f),
+                    0.35f to primaryAccent.copy(alpha = scanAlpha * 0.30f),
+                    1f to Color.Transparent,
+                    center = scanCenter,
+                    radius = scanRadius,
                 ),
-                startX = scanX - 28.dp.toPx(),
-                endX = scanX + 12.dp.toPx(),
-            ),
-            topLeft = Offset((scanX - 28.dp.toPx()).coerceAtLeast(0f), scanTop),
-            size = Size(40.dp.toPx(), (scanBottom - scanTop).coerceAtLeast(8f)),
-        )
+                radius = scanRadius,
+                center = scanCenter,
+            )
+        }
     }
 
     // 8. The dashed line from notch to notch
