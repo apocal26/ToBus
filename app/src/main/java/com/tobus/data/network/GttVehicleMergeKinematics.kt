@@ -15,6 +15,8 @@ internal object GttVehicleMergeKinematics {
     private const val KINEMATIC_POSE_TTL_MS = 20 * 60_000L
     private const val KINEMATIC_FALLBACK_MAX_LAG_SECONDS = 25L
     private const val BUSONE_WRONG_METERS = 300.0
+    private const val BUSONE_SNAPBACK_MAX_DIST_TO_LAST_REAL_METERS = 150.0
+    private const val BUSONE_REGRESSIVE_TS_DROP_SECONDS = 60L
     private const val BUSONE_DISTRUST_MS = 60 * 60_000L
 
     private fun effectiveKinematicDtSeconds(
@@ -359,6 +361,40 @@ internal object GttVehicleMergeKinematics {
                     ),
                 )
                 continue
+            }
+
+            // After 2-5 min of GPS silence BusOne's extrapolation expires and snaps back 800-2400 m to the
+            // pre-gap real fix — either with the ancient pre-gap timestamp (#8051: -261 s, -1606 m) or with
+            // a fresh synthetic timestamp (#8033: -1275 m; #9472: -874 m, even when a stale >75 s GTT fix
+            // is merged into contributingSources). Hold the extrapolated pose until real GPS returns (a fresh
+            // real GPS fix wins as MaTO Live or GTT Ufficiale, never BusOne Proxy), bounded by 6 minutes.
+            if (bus.sourceName == "BusOne Proxy" &&
+                prev.sourceName == "BusOne Proxy" &&
+                distM > BUSONE_WRONG_METERS
+            ) {
+                val gap = prev.busOneGap
+                val gapWithinZombieWindow = gap.lastRealTimestampSeconds > 0L &&
+                    (nowSec - gap.lastRealTimestampSeconds) <= GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS
+                val snappedBackToLastReal = gapWithinZombieWindow &&
+                    gap.lastRealLat != null && gap.lastRealLon != null &&
+                    haversineMeters(prev.lat, prev.lon, gap.lastRealLat, gap.lastRealLon) > BUSONE_WRONG_METERS &&
+                    haversineMeters(bus.latitude, bus.longitude, gap.lastRealLat, gap.lastRealLon) <= BUSONE_SNAPBACK_MAX_DIST_TO_LAST_REAL_METERS
+                val staleTimestampRegression = bus.timestampSeconds > 0L &&
+                    prev.timestampSeconds > 0L &&
+                    bus.timestampSeconds < prev.timestampSeconds - BUSONE_REGRESSIVE_TS_DROP_SECONDS &&
+                    (nowSec - bus.timestampSeconds) > GttVehicleMergeEngine.REAL_GPS_SILENT_AFTER_SECONDS &&
+                    (nowSec - bus.timestampSeconds) <= GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS
+                if (snappedBackToLastReal || staleTimestampRegression) {
+                    busOneGaps[vid] = gap
+                    surviving.add(
+                        bus.copy(
+                            latitude = prev.lat,
+                            longitude = prev.lon,
+                            timestampSeconds = minOf(prev.timestampSeconds, bus.timestampSeconds).takeIf { it > 0L } ?: prev.timestampSeconds,
+                        ),
+                    )
+                    continue
+                }
             }
 
             val isUnchangedNormalPacket = distM < 1.5 &&

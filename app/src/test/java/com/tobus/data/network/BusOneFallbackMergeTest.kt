@@ -532,4 +532,106 @@ class BusOneFallbackMergeTest {
         GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(realAhead), poses, nowMillis)
         assertEquals(0L, poses.getValue("8018").busOneGap.distrustedUntilMillis)
     }
+
+    @Test
+    fun busOneSnapbackWithStaleRegressiveTimestamp_isHeldUntilRealGpsReturns_line4Tram8051() {
+        // Real case 31/12/2026 15:49:42: during a 5-min GPS blackout, BusOne extrapolated #8051
+        // 1.6 km south from Stazione Stura (45.12314, 7.71330, ts=15:44:29) to (45.10986, 7.70524).
+        // At 15:49:42 BusOne's extrapolation timed out and snapped back 1,606 m to Stazione Stura
+        // with the ancient 294s-old timestamp (ts=15:44:48). 56 s later MaTO returned 207 m ahead.
+        val poses = mutableMapOf(
+            "8051" to GttVehicleMergeEngine.VehicleKinematicPose(
+                lineCode = "4",
+                lat = 45.10986,
+                lon = 7.70524,
+                timestampSeconds = nowSec - 33L,
+                observedAtMillis = nowMillis - 30_000L,
+                sourceName = "BusOne Proxy",
+                busOneGap = GttVehicleMergeEngine.BusOneGap(
+                    lastRealLat = 45.12314,
+                    lastRealLon = 7.71330,
+                    lastRealTimestampSeconds = nowSec - 313L,
+                ),
+            ),
+        )
+        val snapbackBusOne = bus("8051", "4", 45.12314, 7.71330, ageSec = 294L, source = "BusOne Proxy")
+        val kept = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(snapbackBusOne), poses, nowMillis).single()
+
+        assertEquals(45.10986, kept.latitude, 0.0001)
+        assertEquals(7.70524, kept.longitude, 0.0001)
+
+        // 56 s later MaTO returns at (45.10817, 7.70412) — 207 m south of held pose — and takes over smoothly
+        val atRecovery = nowMillis + 56_000L
+        val matoBack = bus("8051", "4", 45.10817, 7.70412, ageSec = -56L, source = "MaTO Live")
+            .copy(fetchedAtMillis = atRecovery)
+        val recovered = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(matoBack), poses, atRecovery).single()
+        assertEquals("MaTO Live", recovered.sourceName)
+        assertEquals(45.10817, recovered.latitude, 0.0001)
+    }
+
+    @Test
+    fun busOneSnapbackWithFreshSyntheticTimestamp_isHeldAcrossPollsEvenWithStaleGtt_line4Tram8033AndLine68Bus9472() {
+        // Real case 31/12/2026 15:12:12-15:14:22 (#8033) and 30/12/2026 11:56:44 (#9472):
+        // BusOne extrapolated up to Falchera (45.12899, 7.70739), then snapped back 1,275 m to
+        // Autostrade Nord (45.11772, 7.71040) with a fresh synthetic timestamp across polls (on #9472
+        // even with a 145 s-old stale GTT entry merged into contributingSources).
+        val poses = mutableMapOf(
+            "8033" to GttVehicleMergeEngine.VehicleKinematicPose(
+                lineCode = "4",
+                lat = 45.12899,
+                lon = 7.70739,
+                timestampSeconds = nowSec - 33L,
+                observedAtMillis = nowMillis - 30_000L,
+                sourceName = "BusOne Proxy",
+                busOneGap = GttVehicleMergeEngine.BusOneGap(
+                    lastRealLat = 45.11830,
+                    lastRealLon = 7.71083,
+                    lastRealTimestampSeconds = nowSec - 197L,
+                ),
+            ),
+        )
+        // Poll 1 snapback with stale GTT merged into contributingSources (like #9472)
+        val snap1 = bus("8033", "4", 45.11772, 7.71040, ageSec = 0L, source = "BusOne Proxy")
+            .copy(contributingSources = setOf("BusOne Proxy", "GTT Ufficiale"))
+        val kept1 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(snap1), poses, nowMillis).single()
+        assertEquals(45.12899, kept1.latitude, 0.0001)
+
+        // Poll 2 still stuck back near lastRealLat/Lon — must NOT be accepted via nearPrevOutlier
+        val atPoll2 = nowMillis + 30_000L
+        val snap2 = bus("8033", "4", 45.11766, 7.71036, ageSec = -29L, source = "BusOne Proxy")
+            .copy(fetchedAtMillis = atPoll2)
+        val kept2 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(snap2), poses, atPoll2).single()
+        assertEquals(45.12899, kept2.latitude, 0.0001)
+
+        // MaTO returns at Falchera (39 m from held pose) and takes over immediately on frame 1
+        val atRecovery = nowMillis + 130_000L
+        val matoBack = bus("8033", "4", 45.12896, 7.70689, ageSec = -130L, source = "MaTO Live")
+            .copy(fetchedAtMillis = atRecovery)
+        val recovered = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(matoBack), poses, atRecovery).single()
+        assertEquals("MaTO Live", recovered.sourceName)
+        assertEquals(45.12896, recovered.latitude, 0.0001)
+
+        // Negative check: if BusOne had been WRONG and real MaTO returned back at Autostrade Nord,
+        // real GPS wins immediately and distrusts BusOne for 1 hour.
+        val wrongPoses = mutableMapOf(
+            "8033" to GttVehicleMergeEngine.VehicleKinematicPose(
+                lineCode = "4",
+                lat = 45.12899,
+                lon = 7.70739,
+                timestampSeconds = nowSec - 33L,
+                observedAtMillis = nowMillis - 30_000L,
+                sourceName = "BusOne Proxy",
+                busOneGap = GttVehicleMergeEngine.BusOneGap(
+                    lastRealLat = 45.11830,
+                    lastRealLon = 7.71083,
+                    lastRealTimestampSeconds = nowSec - 197L,
+                ),
+            ),
+        )
+        val matoAtStart = bus("8033", "4", 45.11830, 7.71083, ageSec = 0L, source = "MaTO Live")
+            .copy(contributingSources = setOf("MaTO Live", "BusOne Proxy"))
+        val corrected = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(matoAtStart), wrongPoses, nowMillis).single()
+        assertEquals(45.11830, corrected.latitude, 0.0001)
+        assertTrue(wrongPoses.getValue("8033").busOneGap.distrustedUntilMillis > nowMillis)
+    }
 }
