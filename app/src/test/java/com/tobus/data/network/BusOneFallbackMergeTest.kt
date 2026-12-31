@@ -313,6 +313,33 @@ class BusOneFallbackMergeTest {
         // After 150 s the real sources no longer count it as moving: going back to the old fix would be a jump
         val merged = gapOfTram6017(gpsAge = 200L, travelling = false, previous = pose("BusOne Proxy", 45.05390))
         assertEquals("BusOne Proxy", merged.sourceName)
+
+        // Same if BusOne reached the terminus and stopped moving (bus 9647 L.18 at Regio Parco, 30/12/2026;
+        // bus 9627 L.2, 30/12/2026): becoming stuck while already filling the gap must not yank the bus back.
+        val stuckAtTerminus = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(bus("9647", "18", 45.09533, 7.70741, ageSec = 98L, source = "MaTO Live")),
+            gttVehicles = listOf(bus("9647", "18", 45.09541, 7.70718, ageSec = 99L, source = "GTT Ufficiale")),
+            busOneVehicles = listOf(bus("9647", "18", 45.09393, 7.71442, ageSec = 0L, source = "BusOne Proxy")),
+            nowMillis = nowMillis,
+            focusLine = "18",
+            sourceReports = mapOf(
+                "MaTO Live" to report("MaTO Live", stuck = setOf("9647")),
+                "GTT Ufficiale" to report("GTT Ufficiale", stuck = setOf("9647")),
+                "BusOne Proxy" to report("BusOne Proxy", stuck = setOf("9647")),
+            ),
+            previousPoses = mapOf(
+                "9647" to GttVehicleMergeEngine.VehicleKinematicPose(
+                    lineCode = "18",
+                    lat = 45.09393,
+                    lon = 7.71442,
+                    timestampSeconds = nowSec - 30L,
+                    observedAtMillis = nowMillis - 20_000L,
+                    sourceName = "BusOne Proxy",
+                ),
+            ),
+        ).single()
+        assertEquals("BusOne Proxy", stuckAtTerminus.sourceName)
+        assertEquals(45.09393, stuckAtTerminus.latitude, 0.0001)
     }
 
     @Test
@@ -399,5 +426,110 @@ class BusOneFallbackMergeTest {
             previousPoses = poses,
         ).single()
         assertEquals("MaTO Live", tick3.sourceName)
+    }
+
+    @Test
+    fun stuckBusOne_doesNotYankVehicleBackwardsWhenGttDropsOutOrMatoExpires_line4Tram8020() {
+        // Real case 31/12/2026 14:54:39-14:56:10: BusOne stayed frozen at Autostrade Nord (45.11807)
+        // for 7 minutes while MaTO+GTT moved 805 m ahead to Stazione Stura (45.12483). When GTT
+        // dropped out and MaTO hit 77 s silence (and later expired at 120 s), stuck BusOne must not
+        // pull #8020 805 m backwards.
+        val lastRealPose = GttVehicleMergeEngine.VehicleKinematicPose(
+            lineCode = "4",
+            lat = 45.12483,
+            lon = 7.71430,
+            timestampSeconds = nowSec - 77L,
+            observedAtMillis = nowMillis - 26_000L,
+            sourceName = "MaTO Live",
+        )
+        val silentMato = bus("8020", "4", 45.12483, 7.71430, ageSec = 77L, source = "MaTO Live")
+        val stuckBusOne = bus("8020", "4", 45.11807, 7.71062, ageSec = 29L, source = "BusOne Proxy")
+
+        // At 77 s with GTT gone: stuck BusOne must not override solo MaTO
+        val merged77s = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(silentMato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(stuckBusOne),
+            nowMillis = nowMillis,
+            focusLine = "4",
+            sourceReports = mapOf(
+                "MaTO Live" to report("MaTO Live", moving = setOf("8020")),
+                "BusOne Proxy" to report("BusOne Proxy", stuck = setOf("8020")),
+            ),
+            previousPoses = mapOf("8020" to lastRealPose),
+        ).single()
+        assertEquals("MaTO Live", merged77s.sourceName)
+        assertEquals(45.12483, merged77s.latitude, 0.0001)
+
+        // At 125 s MaTO expires from MQTT cache, leaving only stuck solo BusOne 805 m behind:
+        // evaluateKinematicAnomalies holds the last real position until GPS returns (up to 6 min).
+        val poses = mutableMapOf("8020" to lastRealPose)
+        val at125s = nowMillis + 48_000L
+        val soloBusOne = bus("8020", "4", 45.11807, 7.71062, ageSec = -48L, source = "BusOne Proxy")
+            .copy(fetchedAtMillis = at125s)
+        val kept = GttVehicleMergeEngine.evaluateKinematicAnomalies(
+            vehicles = listOf(soloBusOne),
+            kinematicPoses = poses,
+            nowMillis = at125s,
+            stuckBusOneIds = setOf("8020"),
+        ).single()
+        assertEquals(45.12483, kept.latitude, 0.0001)
+        assertEquals(7.71430, kept.longitude, 0.0001)
+        assertEquals("MaTO Live", poses.getValue("8020").sourceName)
+
+        // When MaTO returns 5 min later at Falchera (45.12905), it advances smoothly from 45.12483
+        val at306s = nowMillis + 229_000L
+        val matoBack = bus("8020", "4", 45.12905, 7.70928, ageSec = -229L, source = "MaTO Live")
+            .copy(fetchedAtMillis = at306s)
+        val recovered = GttVehicleMergeEngine.evaluateKinematicAnomalies(
+            vehicles = listOf(matoBack),
+            kinematicPoses = poses,
+            nowMillis = at306s,
+            stuckBusOneIds = setOf("8020"),
+        ).single()
+        assertEquals(45.12905, recovered.latitude, 0.0001)
+    }
+
+    @Test
+    fun stationaryVehicleWithGttDropped_isNotHijackedByBusOneAfter75s_line4Tram9488() {
+        // Real case 31/12/2026 15:32:20: tram 9488 stood still at Caio Mario for 3 min, then GTT
+        // dropped it while MaTO hit 76 s silence. BusOne must not invent a 434 m departure.
+        val silentMato = bus("9488", "4", 45.02411, 7.63692, ageSec = 76L, source = "MaTO Live")
+        val syntheticBusOne = bus("9488", "4", 45.02728, 7.64016, ageSec = 8L, source = "BusOne Proxy")
+        val prevMatoPose = GttVehicleMergeEngine.VehicleKinematicPose(
+            lineCode = "4",
+            lat = 45.02411,
+            lon = 7.63692,
+            timestampSeconds = nowSec - 76L,
+            observedAtMillis = nowMillis - 16_000L,
+            sourceName = "MaTO Live",
+        )
+
+        val merged = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(silentMato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(syntheticBusOne),
+            nowMillis = nowMillis,
+            focusLine = "4",
+            sourceReports = mapOf(
+                "MaTO Live" to report("MaTO Live", stuck = setOf("9488")),
+                "BusOne Proxy" to report("BusOne Proxy", moving = setOf("9488")),
+            ),
+            previousPoses = mapOf("9488" to prevMatoPose),
+        ).single()
+
+        assertEquals("MaTO Live", merged.sourceName)
+        assertEquals(45.02411, merged.latitude, 0.0001)
+    }
+
+    @Test
+    fun busOneBarelyMovedFromLastRealFix_isNotFalselyDistrustedForAnHour_line4Tram8018() {
+        // Real case 30/12/2026 09:55:22: during a 5-min gap on tram 8018, BusOne stayed 62 m from
+        // the last fix while the tram travelled 1,207 m. That is not invented extrapolation, so
+        // BusOne must not be distrusted for the next hour when it later tracks 8018 accurately.
+        val poses = mutableMapOf("8018" to pose("BusOne Proxy", 45.04944, lastRealLat = 45.05000))
+        val realAhead = bus("8018", "4", 45.06085, 7.66000, ageSec = 1L, source = "MaTO Live")
+        GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(realAhead), poses, nowMillis)
+        assertEquals(0L, poses.getValue("8018").busOneGap.distrustedUntilMillis)
     }
 }

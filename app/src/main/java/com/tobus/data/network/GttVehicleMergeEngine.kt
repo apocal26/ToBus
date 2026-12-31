@@ -758,17 +758,22 @@ internal object GttVehicleMergeEngine {
                 val isBusOneNewer = busOne.timestampSeconds > real.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS
                 val isGpsSilent = nowSec - real.timestampSeconds > REAL_GPS_SILENT_AFTER_SECONDS
                 val hasGtt = real.sourceName == "GTT Ufficiale" || "GTT Ufficiale" in real.contributingSources
-                // Solo MaTO about to expire, GTT gone: its old snapshot must not yank the bus back
-                // (line 2 #9617, 30/12/2026 09:17:38: 120s-old solo MaTO vs 37s BusOne).
-                if (isGpsSilent && isBusOneNewer && !hasGtt) return false
                 // The vehicle was travelling when every real GPS went silent: it is still going, and BusOne is nearer
                 // than the last fix. Measured on 30/12/2026 over 108 gaps longer than 75 s of the whole network: BusOne
                 // nearer 87 times, the old fix 17. For a vehicle that was standing still BusOne invents the motion
-                // (bus 9710: 830 m away while it had not moved), so there the last fix stays.
+                // (bus 9710: 830 m away while it had not moved; tram 9488: 773 m after GTT dropped out), and a stuck
+                // or distrusted BusOne (tram 8020, 31/12/2026: frozen 805 m behind) must not override the last real fix.
                 val wasTravelling = if (real === existing) existingMoving else vMoving
+                val busOneStuck = if (busOne === existing) existingStuck else vStuck
                 val isBusOneAlreadyFillingTheGap = prevPose?.sourceName == "BusOne Proxy"
                 val isBusOneTrusted = nowMillis >= (prevPose?.busOneGap?.distrustedUntilMillis ?: 0L)
-                if (isGpsSilent && isBusOneNewer && isBusOneTrusted && (wasTravelling || isBusOneAlreadyFillingTheGap)) return false
+                if (isGpsSilent && isBusOneNewer && isBusOneTrusted &&
+                    ((wasTravelling && !busOneStuck) || isBusOneAlreadyFillingTheGap)
+                ) {
+                    return false
+                }
+                // Solo MaTO older than a real GTT fix we already displayed must not yank the bus back
+                // (line 2 #9617 on 30/12/2026; line 4 #8021 on 31/12/2026).
                 val prevRealTs = prevPose?.let {
                     when {
                         isRealGpsSource(it.sourceName) && it.timestampSeconds > 0L -> it.timestampSeconds
@@ -1009,12 +1014,14 @@ internal object GttVehicleMergeEngine {
         vehicles: List<BusVehicle>,
         kinematicPoses: MutableMap<String, VehicleKinematicPose>,
         nowMillis: Long,
+        stuckBusOneIds: Set<String> = emptySet(),
         onDecision: ((PipelineBusDecision) -> Unit)? = null,
         onQuarantine: ((BusVehicle, String) -> Unit)? = null,
     ): List<BusVehicle> = GttVehicleMergeKinematics.evaluateKinematicAnomalies(
         vehicles = vehicles,
         kinematicPoses = kinematicPoses,
         nowMillis = nowMillis,
+        stuckBusOneIds = stuckBusOneIds,
         onDecision = onDecision,
         onQuarantine = onQuarantine,
     )

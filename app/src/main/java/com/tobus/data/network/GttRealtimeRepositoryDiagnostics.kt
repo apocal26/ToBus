@@ -394,6 +394,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
             vehicles = mergedScope,
             kinematicPoses = kinematicTracker,
             nowMillis = nowMillis,
+            stuckBusOneIds = sourceReports["BusOne Proxy"]?.stuckVehicleIds.orEmpty(),
             onDecision = decisionSink,
         ) { bus, reason ->
             quarantinedIds.add(GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() })

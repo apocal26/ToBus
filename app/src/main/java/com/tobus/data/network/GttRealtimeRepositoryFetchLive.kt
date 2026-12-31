@@ -568,6 +568,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                         vehicles = merged,
                         kinematicPoses = kinematicTracker,
                         nowMillis = commitNowMillis,
+                        stuckBusOneIds = if (allowCrossSourceFallback) sourceReports["BusOne Proxy"]?.stuckVehicleIds.orEmpty() else emptySet(),
                         onDecision = decisionSink,
                     ) { bus, reason ->
                         quarantinedIds.add(GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() })

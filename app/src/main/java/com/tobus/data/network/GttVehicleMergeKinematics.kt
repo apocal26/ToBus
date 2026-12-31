@@ -119,7 +119,13 @@ internal object GttVehicleMergeKinematics {
         if (!isFreshFix) return gap
         val fromBusOne = haversineMeters(prev.lat, prev.lon, bus.latitude, bus.longitude)
         val fromLastFix = haversineMeters(gap.lastRealLat, gap.lastRealLon, bus.latitude, bus.longitude)
-        val wasInvented = fromBusOne > BUSONE_WRONG_METERS && fromLastFix < fromBusOne
+        val busOneMovedFromLastFix = haversineMeters(gap.lastRealLat, gap.lastRealLon, prev.lat, prev.lon)
+        // Only distrust BusOne for an hour when it actually extrapolated >300 m away and got it wrong
+        // (tram 6035: 754 m); a momentarily stuck BusOne 62 m from the last fix (tram 8018, 30/12/2026)
+        // did not invent motion and should not stay blocked on later gaps.
+        val wasInvented = busOneMovedFromLastFix > BUSONE_WRONG_METERS &&
+            fromBusOne > BUSONE_WRONG_METERS &&
+            fromLastFix < fromBusOne
         return GttVehicleMergeEngine.BusOneGap(distrustedUntilMillis = if (wasInvented) nowMillis + BUSONE_DISTRUST_MS else gap.distrustedUntilMillis)
     }
 
@@ -139,6 +145,7 @@ internal object GttVehicleMergeKinematics {
         vehicles: List<BusVehicle>,
         kinematicPoses: MutableMap<String, GttVehicleMergeEngine.VehicleKinematicPose>,
         nowMillis: Long,
+        stuckBusOneIds: Set<String> = emptySet(),
         onDecision: ((PipelineBusDecision) -> Unit)? = null,
         onQuarantine: ((BusVehicle, String) -> Unit)? = null,
     ): List<BusVehicle> {
@@ -330,6 +337,30 @@ internal object GttVehicleMergeKinematics {
             }
 
             val distM = haversineMeters(prev.lat, prev.lon, bus.latitude, bus.longitude)
+            val nowSec = nowMillis / 1000L
+            // A stuck BusOne sitting motionless >300 m behind the last real GPS fix must not yank
+            // the vehicle backwards once MaTO's 120 s MQTT cache expires while GTT is absent
+            // (line 4 #8020, 31/12/2026: BusOne frozen at Autostrade Nord 805 m behind Stazione Stura).
+            val prevIsRealGps = prev.sourceName == "MaTO Live" || prev.sourceName == "GTT Ufficiale"
+            if (bus.sourceName == "BusOne Proxy" &&
+                !hasIndependentCorroboration &&
+                prevIsRealGps &&
+                vid in stuckBusOneIds &&
+                prev.timestampSeconds > 0L &&
+                (nowSec - prev.timestampSeconds) <= GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS &&
+                distM > BUSONE_WRONG_METERS
+            ) {
+                busOneGaps[vid] = prev.busOneGap
+                surviving.add(
+                    bus.copy(
+                        latitude = prev.lat,
+                        longitude = prev.lon,
+                        timestampSeconds = prev.timestampSeconds,
+                    ),
+                )
+                continue
+            }
+
             val isUnchangedNormalPacket = distM < 1.5 &&
                 prev.strikeCount == 0 &&
                 prev.sourceName.equals(bus.sourceName, ignoreCase = true) &&
