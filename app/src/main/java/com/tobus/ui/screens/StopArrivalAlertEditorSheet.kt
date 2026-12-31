@@ -550,6 +550,8 @@ internal fun StopArrivalAlertEditorSheet(
                             Text(
                                 text = if (selectedLine.isNotEmpty()) {
                                     tr("Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)}")
+                                } else if (isLineListExpanded) {
+                                    tr("Scegli una linea", "Choose a line")
                                 } else {
                                     tr("Tocca per cercare o scegliere una linea", "Tap to search or choose a line")
                                 },

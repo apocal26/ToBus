@@ -122,11 +122,11 @@ internal fun AlertScheduleAndLeadSections(
         SectionStepHeader(
             stepNumber = "2",
             title = tr("Giorni e fascia oraria", "Days & time window"),
-            accent = secondaryAccent,
+            accent = primaryAccent,
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        val secondaryRimBrush = remember(secondaryAccent) { liquidGlassTintedRimBrush(secondaryAccent) }
+        val chosenRimBrush = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
         // Animated circular weekday chips (L M M G V S D)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -147,7 +147,7 @@ internal fun AlertScheduleAndLeadSections(
                     targetValue = if (isExpressive) {
                         if (isActive) cs.secondaryContainer else cs.surfaceContainerLowest
                     } else {
-                        if (isActive) secondaryAccent.copy(alpha = 0.28f) else GlassRowFill
+                        if (isActive) primaryAccent.copy(alpha = 0.28f) else GlassRowFill
                     },
                     animationSpec = when {
                         isReducedMotion -> snap()
@@ -203,10 +203,10 @@ internal fun AlertScheduleAndLeadSections(
                                         .then(if (isActive) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape) else Modifier)
                                         .border(
                                             width = if (isActive) 1.2.dp else 0.95.dp,
-                                            brush = if (isActive) secondaryRimBrush else LiquidGlassBrushes.SubtleCircleRimBrush,
+                                            brush = if (isActive) chosenRimBrush else LiquidGlassBrushes.SubtleCircleRimBrush,
                                             shape = CircleShape,
                                         )
-                                        .liquidGlassSpecularPress(dayInt, tint = secondaryAccent)
+                                        .liquidGlassSpecularPress(dayInt, tint = primaryAccent)
                                 },
                             ),
                         contentAlignment = Alignment.Center,
@@ -234,7 +234,7 @@ internal fun AlertScheduleAndLeadSections(
             QuickPillChip(
                 label = tr("Lun – Ven", "Mon – Fri"),
                 selected = selectedDays == setOf(1, 2, 3, 4, 5),
-                accentColor = secondaryAccent,
+                accentColor = primaryAccent,
                 onClick = {
                     onSelectDays(setOf(1, 2, 3, 4, 5))
                     onClearValidationError()
@@ -244,7 +244,7 @@ internal fun AlertScheduleAndLeadSections(
             QuickPillChip(
                 label = tr("Tutti i giorni", "Every day"),
                 selected = selectedDays.size == 7,
-                accentColor = secondaryAccent,
+                accentColor = primaryAccent,
                 onClick = {
                     onSelectDays(setOf(1, 2, 3, 4, 5, 6, 7))
                     onClearValidationError()
@@ -295,7 +295,7 @@ internal fun AlertScheduleAndLeadSections(
                     QuickPillChip(
                         label = "$durMin min",
                         selected = defaultWindow.durationMinutes() == durMin,
-                        accentColor = secondaryAccent,
+                        accentColor = primaryAccent,
                         onClick = {
                             onUpdateDefaultWindow(buildClampedWindowFromStart(defaultWindow.startMinuteOfDay, durMin))
                         },
@@ -542,19 +542,19 @@ internal fun AlertScheduleAndLeadSections(
         // Option A: First vehicle only (default)
         WindowNotifyModeOptionCard(
             title = if (isSelectedTram) {
-                tr("Solo il primo tram (chiudi fascia all'arrivo)", "First tram only (close window on arrival)")
+                tr("Solo il primo tram", "First tram only")
             } else {
-                tr("Solo il primo bus (chiudi fascia all'arrivo)", "First bus only (close window on arrival)")
+                tr("Solo il primo bus", "First bus only")
             },
             description = if (isSelectedTram) {
                 tr(
-                    "Trova il primo tram nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
-                    "Finds the first tram in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                    "Ti avvisa per il primo tram utile, poi basta fino alla prossima fascia.",
+                    "Alerts you for the first useful tram, then stops until the next window.",
                 )
             } else {
                 tr(
-                    "Trova il primo bus nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
-                    "Finds the first bus in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                    "Ti avvisa per il primo bus utile, poi basta fino alla prossima fascia.",
+                    "Alerts you for the first useful bus, then stops until the next window.",
                 )
             },
             selected = !notifyAllBusesInWindow,
@@ -575,13 +575,13 @@ internal fun AlertScheduleAndLeadSections(
             },
             description = if (isSelectedTram) {
                 tr(
-                    "Traccia tutti i tram che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 tram in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
-                    "Tracks every tram matching your criteria during the chosen window: e.g. if 4 trams pass in that window, you receive a Live Update for all 4 until the window ends.",
+                    "Ti avvisa per ogni tram che passa, fino alla fine della fascia.",
+                    "Alerts you for every tram that passes, until the window ends.",
                 )
             } else {
                 tr(
-                    "Traccia tutti i bus che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 bus in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
-                    "Tracks every bus matching your criteria during the chosen window: e.g. if 4 buses pass in that window, you receive a Live Update for all 4 until the window ends.",
+                    "Ti avvisa per ogni bus che passa, fino alla fine della fascia.",
+                    "Alerts you for every bus that passes, until the window ends.",
                 )
             },
             selected = notifyAllBusesInWindow,

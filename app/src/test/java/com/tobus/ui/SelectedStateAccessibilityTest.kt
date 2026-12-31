@@ -103,7 +103,7 @@ class SelectedStateAccessibilityTest {
                 )
             }
         }
-        tap("arrival_alerts_add_button")
+        tap("create_first_arrival_alert_button")
         tap("editor_line_chip_4")
         assertChosen("editor_direction_0", "editor_direction_1")
         tap("editor_stop_row_1002")

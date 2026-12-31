@@ -258,7 +258,8 @@ fun StopArrivalAlertsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 val isExpressiveHeader = ToBusThemeTokens.isExpressive
                 val addInt = remember { MutableInteractionSource() }
-                Surface(
+                // With no alert yet the page has its own button, larger and in the middle
+                if (rules.isNotEmpty()) Surface(
                     modifier = Modifier
                         .height(48.dp)
                         .glassInteractive(addInt) {
@@ -657,15 +658,15 @@ private fun ExactAlarmPermissionBanner(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = tr("Consenti sveglie e promemoria esatti", "Allow exact alarms & reminders"),
+                    text = tr("Ricevi gli avvisi puntuali", "Get your alerts on time"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = tr(
-                        "Permette di avviare gli aggiornamenti GPS ogni 3-5 secondi anche a app chiusa o schermo bloccato.",
-                        "Enables smooth 3-5s GPS Live Updates even when the app is closed or the screen is locked.",
+                        "Senza questo permesso, a schermo spento possono arrivare in ritardo.",
+                        "Without this permission they may come late when the screen is off.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
@@ -698,7 +699,7 @@ private fun ExactAlarmPermissionBanner(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = tr("Attiva sveglie esatte", "Enable exact alarms"),
+                    text = tr("Rendi puntuali", "Make them on time"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                 )
