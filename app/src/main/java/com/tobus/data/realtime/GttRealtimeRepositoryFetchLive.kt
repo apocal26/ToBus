@@ -1,5 +1,6 @@
 package com.tobus.data.realtime
 
+import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.diagnostics.DiagCategory
 import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.PipelineBusDecision
@@ -601,7 +602,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                     emptyList()
                 }
                 val enrichedRaw = if (!normFocus.isNullOrBlank() && staticTripDirs.isNotEmpty()) {
-                    GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+                    GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
                         vehicles = enrichedMovement,
                         targetLine = normFocus,
                         tripDirections = staticTripDirs,

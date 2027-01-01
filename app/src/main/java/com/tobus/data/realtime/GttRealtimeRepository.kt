@@ -1,5 +1,7 @@
 package com.tobus.data.realtime
 
+import com.tobus.data.realtime.merge.GttTripDelayEnricher
+import com.tobus.data.realtime.merge.GttLineCatalogBuilder
 import com.tobus.data.timetable.GtfsStaticTerminusDepartures
 import android.content.Context
 import com.tobus.BuildConfig
@@ -870,7 +872,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         internal const val ALERTS_TTL_MS = 35_000L
         private const val TRIP_UPDATES_CACHE_TTL_MS = 4L * 60L * 1000L
         internal const val OVERLAY_HTTP_CACHE_TTL_MS = GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS
-        internal val METRO_LINE_SUMMARY = GttVehicleMergeEngine.METRO_LINE_SUMMARY
+        internal val METRO_LINE_SUMMARY = GttLineCatalogBuilder.METRO_LINE_SUMMARY
 
         fun shouldRunMatoStream(mode: DataSourceMode): Boolean =
             mode == DataSourceMode.AUTO || mode == DataSourceMode.MATO_LIVE
@@ -901,7 +903,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         internal fun enrichWithTripUpdates(
             vehicles: List<BusVehicle>,
             activeTripUpdates: List<TripDelayInfo>,
-        ): List<BusVehicle> = GttVehicleMergeEngine.enrichWithTripUpdates(
+        ): List<BusVehicle> = GttTripDelayEnricher.enrichWithTripUpdates(
             vehicles = vehicles,
             activeTripUpdates = activeTripUpdates,
         )
@@ -910,7 +912,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             baseSummaries: List<LineSummary>,
             vehicles: List<BusVehicle>,
             focusLine: String?,
-        ): List<LineSummary> = GttVehicleMergeEngine.updateLineSummariesForFocusLine(
+        ): List<LineSummary> = GttLineCatalogBuilder.updateLineSummariesForFocusLine(
             baseSummaries = baseSummaries,
             vehicles = vehicles,
             focusLine = focusLine,
@@ -919,7 +921,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         internal fun mergeLineSummariesWithCatalog(
             liveSummaries: List<LineSummary>,
             catalogSummaries: List<LineSummary>,
-        ): List<LineSummary> = GttVehicleMergeEngine.mergeLineSummariesWithCatalog(
+        ): List<LineSummary> = GttLineCatalogBuilder.mergeLineSummariesWithCatalog(
             liveSummaries = liveSummaries,
             catalogSummaries = catalogSummaries,
         )
@@ -927,7 +929,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         internal fun mergeLiveSummariesWithStaticCatalog(
             liveSummaries: List<LineSummary>,
             staticCatalog: List<LineSummary>,
-        ): List<LineSummary> = GttVehicleMergeEngine.mergeLiveSummariesWithStaticCatalog(
+        ): List<LineSummary> = GttLineCatalogBuilder.mergeLiveSummariesWithStaticCatalog(
             liveSummaries = liveSummaries,
             staticCatalog = staticCatalog,
         )

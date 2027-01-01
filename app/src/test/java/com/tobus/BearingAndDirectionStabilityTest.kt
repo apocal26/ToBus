@@ -1,5 +1,7 @@
 package com.tobus
 
+import com.tobus.data.realtime.merge.GttTripDelayEnricher
+import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
@@ -198,7 +200,7 @@ class BearingAndDirectionStabilityTest {
         val busOtherLine = sampleBus(vehicleId = "9001", lineCode = "15", directionId = null, tripId = "1001")
         val tripDirs = mapOf("1001" to 0)
 
-        val enrichedGtfs = GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+        val enrichedGtfs = GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
             vehicles = listOf(busMissing, busDeclared, busOtherLine),
             targetLine = "4",
             tripDirections = tripDirs,
@@ -209,7 +211,7 @@ class BearingAndDirectionStabilityTest {
         assertNull(enrichedGtfs[2].directionId)
 
         // Safety guard: Overpass patterns have synthetic 0/1 ordering, so static GTFS direction_id must NOT be injected
-        val skippedOverpass = GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+        val skippedOverpass = GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
             vehicles = listOf(busMissing),
             targetLine = "4",
             tripDirections = tripDirs,
@@ -230,7 +232,7 @@ class BearingAndDirectionStabilityTest {
             timestampSeconds = 1_750_000_000L,
             directionId = 1,
         )
-        val enriched = GttVehicleMergeEngine.enrichWithTripUpdates(listOf(bus), listOf(tu))
+        val enriched = GttTripDelayEnricher.enrichWithTripUpdates(listOf(bus), listOf(tu))
         assertEquals(1, enriched.single().directionId)
         assertEquals("401", enriched.single().nextStopId)
     }

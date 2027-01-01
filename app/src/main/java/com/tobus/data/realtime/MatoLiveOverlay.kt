@@ -1,6 +1,7 @@
 // MaTO MQTT live overlay snapshots and foreground/background stream merging for GttRealtimeRepository.
 package com.tobus.data.realtime
 
+import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.diagnostics.DiagCategory
 import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.PipelineBusDecision
@@ -281,7 +282,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
         )
         val cachedFocusTripDirs = activeFocus?.let { staticRouteStore.getTripDirectionsFastIfInRam(it) }
         val enrichedScopeRaw = if (!activeFocus.isNullOrBlank() && !cachedFocusTripDirs.isNullOrEmpty()) {
-            GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+            GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
                 vehicles = enrichedScopeMovement,
                 targetLine = activeFocus,
                 tripDirections = cachedFocusTripDirs,

@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.realtime.merge.GttLineCatalogBuilder
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.LineSummary
@@ -53,7 +54,7 @@ class LineCountsWithoutDepotTest {
     fun theLineOnTheMapIsCountedTheSameWay() {
         val before = listOf(LineSummary("9", setOf("9U"), 5), LineSummary("15", setOf("15U"), 6))
 
-        val after = GttVehicleMergeEngine.updateLineSummariesForFocusLine(before, onTheRoad + inDepot, "9")
+        val after = GttLineCatalogBuilder.updateLineSummariesForFocusLine(before, onTheRoad + inDepot, "9")
 
         assertEquals(listOf("9" to 4, "15" to 6), after.map { it.lineCode to it.activeVehicleCount })
     }
@@ -63,7 +64,7 @@ class LineCountsWithoutDepotTest {
         val catalog = listOf(LineSummary("9", setOf("9U"), 0), LineSummary("15", setOf("15U"), 0))
         val live = GtfsRtProtobufParser.buildLineSummaries(listOf(inDepot, tram("701", "15", 45.0700, 7.6800)))
 
-        val shown = GttVehicleMergeEngine.mergeLiveSummariesWithStaticCatalog(live, catalog)
+        val shown = GttLineCatalogBuilder.mergeLiveSummariesWithStaticCatalog(live, catalog)
             .filter { it.lineCode in setOf("9", "15") }
 
         assertEquals(listOf("9" to 0, "15" to 1), shown.map { it.lineCode to it.activeVehicleCount })

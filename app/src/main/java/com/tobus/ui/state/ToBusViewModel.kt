@@ -322,7 +322,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             isLoadingLines = s.isLoadingLines,
             lineCatalogError = s.lineCatalogError,
             userLocation = s.userLocation,
-            isGlobalLineCountsUpstreamEmpty = com.tobus.data.realtime.merge.GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+            isGlobalLineCountsUpstreamEmpty = com.tobus.data.realtime.merge.GttLineCatalogBuilder.isGlobalLineCountsUpstreamEmpty(
                 sourceStatuses = s.sourceStatuses,
                 dataSourceMode = s.settings.dataSourceMode,
             ),

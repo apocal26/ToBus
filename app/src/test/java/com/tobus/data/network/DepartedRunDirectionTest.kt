@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.TripDelayInfo
 import com.tobus.data.model.transit.VehicleStopStatus
@@ -31,7 +32,7 @@ class DepartedRunDirectionTest {
     )
 
     private fun directionOf(vehicle: String, line: String, nowMillis: Long = now, links: List<TripDelayInfo> = updates): Int? =
-        GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+        GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
             vehicles = listOf(
                 BusVehicle(
                     entityId = vehicle,

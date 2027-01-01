@@ -50,7 +50,7 @@ internal class GttMovementTracker(
         nowMillis: Long,
     ): List<BusVehicle> {
         ensureHydrated(nowMillis)
-        val withDelays = GttVehicleMergeEngine.enrichWithTripUpdates(vehicles, activeTripUpdates)
+        val withDelays = GttTripDelayEnricher.enrichWithTripUpdates(vehicles, activeTripUpdates)
         val enriched = withDelays.map { bus ->
             val canonVid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             val rawPrev = movementTracker[canonVid]

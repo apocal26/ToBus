@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.diagnostics.DiagCategory
 import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
@@ -531,7 +532,7 @@ internal class GttStopArrivalsCoordinator(
         linePatterns: Map<String, List<RoutePattern>>,
         nowMillis: Long,
     ): List<BusVehicle> = linePatterns.entries.fold(vehicles) { pool, (line, patterns) ->
-        GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+        GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
             vehicles = pool,
             targetLine = line,
             tripDirections = staticRouteStore.getTripDirectionsFastIfInRam(line).orEmpty(),

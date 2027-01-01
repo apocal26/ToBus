@@ -1154,7 +1154,7 @@ class StopArrivalAlertEngineTest {
             nextStopId = "317",
             timestampSeconds = nowSec - 900L,
         )
-        val enriched9049 = com.tobus.data.realtime.merge.GttVehicleMergeEngine.enrichWithTripUpdates(
+        val enriched9049 = com.tobus.data.realtime.merge.GttTripDelayEnricher.enrichWithTripUpdates(
             vehicles = listOf(gtt9049SouthNewTrip),
             activeTripUpdates = listOf(staleNorthTripUpdate),
         ).first()

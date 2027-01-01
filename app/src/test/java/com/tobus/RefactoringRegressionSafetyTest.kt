@@ -1,5 +1,7 @@
 package com.tobus
 
+import com.tobus.data.realtime.merge.GttTripDelayEnricher
+import com.tobus.data.realtime.merge.GttLineCatalogBuilder
 import com.tobus.core.MinimalJsonParser
 import com.tobus.core.MinimalJsonParser.optArray
 import com.tobus.core.MinimalJsonParser.optBoolean
@@ -160,7 +162,7 @@ class RefactoringRegressionSafetyTest {
             LineSummary(lineCode = "4", rawRouteIds = setOf("4U"), activeVehicleCount = 0),
         )
 
-        val merged = GttVehicleMergeEngine.mergeLiveSummariesWithStaticCatalog(live, staticCatalog)
+        val merged = GttLineCatalogBuilder.mergeLiveSummariesWithStaticCatalog(live, staticCatalog)
         val codes = merged.map { it.lineCode }
 
         assertTrue("METRO must always be present", "METRO" in codes)
@@ -198,7 +200,7 @@ class RefactoringRegressionSafetyTest {
         )
         assertTrue(expired.isEmpty())
 
-        val enriched = GttVehicleMergeEngine.enrichWithTripUpdates(
+        val enriched = GttTripDelayEnricher.enrichWithTripUpdates(
             vehicles = withinTtl,
             activeTripUpdates = listOf(
                 TripDelayInfo(
