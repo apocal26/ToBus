@@ -301,7 +301,7 @@ internal object GttStopArrivalsReconciler {
         }
         val hasCityWideLiveFeed = unifiedPool.size >= 25
 
-        val otherLineContexts = GttStopArrivalsMatching.buildOtherLineContexts(
+        val otherLineContexts = GttStopArrivalsOtherLineContexts.buildOtherLineContexts(
             stop = stop,
             normPref = normPref,
             nowMillis = nowMillis,
@@ -741,7 +741,7 @@ internal object GttStopArrivalsReconciler {
         }
 
         val hasPrefLiveTelemetry = prefLineVehicles.isNotEmpty() && terminusFloorSec != null
-        val dedupedAfterUnlinkedLive = GttStopArrivalsMatching.filterAndDedupReconciledArrivals(
+        val dedupedAfterUnlinkedLive = GttStopArrivalsFiltering.filterAndDedupReconciledArrivals(
             out = out,
             normPref = normPref,
             nowSec = nowSec,
