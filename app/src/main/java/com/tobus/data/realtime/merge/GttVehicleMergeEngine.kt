@@ -781,7 +781,7 @@ internal object GttVehicleMergeEngine {
         graceWindowMillis: Long = VERIFIED_DROPOUT_GRACE_MS,
         quarantinedIds: Set<String> = emptySet(),
         onDecision: ((PipelineBusDecision) -> Unit)? = null,
-    ): List<BusVehicle> = GttVehicleMergeKinematics.applyVerifiedDropoutGrace(
+    ): List<BusVehicle> = GttVehicleDropoutGrace.applyVerifiedDropoutGrace(
         freshVehicles = freshVehicles,
         graceCache = graceCache,
         focusLine = focusLine,
