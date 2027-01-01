@@ -2,7 +2,6 @@ package com.tobus.ui.arrivalalerts
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +58,6 @@ import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.stopcard.StopArrivalHapticGuard
-import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
@@ -398,47 +393,12 @@ internal fun QuickOneShotAlertDialog(
 
             // Dynamic smart preview strip
             val (previewDotColor, previewText, _) = previewInfo
-            val previewBg = if (isExpressive) {
-                previewDotColor.copy(alpha = if (isDarkSurface) 0.16f else 0.11f)
-            } else {
-                previewDotColor.copy(alpha = 0.12f)
-            }
-            val previewRimBrush = remember(previewDotColor) {
-                liquidGlassTintedRimBrush(previewDotColor, topWhiteAlpha = 0.44f, midAccentAlpha = 0.28f, bottomAccentAlpha = 0.38f)
-            }
-            val previewShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(previewShape)
-                    .background(previewBg, previewShape)
-                    .then(
-                        if (isExpressive) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .background(LiquidGlassBrushes.CardTopSheenBrush)
-                                .border(1.dp, previewRimBrush, previewShape)
-                        },
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .testTag("quick_alert_preview_strip"),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 5.dp)
-                        .size(8.dp)
-                        .background(previewDotColor, CircleShape),
-                )
-                Text(
-                    text = previewText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextBody,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            QuickOneShotPreviewStrip(
+                previewDotColor = previewDotColor,
+                previewText = previewText,
+                isExpressive = isExpressive,
+                isDarkSurface = isDarkSurface,
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             ExactAlarmHint()

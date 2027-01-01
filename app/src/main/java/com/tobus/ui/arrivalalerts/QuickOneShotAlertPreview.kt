@@ -1,11 +1,34 @@
-// Pure catchable-vehicle preview computation extracted from QuickOneShotAlertDialog.
+// Catchable-vehicle preview computation and strip extracted from QuickOneShotAlertDialog.
 package com.tobus.ui.arrivalalerts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.model.transit.StopArrival
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.theme.TextBody
 import kotlin.math.roundToInt
 
 internal fun buildQuickOneShotAlertPreview(
@@ -123,5 +146,56 @@ internal fun buildQuickOneShotAlertPreview(
                 false,
             )
         }
+    }
+}
+
+@NonRestartableComposable
+@Composable
+internal fun QuickOneShotPreviewStrip(
+    previewDotColor: Color,
+    previewText: String,
+    isExpressive: Boolean,
+    isDarkSurface: Boolean,
+) {
+    val previewBg = if (isExpressive) {
+        previewDotColor.copy(alpha = if (isDarkSurface) 0.16f else 0.11f)
+    } else {
+        previewDotColor.copy(alpha = 0.12f)
+    }
+    val previewRimBrush = remember(previewDotColor) {
+        liquidGlassTintedRimBrush(previewDotColor, topWhiteAlpha = 0.44f, midAccentAlpha = 0.28f, bottomAccentAlpha = 0.38f)
+    }
+    val previewShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(previewShape)
+            .background(previewBg, previewShape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.CardTopSheenBrush)
+                        .border(1.dp, previewRimBrush, previewShape)
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("quick_alert_preview_strip"),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 5.dp)
+                .size(8.dp)
+                .background(previewDotColor, CircleShape),
+        )
+        Text(
+            text = previewText,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextBody,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
