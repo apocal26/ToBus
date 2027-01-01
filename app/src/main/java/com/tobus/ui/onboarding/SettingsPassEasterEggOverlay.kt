@@ -64,13 +64,13 @@ import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.glass.BlurredWindowBrush
 import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassRimBrush
 import com.tobus.ui.glass.liquidGlassSpecularPress
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.rememberFullScreenWindow
 import com.tobus.ui.glass.rememberWindowGlass
 import com.tobus.ui.state.ToBusUiState

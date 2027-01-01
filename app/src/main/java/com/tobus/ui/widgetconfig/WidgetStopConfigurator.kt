@@ -76,11 +76,11 @@ import com.tobus.data.model.settings.WidgetStopConfig
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.linepicker.icon

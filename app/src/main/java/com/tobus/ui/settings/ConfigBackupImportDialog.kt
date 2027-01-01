@@ -38,7 +38,7 @@ import com.tobus.data.preferences.ToBusBackupSummary
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.LocalGlassModalDismissThen

@@ -13,7 +13,7 @@ import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.linesCallingAt
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.stopcard.timetableLinesForEmptyStop
 import com.tobus.ui.theme.ToBusTheme

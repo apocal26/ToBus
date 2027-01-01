@@ -38,11 +38,11 @@ import com.tobus.BuildConfig
 import com.tobus.core.tr
 import com.tobus.data.update.AppUpdateChecker
 import com.tobus.ui.glass.GlassModalDialog
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.liquidGlassSpecularPress
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.TextHero

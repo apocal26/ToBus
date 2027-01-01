@@ -43,7 +43,7 @@ import com.tobus.data.model.settings.UserWidgetSettings
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.map.MapErrorBanner
 import com.tobus.ui.map.MapOutageBanner
 import com.tobus.ui.onboarding.PassCuriosity

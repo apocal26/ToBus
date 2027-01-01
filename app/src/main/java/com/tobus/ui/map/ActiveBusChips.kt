@@ -75,9 +75,9 @@ import com.tobus.data.model.settings.UserWidgetSettings
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.core.isTurinMetroLine
 import com.tobus.core.isTurinTramLine
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
-import com.tobus.ui.glass.runTapWithHaptic
+import com.tobus.ui.foundation.runTapWithHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.theme.TextBody

@@ -28,7 +28,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.glass.DynamicIslandMorphContainer
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

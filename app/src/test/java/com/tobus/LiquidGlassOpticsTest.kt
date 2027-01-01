@@ -50,10 +50,10 @@ import com.tobus.ui.glass.GlassProgressBar
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassCheckbox
 import com.tobus.ui.glass.LiquidGlassElevation
-import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LiquidGlassSwitch
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.liquidGlassSpecularPress

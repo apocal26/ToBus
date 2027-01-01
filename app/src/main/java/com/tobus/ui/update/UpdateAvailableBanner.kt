@@ -37,7 +37,7 @@ import com.tobus.core.tr
 import com.tobus.data.update.AppUpdateInfo
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.expressiveMapControlChrome
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassElevation
 import com.tobus.ui.glass.glassInteractive

@@ -73,8 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tobus.core.tr
 import com.tobus.ui.glass.AmbientGlowBackground
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.theme.GlassRootBlack

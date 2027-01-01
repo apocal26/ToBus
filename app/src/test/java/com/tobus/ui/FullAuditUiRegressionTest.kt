@@ -584,7 +584,7 @@ class FullAuditUiRegressionTest {
                 androidx.compose.foundation.layout.Column {
                     TapBox("mute") {}
                     TapBox("own") {
-                        com.tobus.ui.glass.performLightHaptic(view, com.tobus.ui.glass.LightHapticKind.TOGGLE_ON)
+                        com.tobus.ui.foundation.performLightHaptic(view, com.tobus.ui.foundation.LightHapticKind.TOGGLE_ON)
                     }
                 }
                 com.tobus.ui.update.UpdateAvailableDialog(
@@ -601,10 +601,10 @@ class FullAuditUiRegressionTest {
             }
         }
         for (tag in listOf("mute", "own", "update_later_button")) {
-            val before = com.tobus.ui.glass.lightHapticRequests
+            val before = com.tobus.ui.foundation.lightHapticRequests
             composeRule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             composeRule.waitForIdle()
-            org.junit.Assert.assertEquals(tag, before + 1, com.tobus.ui.glass.lightHapticRequests)
+            org.junit.Assert.assertEquals(tag, before + 1, com.tobus.ui.foundation.lightHapticRequests)
         }
     }
 

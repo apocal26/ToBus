@@ -1,5 +1,6 @@
 package com.tobus.ui.glass
 
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height

@@ -81,7 +81,7 @@ import com.tobus.ui.expressive.rememberExpressivePressedShape
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.selectedForAccessibility

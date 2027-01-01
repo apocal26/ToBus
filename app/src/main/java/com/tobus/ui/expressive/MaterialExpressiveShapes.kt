@@ -1,5 +1,6 @@
 package com.tobus.ui.expressive
 
+import com.tobus.ui.foundation.ExpressiveMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -44,7 +45,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs

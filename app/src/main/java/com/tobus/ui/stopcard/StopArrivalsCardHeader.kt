@@ -63,14 +63,14 @@ import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.core.tr
 import com.tobus.data.model.transit.StopArrival
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.foundation.LocalClosesFromHandle
 import com.tobus.ui.glass.DirectionColorBadge
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
@@ -406,7 +406,7 @@ internal fun StopHeaderGhostActionButton(
     backdropFillOverride: Color = Color.Unspecified,
     backdropBorderOverride: Color = Color.Unspecified,
     spinning: Boolean = false,
-    hapticKind: com.tobus.ui.glass.LightHapticKind? = com.tobus.ui.glass.LightHapticKind.TAP_SOFT,
+    hapticKind: com.tobus.ui.foundation.LightHapticKind? = com.tobus.ui.foundation.LightHapticKind.TAP_SOFT,
     iconScaleProvider: () -> Float = { 1f },
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive

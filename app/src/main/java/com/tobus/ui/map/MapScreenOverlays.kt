@@ -57,10 +57,10 @@ import com.tobus.data.model.transit.StopLineDayTimetable
 import com.tobus.data.model.transit.StopLineTimetableRequest
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.glass.DynamicIslandMorphContainer
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
-import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.illustration.HistoricTramPalette
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard
@@ -210,7 +210,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
         },
         dockContent = null,
         expandedContent = {
-            val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
+            val isReducedMotion = com.tobus.ui.foundation.LocalToBusReducedMotion.current
             AnimatedContent(
                 targetState = wideRenderedTarget,
                 contentAlignment = Alignment.TopCenter,

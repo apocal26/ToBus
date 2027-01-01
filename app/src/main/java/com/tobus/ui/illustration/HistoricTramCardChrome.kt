@@ -58,8 +58,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.core.tr
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import kotlinx.coroutines.launch
 

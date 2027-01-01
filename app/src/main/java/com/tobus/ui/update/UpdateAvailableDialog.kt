@@ -54,12 +54,12 @@ import com.tobus.data.update.UpdateInstallState
 import com.tobus.ui.foundation.MarkdownChangelogContent
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.linepicker.icon
 import com.tobus.ui.theme.AccentEmerald

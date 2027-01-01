@@ -13,9 +13,9 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
-import com.tobus.ui.expressive.ExpressiveMotion
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.ExpressiveMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

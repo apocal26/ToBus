@@ -104,19 +104,19 @@ import com.tobus.data.update.UpdateInstallState
 import com.tobus.ui.arrivalalerts.QuickOneShotAlertDialog
 import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassElevation
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.dragsTheDrop
 import com.tobus.ui.glass.isRealGlass
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.rememberSlidingDrop
 import com.tobus.ui.glass.slidingDrop
@@ -181,7 +181,7 @@ internal fun ToBusAppOverlays(
 ) {
     val appContext = LocalContext.current
     val isExpressive = ToBusThemeTokens.isExpressive
-    val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
+    val isReducedMotion = com.tobus.ui.foundation.LocalToBusReducedMotion.current
     val overlayScaleSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<Float>() else LiquidGlassMotion.silkySpatial()
     val overlaySlideSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<androidx.compose.ui.unit.IntOffset>() else LiquidGlassMotion.silkySpatial()
     val sheetEnter = if (isReducedMotion) {

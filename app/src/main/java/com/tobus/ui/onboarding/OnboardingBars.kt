@@ -53,9 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.core.tr
-import com.tobus.ui.expressive.ExpressiveMotion
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.ExpressiveMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill

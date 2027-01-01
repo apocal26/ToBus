@@ -37,7 +37,7 @@ import com.tobus.core.AppLocale
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.glass.GlassModalDialog
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.settings.SettingsScreen

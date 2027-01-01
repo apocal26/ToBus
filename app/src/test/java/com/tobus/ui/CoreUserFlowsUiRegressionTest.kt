@@ -24,7 +24,7 @@ import com.tobus.data.model.transit.StopLineDayTimetable
 import com.tobus.data.model.transit.StopLineTimetableRequest
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.glass.DynamicIslandMorphContainer
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.ui.onboarding.ToBusOnboardingScreen

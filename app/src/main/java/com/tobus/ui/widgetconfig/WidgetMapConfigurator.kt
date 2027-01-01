@@ -100,12 +100,12 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.selectedForAccessibility

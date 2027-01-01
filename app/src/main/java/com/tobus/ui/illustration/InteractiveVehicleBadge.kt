@@ -54,11 +54,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.ui.expressive.ExpressiveCookie7Shape
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.expressiveDirectionColors
 import kotlin.math.abs

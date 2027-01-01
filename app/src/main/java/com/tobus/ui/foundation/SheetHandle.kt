@@ -10,8 +10,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.tobus.core.tr
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.performLightHaptic
 
 /**
  * True inside a pop-up that shows a handle. There the X is not drawn: dragging, tapping outside, the back gesture and the

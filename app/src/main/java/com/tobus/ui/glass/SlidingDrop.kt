@@ -1,5 +1,8 @@
 package com.tobus.ui.glass
 
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec

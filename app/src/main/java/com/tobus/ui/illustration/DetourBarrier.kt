@@ -31,9 +31,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
-import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.performResistanceCreakHaptic
-import com.tobus.ui.glass.performRubberSnapBackHaptic
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performResistanceCreakHaptic
+import com.tobus.ui.foundation.performRubberSnapBackHaptic
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 

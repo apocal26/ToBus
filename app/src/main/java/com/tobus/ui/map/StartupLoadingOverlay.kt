@@ -44,7 +44,7 @@ import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.theme.AccentEmerald

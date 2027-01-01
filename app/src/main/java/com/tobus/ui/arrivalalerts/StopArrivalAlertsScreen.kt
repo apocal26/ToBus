@@ -91,11 +91,11 @@ import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.LocalGlassModalDismissThen
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush

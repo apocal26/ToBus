@@ -49,11 +49,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tobus.ui.glass.HeroEntranceText
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.HeroEntranceText
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassSwitch
-import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.theme.ToBusThemeTokens
 
 /**

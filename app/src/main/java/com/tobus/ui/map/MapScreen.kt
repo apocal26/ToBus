@@ -71,10 +71,10 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.remote.SourceSwitch
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassBackdropSource
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.map.maplibre.InteractiveTurinMap
 import com.tobus.ui.servicealerts.GttAlertsDialog
 import com.tobus.ui.settings.CreditsAndLicensesDialog

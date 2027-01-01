@@ -71,7 +71,7 @@ import com.tobus.data.diagnostics.OsProcessExitSummary
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LocalGlassModalDismiss
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.linepicker.icon

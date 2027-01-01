@@ -70,10 +70,10 @@ import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush

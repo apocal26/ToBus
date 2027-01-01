@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Vibrator
 import android.view.View
-import com.tobus.ui.glass.runTapWithHaptic
+import com.tobus.ui.foundation.runTapWithHaptic
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test

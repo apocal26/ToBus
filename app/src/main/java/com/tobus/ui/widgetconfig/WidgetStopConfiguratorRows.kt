@@ -59,10 +59,10 @@ import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.ui.expressive.ExpressiveMotion
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.ExpressiveMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons

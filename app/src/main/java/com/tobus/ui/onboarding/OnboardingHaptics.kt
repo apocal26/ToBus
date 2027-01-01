@@ -16,7 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import com.tobus.ui.glass.noteHapticRequest
+import com.tobus.ui.foundation.noteHapticRequest
 import java.util.WeakHashMap
 
 /**

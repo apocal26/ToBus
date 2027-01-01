@@ -47,11 +47,11 @@ import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
 import com.tobus.core.isTurinMetroLine
 import com.tobus.core.isTurinTramLine
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.glass.performResistanceCreakHaptic
-import com.tobus.ui.glass.performRubberSnapBackHaptic
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
+import com.tobus.ui.foundation.performResistanceCreakHaptic
+import com.tobus.ui.foundation.performRubberSnapBackHaptic
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.expressiveDirectionColors
 import kotlin.math.abs

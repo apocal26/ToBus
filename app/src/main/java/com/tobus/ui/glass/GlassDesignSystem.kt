@@ -1,5 +1,10 @@
 package com.tobus.ui.glass
 
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
+import com.tobus.ui.foundation.runTapWithHaptic
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -62,7 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.ExpressiveWavyProgressBar
 import com.tobus.ui.expressive.expressiveDefaultEffects
@@ -81,13 +86,6 @@ import com.tobus.ui.theme.ToBusThemeTokens
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
  */
 fun <T> glassSpring() = spring<T>(dampingRatio = 0.86f, stiffness = 380f)
-
-/**
- * Adaptive reduced-motion profile: enabled ONLY on low-RAM devices (`ActivityManager.isLowRamDevice`)
- * or when system animations are explicitly disabled (`ANIMATOR_DURATION_SCALE == 0f`).
- * On normal/mid/high-end devices this stays `false` with zero visual degradation.
- */
-val LocalToBusReducedMotion = staticCompositionLocalOf { false }
 
 /**
  * Snappy, ultra-responsive tactile spring for press/release and micro-interactions.
@@ -613,64 +611,4 @@ fun GlassProgressBar(
                 .background(fillBrush, ProgressPillShape),
         )
     }
-}
-
-/**
- * Hero Entrance animated title (translation + scale bounce in Expressive mode;
- * silky fluid spring settle in Liquid Glass mode).
- */
-@Composable
-fun HeroEntranceText(
-    text: String,
-    key: Any,
-    style: TextStyle,
-    color: Color = TextPrimary,
-    modifier: Modifier = Modifier,
-    maxLines: Int = 1,
-) {
-    val density = LocalDensity.current
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val startPx = with(density) { if (isExpressive) 14.dp.toPx() else 10.dp.toPx() }
-    val progress = remember { Animatable(1f) }
-
-    LaunchedEffect(key, isReducedMotion, isExpressive) {
-        if (isReducedMotion) {
-            progress.snapTo(1f)
-        } else {
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = if (isExpressive) {
-                    ExpressiveMotion.defaultSpatial()
-                } else {
-                    LiquidGlassMotion.silkySpatial()
-                },
-            )
-        }
-    }
-
-    Text(
-        text = text,
-        style = style,
-        color = color,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.graphicsLayer {
-            val p = progress.value
-            if (isExpressive) {
-                translationY = startPx * (1f - p)
-                val s = 0.96f + 0.04f * p
-                scaleX = s
-                scaleY = s
-                alpha = p.coerceIn(0f, 1f)
-            } else {
-                translationX = startPx * (1f - p)
-                val s = 0.98f + 0.02f * p
-                scaleX = s
-                scaleY = s
-                alpha = p.coerceIn(0f, 1f)
-            }
-        },
-    )
 }

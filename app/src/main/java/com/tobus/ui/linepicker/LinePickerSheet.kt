@@ -122,21 +122,21 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.foundation.scrollEdgeFade
 import com.tobus.ui.foundation.sheetHandleClose
 import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.isRealGlass
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassFastSpec
-import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.glass.performResistanceCreakHaptic
-import com.tobus.ui.glass.performRubberSnapBackHaptic
+import com.tobus.ui.foundation.performLightHaptic
+import com.tobus.ui.foundation.performResistanceCreakHaptic
+import com.tobus.ui.foundation.performRubberSnapBackHaptic
 import com.tobus.ui.glass.realGlass
 import com.tobus.ui.state.UserLocationState
 import com.tobus.ui.stopsearch.StopHubUiModel
@@ -524,7 +524,7 @@ fun LinePickerSheet(
 
     BackHandler(enabled = !isInitialSetup && !isDismissingByDrag, onBack = latestOnDismiss)
     val finishScope = rememberCoroutineScope()
-    val isFinishStill = com.tobus.ui.glass.LocalToBusReducedMotion.current
+    val isFinishStill = com.tobus.ui.foundation.LocalToBusReducedMotion.current
     val finishEditing: () -> Unit = {
         isEditingLines = false
         reorderingLineCode = null
@@ -575,7 +575,7 @@ fun LinePickerSheet(
         val closeButtonModifier = Modifier
             .offset(x = if (isExpressive) 6.dp else 9.dp)
             .testTag("close_line_picker_button")
-        val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
+        val isReducedMotion = com.tobus.ui.foundation.LocalToBusReducedMotion.current
         val colorScheme = MaterialTheme.colorScheme
         val activeSheetShape = if (isExpressive) ExpressiveSheetTopShape else SheetTopShape
         val sheetSurfaceColor = if (isExpressive) colorScheme.surfaceContainerLow else SheetOpaqueContainerColor

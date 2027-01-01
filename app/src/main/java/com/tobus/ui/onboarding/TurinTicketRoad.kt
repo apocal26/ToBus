@@ -34,7 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.illustration.LeadVehicle
 import com.tobus.ui.illustration.LeadVehicleModel
 import com.tobus.ui.illustration.drawStopSign

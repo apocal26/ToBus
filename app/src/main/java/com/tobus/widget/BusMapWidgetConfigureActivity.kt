@@ -38,7 +38,7 @@ import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.ui.glass.AmbientGlowBackground
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.widgetconfig.WidgetLinePickerContent

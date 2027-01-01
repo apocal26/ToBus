@@ -1,5 +1,11 @@
 package com.tobus.ui.glass
 
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
+import com.tobus.ui.foundation.performResistanceCreakHaptic
+import com.tobus.ui.foundation.performRubberSnapBackHaptic
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -70,7 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.foundation.LocalClosesFromHandle
 import com.tobus.ui.foundation.sheetHandleClose

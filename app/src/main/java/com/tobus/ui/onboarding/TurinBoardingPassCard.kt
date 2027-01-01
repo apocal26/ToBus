@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.data.model.settings.RouteColorPalette
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date

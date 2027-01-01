@@ -86,12 +86,12 @@ import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.servicealerts.LineNoticeMark
 import com.tobus.ui.theme.TextBody

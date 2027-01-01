@@ -41,7 +41,7 @@ import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.map.MapTileManager
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.state.CameraFlyRequest
 import com.tobus.ui.state.UserLocationState
 import kotlin.math.abs

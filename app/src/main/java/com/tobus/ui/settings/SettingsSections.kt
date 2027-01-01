@@ -47,9 +47,9 @@ import com.tobus.data.model.settings.MapStyle
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.expressive.expressiveGroupedShape
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush

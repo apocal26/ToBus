@@ -9,10 +9,10 @@ import com.tobus.core.AppLocale
 import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.lastLightHapticKind
-import com.tobus.ui.glass.lightHapticRequests
-import com.tobus.ui.glass.noteHapticRequest
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.lastLightHapticKind
+import com.tobus.ui.foundation.lightHapticRequests
+import com.tobus.ui.foundation.noteHapticRequest
 import com.tobus.ui.stopcard.StopArrivalLineCard
 import com.tobus.ui.theme.ToBusTheme
 import java.text.SimpleDateFormat

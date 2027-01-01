@@ -37,7 +37,7 @@ import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.linepicker.icon

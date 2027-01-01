@@ -1,6 +1,10 @@
 // Dual-mode segmented controls (Liquid Glass sliding lens and Material Expressive connected button group) plus shared band shapes.
 package com.tobus.ui.glass
 
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf

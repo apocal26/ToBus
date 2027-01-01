@@ -36,7 +36,7 @@ import com.tobus.data.update.AppUpdateInfo
 import com.tobus.ui.arrivalalerts.GlassTimePickerDialog
 import com.tobus.ui.arrivalalerts.QuickOneShotAlertDialog
 import com.tobus.ui.glass.GlassBottomSheetDialog
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.map.ActiveBusDirectionGlassPill
 import com.tobus.ui.map.CompactDynamicIslandDockAndInspector
 import com.tobus.ui.map.MapFleetSnapshot

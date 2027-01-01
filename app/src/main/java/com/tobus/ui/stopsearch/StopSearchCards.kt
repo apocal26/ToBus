@@ -23,8 +23,8 @@ import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.performLightHaptic
 
 @Composable
 internal fun SingleStopGlassCard(

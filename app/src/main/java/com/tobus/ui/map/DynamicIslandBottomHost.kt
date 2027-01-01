@@ -48,11 +48,11 @@ import com.tobus.data.model.transit.StopLineTimetableRequest
 import com.tobus.data.model.transit.TerminusDepartureInfo
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.glass.DynamicIslandMorphContainer
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LocalIslandShellWidthPx
-import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.illustration.HistoricTramPalette
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard

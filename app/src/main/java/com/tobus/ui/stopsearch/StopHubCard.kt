@@ -76,12 +76,12 @@ import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassMotion
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle

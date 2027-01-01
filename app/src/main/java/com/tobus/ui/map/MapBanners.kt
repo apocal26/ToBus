@@ -62,11 +62,11 @@ import com.tobus.data.model.settings.DataSourceMode
 import com.tobus.data.model.settings.GttDataOutageReport
 import com.tobus.data.model.settings.GttOutageKind
 import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassSpring
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.illustration.RetryPill
 import com.tobus.ui.illustration.Signal

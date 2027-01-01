@@ -53,7 +53,7 @@ import com.tobus.core.lineNameContains
 import com.tobus.core.tr
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.ui.glass.AccentIconBadge
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.illustration.InteractiveStopSignBadge
 import com.tobus.ui.illustration.InteractiveVehicleBadge

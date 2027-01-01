@@ -53,8 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.settings.MapStyle
 import com.tobus.data.model.settings.RouteColorPalette
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle

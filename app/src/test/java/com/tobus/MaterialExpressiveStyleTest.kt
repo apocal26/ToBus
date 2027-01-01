@@ -81,7 +81,7 @@ import com.tobus.ui.expressive.formatExpressiveSectionTitle
 import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.LiquidGlassSwitch
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.linepicker.EditLinesButton
 import com.tobus.ui.linepicker.FavoriteLineCard

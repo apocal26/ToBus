@@ -73,9 +73,9 @@ import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
-import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.linepicker.icon
 import com.tobus.ui.state.UserLocationState
 import com.tobus.ui.theme.TextPrimary

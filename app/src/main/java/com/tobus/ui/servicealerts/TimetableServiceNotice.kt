@@ -52,8 +52,8 @@ import com.tobus.core.tr
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.servicealerts.ServiceAlertOrganizer
-import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.foundation.LightHapticKind
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.theme.TextBody

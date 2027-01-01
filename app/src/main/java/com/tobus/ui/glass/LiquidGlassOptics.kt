@@ -1,5 +1,7 @@
 package com.tobus.ui.glass
 
+import com.tobus.ui.foundation.LiquidGlassMotion
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
@@ -19,27 +21,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.theme.ToBusThemeTokens
-
-/**
- * Unified silky motion curves calibrated for the iOS 26–inspired Liquid Glass theme:
- * smooth fluid settling with zero nervous overshoot, and automatic snap under Reduced Motion.
- */
-object LiquidGlassMotion {
-    fun <T> silkySpatial(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.84f,
-        stiffness = 400f,
-    )
-
-    fun <T> silkyFast(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.78f,
-        stiffness = 560f,
-    )
-
-    fun <T> silkyEffects(durationMillis: Int = 210): FiniteAnimationSpec<T> = tween(
-        durationMillis = durationMillis,
-        easing = FastOutSlowInEasing,
-    )
-}
 
 @Composable
 fun <T> liquidGlassSpatialSpec(): FiniteAnimationSpec<T> =
