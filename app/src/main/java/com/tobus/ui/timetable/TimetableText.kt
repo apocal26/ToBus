@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import com.tobus.core.tr
 import com.tobus.data.model.transit.ScheduledStopDeparture
 import com.tobus.data.model.transit.StopLineDayTimetable
+import com.tobus.data.model.transit.shortTurinPlaceName
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -130,4 +131,54 @@ internal fun computeTypicalHeadwayMinutes(
     if (gaps.size < 2) return null
     gaps.sort()
     return gaps[gaps.size / 2]
+}
+
+internal fun resolveTimetableHeadsign(
+    requestHeadsign: String?,
+    primaryHeadsign: String?,
+): String? {
+    val raw = requestHeadsign?.takeIf { it.isNotBlank() && !it.startsWith("Linea ", true) }
+        ?: primaryHeadsign
+    return raw?.let(::shortTurinPlaceName)?.takeIf { it.isNotBlank() }
+}
+
+internal fun normalizeTimetableHeadsign(primaryHeadsign: String?): String? =
+    primaryHeadsign?.let(::shortTurinPlaceName)?.trim()
+
+internal fun countPastTimetableDepartures(
+    timetable: StopLineDayTimetable?,
+    isToday: Boolean,
+    nowSec: Long,
+): Int = if (!isToday || timetable == null) {
+    0
+} else {
+    timetable.departures.count { it.epochSeconds < nowSec - 60L }
+}
+
+internal fun countUpcomingTimetableDepartures(
+    timetable: StopLineDayTimetable?,
+    isToday: Boolean,
+    nowSec: Long,
+): Int = if (timetable == null) {
+    0
+} else if (!isToday) {
+    timetable.departures.size
+} else {
+    timetable.departures.count { it.epochSeconds >= nowSec - 60L }
+}
+
+internal fun findNextUpcomingTimetableDeparture(
+    timetable: StopLineDayTimetable?,
+    isToday: Boolean,
+    nowSec: Long,
+): ScheduledStopDeparture? = if (!isToday || timetable == null) {
+    null
+} else {
+    timetable.departures.firstOrNull { it.epochSeconds >= nowSec - 60L }
+}
+
+internal fun formatTimetableServiceSpan(timetable: StopLineDayTimetable): String? {
+    val first = timetable.departures.firstOrNull()?.clockTime
+    val last = timetable.departures.lastOrNull()?.clockTime
+    return if (first != null && last != null && first != last) "$first – $last" else null
 }

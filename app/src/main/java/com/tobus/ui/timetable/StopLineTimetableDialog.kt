@@ -318,12 +318,10 @@ internal fun StopLineTimetableContent(
 
     val currentTimetable = loadedByOffset[selectedDay.offset]
     val resolvedHeadsign = remember(request.headsign, currentTimetable?.primaryHeadsign) {
-        val raw = request.headsign?.takeIf { it.isNotBlank() && !it.startsWith("Linea ", true) }
-            ?: currentTimetable?.primaryHeadsign
-        raw?.let(::shortTurinPlaceName)?.takeIf { it.isNotBlank() }
+        resolveTimetableHeadsign(request.headsign, currentTimetable?.primaryHeadsign)
     }
     val primaryHeadsignNorm = remember(currentTimetable?.primaryHeadsign) {
-        currentTimetable?.primaryHeadsign?.let(::shortTurinPlaceName)?.trim()
+        normalizeTimetableHeadsign(currentTimetable?.primaryHeadsign)
     }
 
     val nowMinuteBucket = nowMillis / 60_000L
@@ -333,17 +331,13 @@ internal fun StopLineTimetableContent(
     val tomorrowShortTag = remember(nowMinuteBucket) { formatShortDayTag(nowMillis, 1) }
 
     val pastCount = remember(currentTimetable, isToday, nowSec) {
-        if (!isToday || currentTimetable == null) 0
-        else currentTimetable.departures.count { it.epochSeconds < nowSec - 60L }
+        countPastTimetableDepartures(currentTimetable, isToday, nowSec)
     }
     val upcomingCount = remember(currentTimetable, isToday, nowSec) {
-        if (currentTimetable == null) 0
-        else if (!isToday) currentTimetable.departures.size
-        else currentTimetable.departures.count { it.epochSeconds >= nowSec - 60L }
+        countUpcomingTimetableDepartures(currentTimetable, isToday, nowSec)
     }
     val nextUpcomingDeparture = remember(currentTimetable, isToday, nowSec) {
-        if (!isToday || currentTimetable == null) null
-        else currentTimetable.departures.firstOrNull { it.epochSeconds >= nowSec - 60L }
+        findNextUpcomingTimetableDeparture(currentTimetable, isToday, nowSec)
     }
     val nextUpcomingEpochSec = nextUpcomingDeparture?.epochSeconds
     val typicalHeadwayMin = remember(currentTimetable, isToday, nowSec) {
@@ -633,9 +627,7 @@ internal fun StopLineTimetableContent(
         // Clean interactive status strip (fixed min height prevents vertical jump on Oggi ↔ Domani flip)
         if (bodyKey.startsWith("ready_") && currentTimetable != null) {
             val serviceSpanLabel = remember(currentTimetable) {
-                val first = currentTimetable.departures.firstOrNull()?.clockTime
-                val last = currentTimetable.departures.lastOrNull()?.clockTime
-                if (first != null && last != null && first != last) "$first – $last" else null
+                formatTimetableServiceSpan(currentTimetable)
             }
             Row(
                 modifier = Modifier
@@ -1001,20 +993,17 @@ internal fun StopLineTimetableContent(
                         val pageTimetable = loadedByOffset[pageOffset]
                         val pageListState = if (pageIsToday) todayListState else tomorrowListState
                         val pageNextUpcomingEpochSec = remember(pageTimetable, pageIsToday, nowSec) {
-                            if (!pageIsToday || pageTimetable == null) null
-                            else pageTimetable.departures.firstOrNull { it.epochSeconds >= nowSec - 60L }?.epochSeconds
+                            findNextUpcomingTimetableDeparture(pageTimetable, pageIsToday, nowSec)?.epochSeconds
                         }
                         val pageUpcomingCount = remember(pageTimetable, pageIsToday, nowSec) {
-                            if (pageTimetable == null) 0
-                            else if (!pageIsToday) pageTimetable.departures.size
-                            else pageTimetable.departures.count { it.epochSeconds >= nowSec - 60L }
+                            countUpcomingTimetableDepartures(pageTimetable, pageIsToday, nowSec)
                         }
                         val pageAllTodayFinished = pageIsToday &&
                             pageTimetable != null &&
                             pageTimetable.departures.isNotEmpty() &&
                             pageUpcomingCount == 0
                         val pagePrimaryHeadsignNorm = remember(pageTimetable?.primaryHeadsign) {
-                            pageTimetable?.primaryHeadsign?.let(::shortTurinPlaceName)?.trim()
+                            normalizeTimetableHeadsign(pageTimetable?.primaryHeadsign)
                         }
                         val pageHourGroups = remember(
                             pageTimetable,
