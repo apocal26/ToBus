@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.RoutePassMatcher
@@ -478,7 +479,7 @@ internal object GttStopArrivalsReconciler {
                                 stop.lon,
                             )
                             val bearing = otherBus.bearing
-                            val toStop = GttFleetAnalyzer.initialBearingDeg(
+                            val toStop = initialBearingDeg(
                                 otherBus.latitude,
                                 otherBus.longitude,
                                 stop.lat,

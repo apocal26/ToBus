@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.merge
 
+import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.depots.GttDepotGeometryService
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -103,21 +104,21 @@ internal class GttMovementTracker(
             val displacementBearing = when {
                 prev == null || tripChanged || observationGapMs > 5 * 60_000L || !stepSpeedPlausible -> null
                 confirmedPhysicalMove && anchorDistMeters in 18.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
+                    initialBearingDeg(
                         prev.anchorLat,
                         prev.anchorLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()
                 confirmedPhysicalMove && stepDistMeters in 20.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
+                    initialBearingDeg(
                         prev.lastLat,
                         prev.lastLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()
                 prev.inferredBearing == null && anchorDistMeters in 22.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
+                    initialBearingDeg(
                         prev.anchorLat,
                         prev.anchorLon,
                         bus.latitude,
@@ -131,14 +132,14 @@ internal class GttMovementTracker(
             val freshMoveBearing = when {
                 prev == null || tripChanged || observationGapMs > 5 * 60_000L || !confirmedPhysicalMove || !stepSpeedPlausible -> null
                 stepDistMeters in 22.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
+                    initialBearingDeg(
                         prev.lastLat,
                         prev.lastLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()
                 anchorDistMeters in 26.0..650.0 && stepDistMeters >= 14.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
+                    initialBearingDeg(
                         prev.anchorLat,
                         prev.anchorLon,
                         bus.latitude,

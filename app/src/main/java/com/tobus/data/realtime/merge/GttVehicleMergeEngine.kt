@@ -1052,9 +1052,6 @@ internal object GttVehicleMergeEngine {
         onDecision = onDecision,
     )
 
-    fun initialBearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
-        GttVehicleMergeKinematics.initialBearingDeg(lat1, lon1, lat2, lon2)
-
     /**
      * Returns `true` ONLY when there is positive, corroborated proof that citywide line counts
      * are missing strictly because GTT/BusOne upstream `VehiclePositions` feeds returned empty, or nearly so

@@ -1,5 +1,6 @@
 package com.tobus.data.model.fleet
 
+import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
@@ -454,11 +455,11 @@ internal object GttFleetRouteMatcher {
                 bestAlong = cumulative + t * segLen
                 bestRight = (dx * ay - dy * ax) / segLen
                 bestTangent = if (lenSq >= 64.0) {
-                    GttFleetAnalyzer.initialBearingDeg(a.lat, a.lon, b.lat, b.lon)
+                    initialBearingDeg(a.lat, a.lon, b.lat, b.lon)
                 } else {
                     val pStart = points[(i - 1).coerceAtLeast(0)]
                     val pEnd = points[(i + 2).coerceAtMost(points.lastIndex)]
-                    GttFleetAnalyzer.initialBearingDeg(pStart.lat, pStart.lon, pEnd.lat, pEnd.lon)
+                    initialBearingDeg(pStart.lat, pStart.lon, pEnd.lat, pEnd.lon)
                 }
             }
             cumulative += segLen
@@ -642,7 +643,7 @@ internal object GttFleetRouteMatcher {
         val bearing = bus.bearing
         val maxFallbackAngleDiff = if (isLockedTrack) 130.0 else 95.0
         if (bearing != null && distMeters > 120.0) {
-            val toStop = GttFleetAnalyzer.initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
+            val toStop = initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
             val diff = GttFleetAnalyzer.angleDiffDeg(bearing.toDouble(), toStop)
             if (diff > maxFallbackAngleDiff) {
                 return GttFleetAnalyzer.BusStopApproach(
@@ -732,11 +733,11 @@ internal object GttFleetRouteMatcher {
 
                     // For very short segments (< 8m), widen tangent span slightly to smooth GPS/OSM jitter
                     val segBearing = if (lenSq >= 64.0) {
-                        GttFleetAnalyzer.initialBearingDeg(a.lat, a.lon, b.lat, b.lon)
+                        initialBearingDeg(a.lat, a.lon, b.lat, b.lon)
                     } else {
                         val pStart = seg[(i - 1).coerceAtLeast(0)]
                         val pEnd = seg[(i + 2).coerceAtMost(seg.lastIndex)]
-                        GttFleetAnalyzer.initialBearingDeg(pStart.lat, pStart.lon, pEnd.lat, pEnd.lon)
+                        initialBearingDeg(pStart.lat, pStart.lon, pEnd.lat, pEnd.lon)
                     }
 
                     val angleDiff = busBearing?.let { GttFleetAnalyzer.angleDiffDeg(it, segBearing) }

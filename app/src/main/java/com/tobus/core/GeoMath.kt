@@ -16,3 +16,12 @@ fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Dou
     val clampedA = a.coerceIn(0.0, 1.0)
     return r * 2.0 * atan2(sqrt(clampedA), sqrt(1.0 - clampedA))
 }
+
+fun initialBearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val phi1 = Math.toRadians(lat1)
+    val phi2 = Math.toRadians(lat2)
+    val dLambda = Math.toRadians(lon2 - lon1)
+    val y = sin(dLambda) * cos(phi2)
+    val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda)
+    return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+}

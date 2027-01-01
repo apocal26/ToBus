@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.RoutePassMatcher
@@ -381,7 +382,7 @@ internal object GttStopArrivalsMatching {
             val b = bus.bearing
             val dist = haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
             if (b != null && dist > 180.0) {
-                val toStop = GttFleetAnalyzer.initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
+                val toStop = initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
                 if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) >= 135.0) {
                     return LinkedVehicleVerdict.DEFINITELY_INVALID
                 }
@@ -774,7 +775,7 @@ internal object GttStopArrivalsMatching {
                     if (dist > maxReachableMeters) return@any false
                     if (dist <= 300.0) return@any true
                     val b = bus.bearing ?: return@any true
-                    val toStop = GttFleetAnalyzer.initialBearingDeg(
+                    val toStop = initialBearingDeg(
                         bus.latitude,
                         bus.longitude,
                         stop.lat,
