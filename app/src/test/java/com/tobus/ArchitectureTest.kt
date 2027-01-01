@@ -69,7 +69,6 @@ class ArchitectureTest {
             "ui/onboarding/OnboardingValidator.kt",
             "ui/settings/SettingsScreen.kt",
             "ui/timetable/StopLineTimetableDialog.kt",
-            "ui/vehiclecard/VehicleCard.kt",
             "ui/widgetconfig/WidgetMapConfigurator.kt",
         )
 
