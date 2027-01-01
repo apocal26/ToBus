@@ -40,14 +40,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,22 +60,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -181,96 +169,17 @@ internal fun SelectedStopArrivalsCard(
     val groupedLines = values.groupedLines
     val isServedBothWays = values.isServedBothWays
 
-    val headerTouchTargets = remember { StopHeaderExpandedTouchTargets() }
-    val latestOnToggleFavorite by rememberUpdatedState(onToggleFavorite)
-    val latestOnRefresh by rememberUpdatedState(onRefresh)
-    val latestOnClose by rememberUpdatedState(onClose)
-    val latestPlayHaptics by rememberUpdatedState(playHeaderButtonHaptics)
-    val latestIsFavorite by rememberUpdatedState(isFavorite)
-    val density = LocalDensity.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val touchSlopPx = LocalViewConfiguration.current.touchSlop
+    val headerTouchState = rememberStopHeaderTouchState(
+        isFavorite = isFavorite,
+        playHeaderButtonHaptics = playHeaderButtonHaptics,
+        onToggleFavorite = onToggleFavorite,
+        onRefresh = onRefresh,
+        onClose = onClose,
+    )
 
     val stopCardContent: @Composable () -> Unit = {
         Box(
-            modifier = Modifier
-                .onGloballyPositioned { coords ->
-                    headerTouchTargets.containerOrigin = coords.boundsInRoot().topLeft
-                }
-                .pointerInput(density, isRtl, touchSlopPx) {
-                    val outerSidePx = with(density) { 6.dp.toPx() }
-                    val innerSidePx = with(density) { 1.dp.toPx() }
-                    val verticalPadPx = with(density) { 10.dp.toPx() }
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val down = event.changes.firstOrNull {
-                                it.changedToDownIgnoreConsumed() && !it.isConsumed
-                            } ?: continue
-                            val rootDown = headerTouchTargets.containerOrigin + down.position
-                            val targetId = headerTouchTargets.hitTestExpandedMargin(
-                                rootPos = rootDown,
-                                outerSidePx = outerSidePx,
-                                innerSidePx = innerSidePx,
-                                verticalPadPx = verticalPadPx,
-                                isRtl = isRtl,
-                            ) ?: continue
-                            val pointerId = down.id
-                            val startPos = down.position
-                            var cancelled = false
-                            while (true) {
-                                val nextEvent = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = nextEvent.changes.firstOrNull { it.id == pointerId }
-                                if (change == null) {
-                                    cancelled = true
-                                    break
-                                }
-                                if (change.changedToUpIgnoreConsumed()) {
-                                    if (!cancelled && !change.isConsumed) {
-                                        val rootUp = headerTouchTargets.containerOrigin + change.position
-                                        val upTarget = headerTouchTargets.hitTestExpandedMargin(
-                                            rootPos = rootUp,
-                                            outerSidePx = outerSidePx,
-                                            innerSidePx = innerSidePx,
-                                            verticalPadPx = verticalPadPx,
-                                            isRtl = isRtl,
-                                        )
-                                        if (upTarget == targetId) {
-                                            change.consume()
-                                            when (targetId) {
-                                                StopHeaderTouchTargetId.FAVORITE -> {
-                                                    if (latestPlayHaptics) {
-                                                        performLightHaptic(
-                                                            view,
-                                                            if (latestIsFavorite) LightHapticKind.TOGGLE_OFF else LightHapticKind.FAVORITE_ADD,
-                                                        )
-                                                    }
-                                                    latestOnToggleFavorite()
-                                                }
-                                                StopHeaderTouchTargetId.REFRESH -> {
-                                                    if (latestPlayHaptics) {
-                                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                                    }
-                                                    latestOnRefresh()
-                                                }
-                                                StopHeaderTouchTargetId.CLOSE -> {
-                                                    if (latestPlayHaptics) {
-                                                        performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-                                                    }
-                                                    latestOnClose()
-                                                }
-                                            }
-                                        }
-                                    }
-                                    break
-                                }
-                                if (change.isConsumed || (change.position - startPos).getDistance() > touchSlopPx) {
-                                    cancelled = true
-                                }
-                            }
-                        }
-                    }
-                },
+            modifier = Modifier.stopHeaderExpandedTouchTargets(headerTouchState, view),
         ) {
             Column(
                 modifier = Modifier.padding(bottom = 14.dp),
@@ -303,7 +212,7 @@ internal fun SelectedStopArrivalsCard(
                     onRefresh = onRefresh,
                     onClose = onClose,
                     playHeaderButtonHaptics = playHeaderButtonHaptics,
-                    expandedTouchTargets = headerTouchTargets,
+                    expandedTouchTargets = headerTouchState.targets,
                 )
             val noticesHere = remember(serviceAlerts, olderAlerts, stop.displayCode, nowMillis / 60_000L) {
                 stopNotices(serviceAlerts, olderAlerts, stop.displayCode, nowMillis)

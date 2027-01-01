@@ -3,6 +3,7 @@ package com.tobus.ui.stopcard
 
 import com.tobus.ui.glass.StopHeaderGhostActionButton
 
+import android.view.View
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -45,6 +46,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,12 +56,21 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.R
@@ -73,6 +84,7 @@ import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
 import com.tobus.ui.foundation.LocalToBusReducedMotion
+import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
@@ -447,3 +459,127 @@ internal class StopHeaderExpandedTouchTargets {
         }
     }
 }
+
+internal class StopHeaderTouchState(
+    val targets: StopHeaderExpandedTouchTargets,
+    val latestOnToggleFavorite: State<() -> Unit>,
+    val latestOnRefresh: State<() -> Unit>,
+    val latestOnClose: State<() -> Unit>,
+    val latestPlayHaptics: State<Boolean>,
+    val latestIsFavorite: State<Boolean>,
+    val density: Density,
+    val isRtl: Boolean,
+    val touchSlopPx: Float,
+)
+
+@Composable
+internal fun rememberStopHeaderTouchState(
+    isFavorite: Boolean,
+    playHeaderButtonHaptics: Boolean,
+    onToggleFavorite: () -> Unit,
+    onRefresh: () -> Unit,
+    onClose: () -> Unit,
+): StopHeaderTouchState {
+    val headerTouchTargets = remember { StopHeaderExpandedTouchTargets() }
+    val latestOnToggleFavorite = rememberUpdatedState(onToggleFavorite)
+    val latestOnRefresh = rememberUpdatedState(onRefresh)
+    val latestOnClose = rememberUpdatedState(onClose)
+    val latestPlayHaptics = rememberUpdatedState(playHeaderButtonHaptics)
+    val latestIsFavorite = rememberUpdatedState(isFavorite)
+    val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val touchSlopPx = LocalViewConfiguration.current.touchSlop
+    return StopHeaderTouchState(
+        targets = headerTouchTargets,
+        latestOnToggleFavorite = latestOnToggleFavorite,
+        latestOnRefresh = latestOnRefresh,
+        latestOnClose = latestOnClose,
+        latestPlayHaptics = latestPlayHaptics,
+        latestIsFavorite = latestIsFavorite,
+        density = density,
+        isRtl = isRtl,
+        touchSlopPx = touchSlopPx,
+    )
+}
+
+internal fun Modifier.stopHeaderExpandedTouchTargets(
+    state: StopHeaderTouchState,
+    view: View,
+): Modifier = this
+    .onGloballyPositioned { coords ->
+        state.targets.containerOrigin = coords.boundsInRoot().topLeft
+    }
+    .pointerInput(state.density, state.isRtl, state.touchSlopPx) {
+        val outerSidePx = with(state.density) { 6.dp.toPx() }
+        val innerSidePx = with(state.density) { 1.dp.toPx() }
+        val verticalPadPx = with(state.density) { 10.dp.toPx() }
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val down = event.changes.firstOrNull {
+                    it.changedToDownIgnoreConsumed() && !it.isConsumed
+                } ?: continue
+                val rootDown = state.targets.containerOrigin + down.position
+                val targetId = state.targets.hitTestExpandedMargin(
+                    rootPos = rootDown,
+                    outerSidePx = outerSidePx,
+                    innerSidePx = innerSidePx,
+                    verticalPadPx = verticalPadPx,
+                    isRtl = state.isRtl,
+                ) ?: continue
+                val pointerId = down.id
+                val startPos = down.position
+                var cancelled = false
+                while (true) {
+                    val nextEvent = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = nextEvent.changes.firstOrNull { it.id == pointerId }
+                    if (change == null) {
+                        cancelled = true
+                        break
+                    }
+                    if (change.changedToUpIgnoreConsumed()) {
+                        if (!cancelled && !change.isConsumed) {
+                            val rootUp = state.targets.containerOrigin + change.position
+                            val upTarget = state.targets.hitTestExpandedMargin(
+                                rootPos = rootUp,
+                                outerSidePx = outerSidePx,
+                                innerSidePx = innerSidePx,
+                                verticalPadPx = verticalPadPx,
+                                isRtl = state.isRtl,
+                            )
+                            if (upTarget == targetId) {
+                                change.consume()
+                                when (targetId) {
+                                    StopHeaderTouchTargetId.FAVORITE -> {
+                                        if (state.latestPlayHaptics.value) {
+                                            performLightHaptic(
+                                                view,
+                                                if (state.latestIsFavorite.value) LightHapticKind.TOGGLE_OFF else LightHapticKind.FAVORITE_ADD,
+                                            )
+                                        }
+                                        state.latestOnToggleFavorite.value()
+                                    }
+                                    StopHeaderTouchTargetId.REFRESH -> {
+                                        if (state.latestPlayHaptics.value) {
+                                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                        }
+                                        state.latestOnRefresh.value()
+                                    }
+                                    StopHeaderTouchTargetId.CLOSE -> {
+                                        if (state.latestPlayHaptics.value) {
+                                            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                        }
+                                        state.latestOnClose.value()
+                                    }
+                                }
+                            }
+                        }
+                        break
+                    }
+                    if (change.isConsumed || (change.position - startPos).getDistance() > state.touchSlopPx) {
+                        cancelled = true
+                    }
+                }
+            }
+        }
+    }
