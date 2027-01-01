@@ -1,5 +1,7 @@
 package com.tobus.data.timetable
 
+import com.tobus.core.simplifyPolyline
+
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.RoutePattern
@@ -329,7 +331,7 @@ internal object GtfsStaticRouteExtractor {
                     if (pts.size < 2) {
                         null
                     } else {
-                        val simplified = GtfsStaticCsvAndCalendar.simplifyPoints(pts, maxPts = 320)
+                        val simplified = simplifyPolyline(pts, maxPts = 320)
                         val dir = cand.directionId.coerceIn(0, 1)
                         val patternStops = stopsByTripId[cand.sampleTripId].orEmpty()
                         val lastStopName = if (patternStops.size >= 2) {

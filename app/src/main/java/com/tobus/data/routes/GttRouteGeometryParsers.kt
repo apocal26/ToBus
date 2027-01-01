@@ -1,5 +1,6 @@
 package com.tobus.data.routes
 
+import com.tobus.core.simplifyPolyline
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
@@ -48,7 +49,7 @@ internal object GttRouteGeometryParsers {
             }
 
             if (rawWays.isEmpty()) continue
-            val stitched = stitchConnectedWays(rawWays).map { simplifySegment(it, maxPts = 140) }
+            val stitched = stitchConnectedWays(rawWays).map { simplifyPolyline(it, maxPts = 140) }
             val tags = el.optJSONObject("tags")
             val operator = tags?.optString("operator", "").orEmpty()
             val network = tags?.optString("network", "").orEmpty()
@@ -150,20 +151,6 @@ internal object GttRouteGeometryParsers {
             poly.add(GeoPoint(lat / 1E5, lng / 1E5))
         }
         return poly
-    }
-
-    /** Downsamples dense polylines to at most [maxPts] vertices while always preserving endpoints. */
-    fun simplifySegment(points: List<GeoPoint>, maxPts: Int = 140): List<GeoPoint> {
-        if (points.size <= maxPts) return points
-        val step = (points.size / maxPts).coerceAtLeast(1)
-        val out = ArrayList<GeoPoint>(points.size / step + 2)
-        var i = 0
-        while (i < points.size) {
-            out.add(points[i])
-            i += step
-        }
-        if (out.last() != points.last()) out.add(points.last())
-        return out
     }
 
     fun serializePatterns(patterns: List<RoutePattern>): String {

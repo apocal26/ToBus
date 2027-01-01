@@ -1,5 +1,7 @@
 package com.tobus.data.routes
 
+import com.tobus.core.simplifyPolyline
+
 import android.os.SystemClock
 import android.util.Log
 import com.tobus.core.awaitResponse
@@ -564,7 +566,7 @@ internal class GttRouteGeometryService(
             GttRouteGeometryParsers.decodeGooglePolyline(encoded)
 
         fun simplifySegment(points: List<GeoPoint>, maxPts: Int = 140): List<GeoPoint> =
-            GttRouteGeometryParsers.simplifySegment(points, maxPts)
+            simplifyPolyline(points, maxPts)
 
         fun serializePatterns(patterns: List<RoutePattern>): String =
             GttRouteGeometryParsers.serializePatterns(patterns)

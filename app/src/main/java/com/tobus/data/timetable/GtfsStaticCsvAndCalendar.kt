@@ -349,19 +349,6 @@ internal object GtfsStaticCsvAndCalendar {
         return true
     }
 
-    fun simplifyPoints(points: List<GeoPoint>, maxPts: Int): List<GeoPoint> {
-        if (points.size <= maxPts) return points
-        val step = (points.size / maxPts).coerceAtLeast(1)
-        val out = ArrayList<GeoPoint>(points.size / step + 2)
-        var i = 0
-        while (i < points.size) {
-            out.add(points[i])
-            i += step
-        }
-        if (out.last() != points.last()) out.add(points.last())
-        return out
-    }
-
     fun splitPipeFast(raw: String): List<String> {
         if (raw.isEmpty()) return emptyList()
         val firstPipe = raw.indexOf('|')
