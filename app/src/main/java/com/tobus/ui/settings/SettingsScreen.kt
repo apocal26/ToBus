@@ -1,5 +1,7 @@
 package com.tobus.ui.settings
 
+import com.tobus.core.isPinWidgetSupported
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -379,7 +381,7 @@ fun SettingsScreen(
     val pinSelectedWidget = {
         when (uiState.previewSize) {
             WidgetPreviewSize.STOPS_LIVE -> {
-                if (StopArrivalsWidgetProvider.isPinWidgetSupported(context)) {
+                if (isPinWidgetSupported(context)) {
                     onRequestPinStopWidget()
                 } else {
                     notifyPinUnsupported()
@@ -391,7 +393,7 @@ fun SettingsScreen(
                 }
             }
             WidgetPreviewSize.MAP_LIVE -> {
-                if (BusMapWidgetProvider.isPinWidgetSupported(context)) {
+                if (isPinWidgetSupported(context)) {
                     onRequestPinMapWidget(uiState.previewSize)
                 } else {
                     notifyPinUnsupported()

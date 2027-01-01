@@ -554,12 +554,6 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         }
 
 
-        fun isPinWidgetSupported(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-            val manager = AppWidgetManager.getInstance(context.applicationContext)
-            return manager.isRequestPinAppWidgetSupported
-        }
-
         fun requestPinWidget(
             context: Context,
             square: Boolean = false,
