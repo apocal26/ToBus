@@ -771,19 +771,10 @@ internal fun StopLineTimetableContent(
 
                             // Lightweight top edge feather (replaces heavy Offscreen DstIn compositing pass)
                             if (canScrollUp) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .fillMaxWidth()
-                                        .height(14.dp)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    if (isExpressiveTimetable) timetableSurface.copy(alpha = 0.90f) else Color(0xD80A0F1A),
-                                                    Color.Transparent,
-                                                ),
-                                            ),
-                                        ),
+                                TimetableTopEdgeVeil(
+                                    isExpressive = isExpressiveTimetable,
+                                    expressiveSurface = timetableSurface,
+                                    modifier = Modifier.align(Alignment.TopCenter),
                                 )
                             }
                         }
@@ -807,30 +798,12 @@ internal fun StopLineTimetableContent(
 
             // Deep, smooth bottom veil so scrolled hours dissolve completely before reaching the floating dock
             if (bodyKey.startsWith("ready_")) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height((if (isInlineWidePanel) 74.dp else 94.dp) + dockSafeBottomPadding)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = if (isExpressiveTimetable) {
-                                    listOf(
-                                        Color.Transparent,
-                                        timetableSurface.copy(alpha = 0.78f),
-                                        timetableSurface.copy(alpha = 0.94f),
-                                        timetableSurface,
-                                    )
-                                } else {
-                                    listOf(
-                                        Color.Transparent,
-                                        Color(0xBC080B13),
-                                        Color(0xEE070A11),
-                                        Color(0xFC060910),
-                                    )
-                                },
-                            ),
-                        ),
+                TimetableBottomEdgeVeil(
+                    isExpressive = isExpressiveTimetable,
+                    expressiveSurface = timetableSurface,
+                    isInlineWidePanel = isInlineWidePanel,
+                    dockSafeBottomPadding = dockSafeBottomPadding,
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
 
