@@ -1,6 +1,6 @@
 # ToBus: regole per chi modifica il codice
 
-App Android con bus, tram e metro di Torino in tempo reale. Kotlin, Jetpack Compose, MapLibre, widget RemoteViews; minSdk 24, JDK 21. Un solo modulo, `app`.
+App Android con bus, tram e metro di Torino in tempo reale. Kotlin, Jetpack Compose, MapLibre, widget RemoteViews; minSdk 24, JDK 21. Un solo modulo, `app`. Mappa del codice e dello stato: `docs/ARCHITETTURA.md`.
 
 ## Verifica
 
@@ -14,6 +14,7 @@ La seconda è la versione per Google Play. Devono passare tutte prima di dire ch
 
 ## Metodo
 
+- Prima di aggiungere o modificare codice guarda `docs/ARCHITETTURA.md`: una funzione nuova va in un file suo, piccolo e nella cartella del suo argomento, mai in coda a un file oltre le 700 righe.
 - Prima la prova, poi la correzione: un test che fallisce, o un caso reale. Se non si riproduce, si segnala e basta.
 - La modifica più piccola che toglie la causa, più un test di regressione. I test non usano la rete.
 - Un test non si indebolisce e non si salta. Se è sbagliato, si dimostra con i dati e si dice.
