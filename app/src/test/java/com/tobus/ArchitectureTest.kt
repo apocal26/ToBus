@@ -139,13 +139,6 @@ class ArchitectureTest {
         if (relPath == "widget/WidgetMiniatures.kt" && targetPkg in WIDGET_MINIATURES_ALLOWED_TARGETS) {
             return true
         }
-        // Temporary exception: disappears in Phase 9 when repository receives service state via callback.
-        if (relPath == "data/realtime/MatoLiveOverlay.kt" &&
-            targetPkg == "notifications" &&
-            symbol == "StopArrivalLiveTrackingService"
-        ) {
-            return true
-        }
         return false
     }
 

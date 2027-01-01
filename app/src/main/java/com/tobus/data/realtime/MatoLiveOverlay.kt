@@ -22,10 +22,7 @@ internal fun GttRealtimeRepository.mergeForegroundWithServiceMatoLive(
     focusLine: String?,
     nowMillis: Long,
 ): List<BusVehicle> {
-    if (!com.tobus.notifications.StopArrivalLiveTrackingService.isServiceRunning) {
-        return foregroundMato
-    }
-    val svcMato = com.tobus.notifications.StopArrivalLiveTrackingService.currentServiceMatoVehicles(nowMillis)
+    val svcMato = ServiceMatoLiveBridge.readActiveServiceVehicles(nowMillis)
     if (svcMato.isEmpty()) return foregroundMato
     val normFocus = focusLine?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
     val relevantSvc = if (normFocus != null) {
