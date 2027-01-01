@@ -1,15 +1,8 @@
 package com.tobus.ui.glass
 
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.mutableIntStateOf
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -20,7 +13,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,24 +20,17 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,25 +45,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -87,26 +66,16 @@ import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.ExpressiveWavyProgressBar
 import com.tobus.ui.expressive.expressiveDefaultEffects
-import com.tobus.ui.expressive.expressiveDefaultSpatial
 import com.tobus.ui.expressive.expressiveFastSpatial
-import com.tobus.ui.theme.GlassBandBorder
-import com.tobus.ui.theme.GlassBandFill
 import com.tobus.ui.theme.GlassCardBorder
-import com.tobus.ui.theme.GlassCardFill
-import com.tobus.ui.theme.GlassPillBorder
-import com.tobus.ui.theme.GlassPillFill
-import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.GlassSliderBottom
 import com.tobus.ui.theme.GlassSliderMid
 import com.tobus.ui.theme.GlassSliderTop
-import com.tobus.ui.theme.OverlayPillBorder
 import com.tobus.ui.theme.OverlayPillFill
-import com.tobus.ui.theme.OverlayPillPressedBorder
 import com.tobus.ui.theme.OverlayPillPressedFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
-import kotlin.math.abs
 
 /**
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
@@ -126,169 +95,23 @@ val LocalToBusReducedMotion = staticCompositionLocalOf { false }
  */
 fun <T> glassTactileSpring() = spring<T>(dampingRatio = 0.64f, stiffness = 680f)
 
-private val BandShape = RoundedCornerShape(26.dp)
-private val ExpressiveBandShape = RoundedCornerShape(32.dp)
 private val CardDefaultShape = RoundedCornerShape(16.dp)
+
 private val BadgeDefaultShape = RoundedCornerShape(12.dp)
+
 internal val PillShape = RoundedCornerShape(999.dp)
+
 private val ProgressPillShape = RoundedCornerShape(99.dp)
 
 private val SliderGlassBrush = Brush.verticalGradient(
     colors = listOf(GlassSliderTop, GlassSliderMid, GlassSliderBottom),
+
 )
 private val SliderGlassRimBrush = liquidGlassRimBrush(
     topAlpha = 0.48f,
     midAlpha = 0.14f,
     bottomAlpha = 0.24f,
 )
-
-/**
- * Normalizes any accent color to HSV saturation [0.50..0.90] and value = 0.95 for rich ambient glow.
- */
-fun normalizeAmbientGlowColor(color: Color): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.50f, 0.90f)
-    hsv[2] = 0.95f
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
-
-/**
- * Ambient background canvas:
- * - In LIQUID_GLASS: Pure black (#FF000000) root with elliptical 4-stop RadialGradient Ambient Glow.
- * - In MATERIAL_EXPRESSIVE: Clean Material You surface with a calm subtle top tonal wash.
- */
-@Composable
-fun AmbientGlowBackground(
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    if (ToBusThemeTokens.isExpressive) {
-        ExpressiveAmbientCanvas(modifier = modifier)
-        return
-    }
-
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val normalizedTarget = remember(accentColor) { normalizeAmbientGlowColor(accentColor) }
-    val animatedColor by animateColorAsState(
-        targetValue = normalizedTarget,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "ambient_glow_color",
-    )
-    val rootBg = GlassRootBlack
-
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    val secondaryPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    val matrix = remember { Matrix() }
-    val shaderCache = remember {
-        object {
-            var width: Float = -1f
-            var height: Float = -1f
-            var rgb: Int = -1
-        }
-    }
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = rootBg)
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-
-        val rgb = animatedColor.toArgb() and 0x00FFFFFF
-        if (shaderCache.width != w || shaderCache.height != h || shaderCache.rgb != rgb || paint.shader == null) {
-            val cx = w * 0.46f
-            val cy = h * 0.30f
-            val rx = (w * 0.58f).coerceAtLeast(1f)
-            val ry = (h * 0.58f).coerceAtLeast(1f)
-            val colors = intArrayOf(
-                (114 shl 24) or rgb,
-                (60 shl 24) or rgb,
-                (20 shl 24) or rgb,
-                0x00000000 or rgb,
-            )
-            val stops = floatArrayOf(0f, 0.42f, 0.76f, 1f)
-            val shader = RadialGradient(0f, 0f, 1f, colors, stops, Shader.TileMode.CLAMP)
-            matrix.reset()
-            matrix.setScale(rx, ry)
-            matrix.postTranslate(cx, cy)
-            shader.setLocalMatrix(matrix)
-            paint.shader = shader
-
-            // Soft secondary counterweight lobe for richer OLED liquid-glass atmosphere
-            val cx2 = w * 0.84f
-            val cy2 = h * 0.76f
-            val rx2 = (w * 0.46f).coerceAtLeast(1f)
-            val ry2 = (h * 0.44f).coerceAtLeast(1f)
-            val secondaryColors = intArrayOf(
-                (44 shl 24) or rgb,
-                (18 shl 24) or rgb,
-                0x00000000 or rgb,
-            )
-            val secondaryStops = floatArrayOf(0f, 0.55f, 1f)
-            val secondaryShader = RadialGradient(0f, 0f, 1f, secondaryColors, secondaryStops, Shader.TileMode.CLAMP)
-            matrix.reset()
-            matrix.setScale(rx2, ry2)
-            matrix.postTranslate(cx2, cy2)
-            secondaryShader.setLocalMatrix(matrix)
-            secondaryPaint.shader = secondaryShader
-
-            shaderCache.width = w
-            shaderCache.height = h
-            shaderCache.rgb = rgb
-        }
-
-        drawContext.canvas.nativeCanvas.drawRect(0f, 0f, w, h, paint)
-        drawContext.canvas.nativeCanvas.drawRect(0f, 0f, w, h, secondaryPaint)
-    }
-}
-
-@Composable
-private fun ExpressiveAmbientCanvas(
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val surfaceColor by animateColorAsState(
-        targetValue = cs.surface,
-        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-        label = "expressive_bg",
-    )
-    if (isReducedMotion) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(surfaceColor),
-        )
-        return
-    }
-    val topWashColor by animateColorAsState(
-        targetValue = cs.primaryContainer.copy(alpha = 0.14f),
-        animationSpec = expressiveDefaultEffects(),
-        label = "expressive_top_wash",
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                if (w <= 0f || h <= 0f) {
-                    onDrawBehind { drawRect(color = surfaceColor) }
-                } else {
-                    val topWashBrush = Brush.verticalGradient(
-                        colors = listOf(topWashColor, Color.Transparent),
-                        startY = 0f,
-                        endY = h * 0.35f,
-                    )
-                    onDrawBehind {
-                        drawRect(color = surfaceColor)
-                        drawRect(brush = topWashBrush)
-                    }
-                }
-            },
-    )
-}
 
 /**
  * Press & hover feedback of every tappable surface. Liquid Glass swells and leans towards the finger (LiquidTouch.kt), Expressive
@@ -734,281 +557,6 @@ fun GlassCircleIconButton(
                     .size(iconSize)
                     .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
             )
-        }
-    }
-}
-
-/**
- * Segmented Control:
- * - LIQUID_GLASS: Elastic sliding translucent glass pill.
- * - MATERIAL_EXPRESSIVE: Signature M3 Expressive Connected Button Group where unselected items
- *   have snug inner corners (8dp) and the selected segment morphs into a full vibrant pill (24dp)
- *   with bouncy width expansion & spring physics!
- */
-@Composable
-fun <T> SlidingGlassSegmentedControl(
-    items: List<T>,
-    selectedIndex: Int,
-    labelProvider: (T) -> String,
-    onSelect: (Int, T) -> Unit,
-    modifier: Modifier = Modifier,
-    tagPrefix: String = "segment",
-    accentColor: Color = ToBusThemeTokens.primaryAccent,
-    height: Dp = 48.dp,
-    alwaysHapticOnTap: Boolean = false,
-) {
-    if (items.isEmpty()) return
-    val clampedIndex = selectedIndex.coerceIn(0, items.lastIndex)
-
-    if (ToBusThemeTokens.isExpressive) {
-        ExpressiveConnectedButtonGroup(
-            items = items,
-            selectedIndex = clampedIndex,
-            labelProvider = labelProvider,
-            onSelect = onSelect,
-            modifier = modifier,
-            tagPrefix = tagPrefix,
-            height = height,
-            alwaysHapticOnTap = alwaysHapticOnTap,
-        )
-        return
-    }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(PillShape)
-            .background(LiquidGlassBrushes.TrackSurfaceBrush, PillShape)
-            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, PillShape)
-            .padding(4.dp),
-    ) {
-        val density = LocalDensity.current
-        val isReducedMotion = LocalToBusReducedMotion.current
-        val slotWidth = maxWidth / items.size
-        val slotWidthPx = with(density) { slotWidth.toPx() }
-        val drop = rememberSlidingDrop(clampedIndex, items.size)
-        val indicatorFillBrush = remember(accentColor) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.28f),
-                    GlassSliderMid,
-                    GlassSliderBottom,
-                ),
-            )
-        }
-        val indicatorRimBrush = remember(accentColor) {
-            liquidGlassTintedRimBrush(
-                accent = accentColor,
-                topWhiteAlpha = 0.64f,
-                midAccentAlpha = 0.34f,
-                bottomAccentAlpha = 0.42f,
-            )
-        }
-
-        // Sliding translucent glass lens with vertical specular reflection + theme accent tint
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .slidingDrop(
-                    state = drop,
-                    fills = listOf(indicatorFillBrush, LiquidGlassBrushes.PillSpecularSheenBrush),
-                    rim = indicatorRimBrush,
-                    stepPx = slotWidthPx,
-                ),
-        )
-
-        val view = LocalView.current
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .dragsTheDrop(drop, slotWidthPx) { onSelect(it, items[it]) },
-        ) {
-            items.forEachIndexed { idx, item ->
-                val isSelected = idx == drop.shownIndex
-                val interactionSource = remember { MutableInteractionSource() }
-                val pressed by interactionSource.collectIsPressedAsState()
-                val labelScaleState = animateFloatAsState(
-                    targetValue = when {
-                        pressed -> 0.95f
-                        isSelected -> 1.03f
-                        else -> 1f
-                    },
-                    animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
-                    label = "segment_label_scale",
-                )
-                val labelColor by animateColorAsState(
-                    targetValue = if (isSelected) TextPrimary else TextSubtitle,
-                    animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(180),
-                    label = "segment_label_color_$idx",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(PillShape)
-                        .liquidGlassSpecularPress(
-                            interactionSource = interactionSource,
-                            tint = accentColor,
-                            pressAlpha = 0.16f,
-                            hoverAlpha = 0.06f,
-                        )
-                        .testTag("${tagPrefix}_$idx")
-                        .selectable(
-                            selected = idx == clampedIndex,
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Tab,
-                        ) {
-                            if (idx != clampedIndex || alwaysHapticOnTap) {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            }
-                            onSelect(idx, item)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = labelProvider(item),
-                        style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .graphicsLayer {
-                                val s = labelScaleState.value
-                                scaleX = s
-                                scaleY = s
-                            },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T> ExpressiveConnectedButtonGroup(
-    items: List<T>,
-    selectedIndex: Int,
-    labelProvider: (T) -> String,
-    onSelect: (Int, T) -> Unit,
-    modifier: Modifier = Modifier,
-    tagPrefix: String = "segment",
-    height: Dp = 48.dp,
-    alwaysHapticOnTap: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    val view = LocalView.current
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val fontScale = LocalDensity.current.fontScale
-    val effectiveHeight = (height + 2.dp).coerceAtLeast(50.dp)
-    val outerRadius = effectiveHeight / 2f
-    val innerRestingRadius = 6.dp
-    val pressedInnerRadius = 4.dp
-
-    // Here the drop is not drawn: the segment under the finger blooms in its place
-    val drop = rememberSlidingDrop(selectedIndex, items.size)
-    var widthPx by remember { mutableIntStateOf(0) }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(effectiveHeight)
-            .onSizeChanged { widthPx = it.width }
-            .dragsTheDrop(drop, widthPx / items.size.toFloat()) { onSelect(it, items[it]) },
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEachIndexed { idx, item ->
-            val isSelected = idx == drop.shownIndex
-            val isFirst = idx == 0
-            val isLast = idx == items.lastIndex
-            val interactionSource = remember { MutableInteractionSource() }
-            val pressed by interactionSource.collectIsPressedAsState()
-
-            // M3 Expressive connected shape morph: selected segment blooms into a full pill,
-            // pressed segment squishes sharply, unselected segments nest tightly with 6dp inner corners!
-            val startCorner by animateDpAsState(
-                targetValue = when {
-                    isSelected || isFirst -> outerRadius
-                    pressed -> pressedInnerRadius
-                    else -> innerRestingRadius
-                },
-                animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
-                label = "exp_seg_start_corner_$idx",
-            )
-            val endCorner by animateDpAsState(
-                targetValue = when {
-                    isSelected || isLast -> outerRadius
-                    pressed -> pressedInnerRadius
-                    else -> innerRestingRadius
-                },
-                animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
-                label = "exp_seg_end_corner_$idx",
-            )
-            val segmentWeight by animateFloatAsState(
-                targetValue = when {
-                    isSelected && items.size <= 4 && !isReducedMotion && fontScale <= 1.15f -> 1.08f
-                    else -> 1f
-                },
-                animationSpec = if (isReducedMotion) snap() else expressiveDefaultSpatial(),
-                label = "exp_seg_weight_$idx",
-            )
-            val containerColor by animateColorAsState(
-                targetValue = when {
-                    isSelected -> cs.primary
-                    pressed -> cs.primaryContainer
-                    else -> cs.surfaceContainerLowest
-                },
-                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-                label = "exp_seg_fill_$idx",
-            )
-            val contentColor by animateColorAsState(
-                targetValue = when {
-                    isSelected -> cs.onPrimary
-                    pressed -> cs.onPrimaryContainer
-                    else -> cs.onSurfaceVariant
-                },
-                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-                label = "exp_seg_content_$idx",
-            )
-            val shape = RoundedCornerShape(
-                topStart = startCorner,
-                bottomStart = startCorner,
-                topEnd = endCorner,
-                bottomEnd = endCorner,
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(segmentWeight)
-                    .fillMaxHeight()
-                    .clip(shape)
-                    .background(containerColor, shape)
-                    .testTag("${tagPrefix}_$idx")
-                    .selectable(
-                        selected = idx == selectedIndex,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Tab,
-                    ) {
-                        if (idx != selectedIndex || alwaysHapticOnTap) {
-                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                        }
-                        onSelect(idx, item)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = labelProvider(item),
-                    style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-            }
         }
     }
 }
