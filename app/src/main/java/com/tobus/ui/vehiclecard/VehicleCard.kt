@@ -1,54 +1,19 @@
 package com.tobus.ui.vehiclecard
 
-import com.tobus.data.preferences.isVehicleSourcesShown
-import com.tobus.data.model.fleet.GttHistoricTrams
-import com.tobus.data.model.fleet.GttFleetAccessibility
-import com.tobus.data.timetable.GtfsStaticTerminusDepartures
-import com.tobus.core.GttIdentifiers
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,69 +23,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.tobus.R
-import com.tobus.core.AppLocale
-import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
-import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.TerminusDepartureInfo
-import com.tobus.data.model.transit.VehicleFreshness
-import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.ui.expressive.ExpressiveCookie7Shape
-import com.tobus.ui.foundation.ExpressiveMotion
-import com.tobus.ui.expressive.ExpressiveOrganicBadge
-import com.tobus.ui.expressive.ExpressiveStatusPill
-import com.tobus.ui.foundation.LocalClosesFromHandle
-import com.tobus.ui.glass.AccentIconBadge
-import com.tobus.ui.foundation.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
-import com.tobus.ui.foundation.LocalToBusReducedMotion
-import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.liquidGlassSpecularPress
-import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.illustration.HistoricGoldDivider
 import com.tobus.ui.illustration.HistoricTramPalette
-import com.tobus.ui.illustration.InteractiveVehicleBadge
-import com.tobus.ui.illustration.VintageTramTicketStub
 import com.tobus.ui.illustration.historicTramCardOrnament
-import com.tobus.ui.glass.StopHeaderGhostActionButton
-import com.tobus.ui.theme.AccentCyan
-import com.tobus.ui.theme.AccentEmerald
-import com.tobus.ui.theme.AccentGold
-import com.tobus.ui.theme.AccentRed
-import com.tobus.ui.theme.TextBody
-import com.tobus.ui.theme.TextPrimary
-import com.tobus.ui.theme.TextSubtitle
-import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.theme.expressiveDirectionColors
-import kotlin.math.abs
-import kotlinx.coroutines.delay
 
 /** Where the vehicle goes, with the dot in the colour its direction has on the map. */
 @Composable
@@ -151,7 +71,6 @@ internal fun VehicleDestinationTitle(destination: String, accent: Color, style: 
 /**
  * Floating Liquid Glass inspector card shown when tapping a vehicle on [MapScreen].
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelectedBusInspectorCard(
     bus: BusVehicle,
@@ -186,37 +105,13 @@ internal fun SelectedBusInspectorCard(
         routeColorPalette = routeColorPalette,
     )
     val isExpressive = values.isExpressive
-    val isDarkSurface = values.isDarkSurface
-    val colorScheme = values.colorScheme
-    val liveEmerald = values.liveEmerald
-    val amberInk = values.amberInk
-    val warningText = values.warningText
-    val ageSeconds = values.ageSeconds
     val badgeAccent = values.badgeAccent
     val shortTerminus = values.shortTerminus
-    val shortCurrentStop = values.shortCurrentStop
-    val shortTerminusStop = values.shortTerminusStop
-    val stationarySeconds = values.stationarySeconds
     val isActuallyStationary = values.isActuallyStationary
     val historicTramInfo = values.historicTramInfo
     val wheelchairAccess = values.wheelchairAccess
     val isHistoricCard = values.isHistoricCard
     val isLightHistoric = values.isLightHistoric
-    val effectiveWarningRedInk = values.effectiveWarningRedInk
-    val freshness = values.freshness
-    val freshnessColor = values.freshnessColor
-    val historicAccent = values.historic.accent
-    val historicTitleInk = values.historic.titleInk
-    val historicBodyInk = values.historic.bodyInk
-    val historicSubtitleInk = values.historic.subtitleInk
-    val historicPillBg = values.historic.pillBg
-    val historicPillBorder = values.historic.pillBorder
-    val historicActionFillActive = values.historic.actionFillActive
-    val historicActionBorderActive = values.historic.actionBorderActive
-    val historicActionFillIdle = values.historic.actionFillIdle
-    val historicActionBorderIdle = values.historic.actionBorderIdle
-    val effectiveCardAccent = values.effectiveCardAccent
-    val effectiveTitleColor = values.effectiveTitleColor
 
     val busCardContent: @Composable () -> Unit = {
         val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
@@ -345,33 +240,10 @@ internal fun SelectedBusInspectorCard(
                 )
             }
 
-            // Only for who checks the data: names like "MaTO Live" say nothing to a passenger, and "GTT" made ToBus look official
-            val context = LocalContext.current
-            val showSources = remember(bus.vehicleId) { ToBusPreferences.getInstance(context).isVehicleSourcesShown() }
-            if (showSources && bus.contributingSources.isNotEmpty()) {
-                Text(
-                    // The Italian name is also the key the merge of the sources works with: translated only here
-                    text = bus.contributingSources.joinToString(" · ") {
-                        if (it == "GTT Ufficiale") tr("GTT Ufficiale", "GTT Official") else it
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
-                    ),
-                    color = when {
-                        isHistoricCard -> historicSubtitleInk.copy(alpha = if (isLightHistoric) 0.84f else 0.78f)
-                        isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                        else -> TextSubtitle.copy(alpha = 0.68f)
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = if (isHistoricCard) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .testTag("bus_sources_footer"),
-                )
-            }
+            VehicleCardSourcesFooter(
+                bus = bus,
+                values = values,
+            )
         }
     }
     if (drawContainerSurface) {

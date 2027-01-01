@@ -21,10 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +36,8 @@ import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAccessibility
 import com.tobus.data.model.fleet.GttHistoricTrams
 import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.preferences.isVehicleSourcesShown
 import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.illustration.VintageTramTicketStub
 import com.tobus.ui.theme.TextSubtitle
@@ -211,5 +216,46 @@ internal fun VehicleCardHistoricTicket(
                     .testTag("historic_tram_detail_text"),
             )
         }
+    }
+}
+
+@Composable
+@NonRestartableComposable
+internal fun VehicleCardSourcesFooter(
+    bus: BusVehicle,
+    values: VehicleCardValues,
+) {
+    val isExpressive = values.isExpressive
+    val colorScheme = values.colorScheme
+    val isHistoricCard = values.isHistoricCard
+    val isLightHistoric = values.isLightHistoric
+    val historicSubtitleInk = values.historic.subtitleInk
+
+    // Only for who checks the data: names like "MaTO Live" say nothing to a passenger, and "GTT" made ToBus look official
+    val context = LocalContext.current
+    val showSources = remember(bus.vehicleId) { ToBusPreferences.getInstance(context).isVehicleSourcesShown() }
+    if (showSources && bus.contributingSources.isNotEmpty()) {
+        Text(
+            // The Italian name is also the key the merge of the sources works with: translated only here
+            text = bus.contributingSources.joinToString(" · ") {
+                if (it == "GTT Ufficiale") tr("GTT Ufficiale", "GTT Official") else it
+            },
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.5.sp,
+                lineHeight = 13.sp,
+            ),
+            color = when {
+                isHistoricCard -> historicSubtitleInk.copy(alpha = if (isLightHistoric) 0.84f else 0.78f)
+                isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                else -> TextSubtitle.copy(alpha = 0.68f)
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (isHistoricCard) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .testTag("bus_sources_footer"),
+        )
     }
 }
