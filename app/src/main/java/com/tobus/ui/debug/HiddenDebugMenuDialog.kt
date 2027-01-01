@@ -1,5 +1,17 @@
 package com.tobus.ui.debug
 
+import com.tobus.data.preferences.clearSeenAlertFingerprints
+import com.tobus.data.preferences.getLastFavoriteAlertCheckMillis
+import com.tobus.data.preferences.getSeenAlertFingerprints
+import com.tobus.data.preferences.isAlertBaselineSeeded
+import com.tobus.data.preferences.isDetourTrialEnabled
+import com.tobus.data.preferences.isIncludeBetaUpdatesEnabled
+import com.tobus.data.preferences.isVehicleSourcesShown
+import com.tobus.data.preferences.setDetourTrialEnabled
+import com.tobus.data.preferences.setDismissedUpdateTag
+import com.tobus.data.preferences.setIncludeBetaUpdatesEnabled
+import com.tobus.data.preferences.setLastUpdateCheckMillis
+import com.tobus.data.preferences.setVehicleSourcesShown
 import com.tobus.core.hasNotificationPermission
 
 import androidx.compose.foundation.background

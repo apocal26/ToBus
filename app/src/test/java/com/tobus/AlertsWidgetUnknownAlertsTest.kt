@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.data.preferences.toggleFavoriteLine
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo

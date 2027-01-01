@@ -1,5 +1,12 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.clearPendingPinStopWidgetConfig
+import com.tobus.data.preferences.clearPendingPinWidgetLine
+import com.tobus.data.preferences.consumePendingPinWidgetConfigIfFresh
+import com.tobus.data.preferences.cycleStopWidgetIndex
+import com.tobus.data.preferences.getLastWidgetRefreshAttemptMillis
+import com.tobus.data.preferences.setMapWidgetConfig
+import com.tobus.data.preferences.setStopWidgetConfig
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context

@@ -1,5 +1,11 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.getMapWidgetRenderedLine
+import com.tobus.data.preferences.getMapWidgetShownDataMillis
+import com.tobus.data.preferences.setLastWidgetRefreshAttemptMillis
+import com.tobus.data.preferences.setLastWidgetSuccessMillis
+import com.tobus.data.preferences.setMapWidgetRenderedLine
+import com.tobus.data.preferences.setMapWidgetShownDataMillis
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName

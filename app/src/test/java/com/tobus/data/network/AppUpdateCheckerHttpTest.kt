@@ -1,5 +1,8 @@
 package com.tobus.data.network
 
+import com.tobus.data.preferences.getLastUpdateCheckMillis
+import com.tobus.data.preferences.setGithubRepo
+import com.tobus.data.preferences.setLastUpdateCheckMillis
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.update.AppUpdateChecker
 import com.tobus.data.update.UpdateCheckResult

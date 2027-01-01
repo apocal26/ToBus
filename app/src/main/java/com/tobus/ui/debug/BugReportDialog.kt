@@ -1,5 +1,7 @@
 package com.tobus.ui.debug
 
+import com.tobus.data.preferences.getSeenAlertFingerprints
+import com.tobus.data.preferences.isAlertBaselineSeeded
 import com.tobus.core.hasNotificationPermission
 
 import android.content.ActivityNotFoundException

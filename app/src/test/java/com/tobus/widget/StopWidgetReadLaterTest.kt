@@ -1,5 +1,7 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.removeFavoriteStop
+import com.tobus.data.preferences.toggleFavoriteStop
 import android.app.AlarmManager
 import android.app.Application
 import android.appwidget.AppWidgetManager

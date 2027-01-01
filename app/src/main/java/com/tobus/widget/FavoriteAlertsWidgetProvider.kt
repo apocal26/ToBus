@@ -1,5 +1,6 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.setLastFavoriteAlertCheckMillis
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider

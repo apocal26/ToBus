@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.preferences.dismissNotice
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.remote.AppNotice
 import com.tobus.data.remote.AppNoticeText

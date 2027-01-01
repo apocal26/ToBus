@@ -1,5 +1,9 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.consumePendingPinStopWidgetConfigIfFresh
+import com.tobus.data.preferences.getStopWidgetConfig
+import com.tobus.data.preferences.setStopWidgetConfig
+import com.tobus.data.preferences.toggleFavoriteStop
 import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
 import android.content.Context

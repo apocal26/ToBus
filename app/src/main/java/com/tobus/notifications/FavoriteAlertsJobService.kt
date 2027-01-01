@@ -1,5 +1,6 @@
 package com.tobus.notifications
 
+import com.tobus.data.preferences.getLastFavoriteAlertCheckMillis
 import android.app.job.JobParameters
 import android.app.job.JobService
 import android.util.Log

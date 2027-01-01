@@ -1,5 +1,6 @@
 package com.tobus.ui.viewmodel
 
+import com.tobus.data.preferences.updateSettings
 import android.app.Application
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.settings.AppVisualStyle

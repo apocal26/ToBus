@@ -1,5 +1,8 @@
 package com.tobus.ui.state
 
+import com.tobus.data.preferences.recordCommuterLineView
+import com.tobus.data.preferences.setLastFavoriteAlertCheckMillis
+import com.tobus.data.preferences.updateSettings
 import androidx.lifecycle.viewModelScope
 import com.tobus.core.tr
 import com.tobus.data.diagnostics.DiagCategory

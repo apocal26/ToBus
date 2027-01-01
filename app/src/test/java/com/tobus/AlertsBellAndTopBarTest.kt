@@ -1,5 +1,8 @@
 package com.tobus
 
+import com.tobus.data.preferences.getReadAlertFingerprints
+import com.tobus.data.preferences.markAlertFingerprintsRead
+import com.tobus.data.preferences.markAlertFingerprintsSeen
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.data.model.servicealerts.ServiceAlertCategory

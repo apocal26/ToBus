@@ -1,5 +1,9 @@
 package com.tobus
 
+import com.tobus.data.preferences.isVehicleSourcesShown
+import com.tobus.data.preferences.removeFavoriteStop
+import com.tobus.data.preferences.toggleFavoriteLine
+import com.tobus.data.preferences.toggleFavoriteStop
 import android.Manifest
 import android.app.ActivityManager
 import android.content.ClipData

@@ -1,5 +1,6 @@
 package com.tobus.data.remote
 
+import com.tobus.data.preferences.isDetourTrialEnabled
 import android.content.Context
 import com.tobus.BuildConfig
 import com.tobus.core.awaitResponse

@@ -1,5 +1,6 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.getLastWidgetRefreshAttemptMillis
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler

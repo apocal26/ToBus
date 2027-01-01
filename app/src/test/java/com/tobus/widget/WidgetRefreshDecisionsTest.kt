@@ -1,5 +1,13 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.getMapWidgetRenderedLine
+import com.tobus.data.preferences.setMapWidgetConfig
+import com.tobus.data.preferences.setMapWidgetRenderedLine
+import com.tobus.data.preferences.setMapWidgetShownDataMillis
+import com.tobus.data.preferences.setStopWidgetConfig
+import com.tobus.data.preferences.toggleFavoriteLine
+import com.tobus.data.preferences.toggleFavoriteStop
+import com.tobus.data.preferences.updateSettings
 import android.app.AlarmManager
 import android.app.Application
 import android.app.job.JobScheduler

@@ -1,5 +1,9 @@
 package com.tobus.ui.state
 
+import com.tobus.data.preferences.getGithubRepo
+import com.tobus.data.preferences.setDismissedUpdateTag
+import com.tobus.data.preferences.setGithubRepo
+import com.tobus.data.preferences.setLastUpdateCheckMillis
 import android.content.Context
 import com.tobus.BuildConfig
 import com.tobus.core.tr

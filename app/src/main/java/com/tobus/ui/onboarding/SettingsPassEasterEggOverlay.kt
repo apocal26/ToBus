@@ -1,5 +1,6 @@
 package com.tobus.ui.onboarding
 
+import com.tobus.data.preferences.readCommuterStats
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing

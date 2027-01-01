@@ -1,5 +1,10 @@
 package com.tobus.data.update
 
+import com.tobus.data.preferences.getDismissedUpdateTag
+import com.tobus.data.preferences.getGithubRepo
+import com.tobus.data.preferences.getLastUpdateCheckMillis
+import com.tobus.data.preferences.isIncludeBetaUpdatesEnabled
+import com.tobus.data.preferences.setLastUpdateCheckMillis
 import android.os.Build
 import android.util.Log
 import com.tobus.BuildConfig

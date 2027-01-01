@@ -1,5 +1,6 @@
 package com.tobus.ui.update
 
+import com.tobus.data.preferences.dismissNotice
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke

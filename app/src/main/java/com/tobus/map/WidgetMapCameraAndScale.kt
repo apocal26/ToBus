@@ -1,5 +1,6 @@
 package com.tobus.map
 
+import com.tobus.data.preferences.getLastKnownUserLocation
 import com.tobus.core.haversineMeters
 import android.Manifest
 import android.annotation.SuppressLint

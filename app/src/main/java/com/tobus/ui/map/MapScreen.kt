@@ -1,5 +1,8 @@
 package com.tobus.ui.map
 
+import com.tobus.data.preferences.isMapHintPending
+import com.tobus.data.preferences.isVehicleSourcesShown
+import com.tobus.data.preferences.setMapHintPending
 import com.tobus.core.haversineMeters
 import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 

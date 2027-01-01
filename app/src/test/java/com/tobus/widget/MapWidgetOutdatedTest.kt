@@ -1,5 +1,7 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.setMapWidgetRenderedLine
+import com.tobus.data.preferences.setMapWidgetShownDataMillis
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider

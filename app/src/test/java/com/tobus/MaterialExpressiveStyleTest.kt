@@ -1,5 +1,10 @@
 package com.tobus
 
+import com.tobus.data.preferences.clearMapWidgetPrefs
+import com.tobus.data.preferences.getMapWidgetConfig
+import com.tobus.data.preferences.setMapWidgetConfig
+import com.tobus.data.preferences.setMapWidgetLine
+import com.tobus.data.preferences.updateSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth

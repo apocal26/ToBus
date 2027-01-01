@@ -1,5 +1,6 @@
 package com.tobus.notifications
 
+import com.tobus.data.preferences.upsertStopArrivalAlertRule
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule

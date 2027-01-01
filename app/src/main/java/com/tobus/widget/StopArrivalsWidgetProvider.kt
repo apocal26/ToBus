@@ -1,5 +1,12 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.clearPendingPinStopWidgetConfig
+import com.tobus.data.preferences.clearStopWidgetPrefs
+import com.tobus.data.preferences.consumePendingPinStopWidgetConfigIfFresh
+import com.tobus.data.preferences.getStopWidgetConfig
+import com.tobus.data.preferences.getStopWidgetIndex
+import com.tobus.data.preferences.setPendingPinStopWidgetConfig
+import com.tobus.data.preferences.setStopWidgetConfig
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager

@@ -1,5 +1,8 @@
 package com.tobus.ui.viewmodel
 
+import com.tobus.data.preferences.removeFavoriteStop
+import com.tobus.data.preferences.saveCheckedFavoriteDirections
+import com.tobus.data.preferences.toggleFavoriteStop
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.GeoPoint

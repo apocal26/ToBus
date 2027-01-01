@@ -3,6 +3,8 @@ package com.tobus.widget
 import android.appwidget.AppWidgetManager
 import android.os.Bundle
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.data.preferences.setMapWidgetLine
+import com.tobus.data.preferences.setMapWidgetRenderedLine
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking

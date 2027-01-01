@@ -1,5 +1,6 @@
 package com.tobus.ui.vehiclecard
 
+import com.tobus.data.preferences.isVehicleSourcesShown
 import com.tobus.data.model.fleet.GttHistoricTrams
 import com.tobus.data.model.fleet.GttFleetAccessibility
 import com.tobus.data.timetable.GtfsStaticTerminusDepartures

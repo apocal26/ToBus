@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.data.preferences.getLastFavoriteAlertCheckMillis
+import com.tobus.data.preferences.setLastFavoriteAlertCheckMillis
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent

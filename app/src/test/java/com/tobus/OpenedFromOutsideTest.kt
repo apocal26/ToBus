@@ -1,5 +1,7 @@
 package com.tobus
 
+import com.tobus.data.preferences.toggleFavoriteStop
+import com.tobus.data.preferences.updateSettings
 import android.content.Intent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText

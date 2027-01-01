@@ -1,5 +1,6 @@
 package com.tobus.data.network
 
+import com.tobus.data.preferences.setDetourTrialEnabled
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.core.AppLocale
 import com.tobus.data.model.detours.DetourAtStop

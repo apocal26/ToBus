@@ -1,5 +1,10 @@
 package com.tobus.widget
 
+import com.tobus.data.preferences.consumePendingPinWidgetConfigIfFresh
+import com.tobus.data.preferences.consumePendingPinWidgetLineIfFresh
+import com.tobus.data.preferences.getMapWidgetConfig
+import com.tobus.data.preferences.getMapWidgetLine
+import com.tobus.data.preferences.setMapWidgetConfig
 import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
 import android.content.Context

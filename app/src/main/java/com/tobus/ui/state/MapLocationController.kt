@@ -1,5 +1,6 @@
 package com.tobus.ui.state
 
+import com.tobus.data.preferences.setLastKnownUserLocation
 import com.tobus.core.haversineMeters
 import android.Manifest
 import android.annotation.SuppressLint

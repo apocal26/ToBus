@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.data.preferences.toggleFavoriteLine
+import com.tobus.data.preferences.updateSettings
 import android.app.AlarmManager
 import android.app.job.JobScheduler
 import android.content.Context
