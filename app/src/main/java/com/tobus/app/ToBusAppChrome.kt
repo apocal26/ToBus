@@ -144,7 +144,7 @@ import com.tobus.ui.update.UpdateAvailableDialog
 import com.tobus.ui.widgetconfig.WidgetConfiguratorModalSheet
 import com.tobus.ui.widgetconfig.WidgetLinePickerSheet
 import com.tobus.ui.widgetconfig.WidgetStopConfigurator
-import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
+import com.tobus.core.sortStopWidgetLineCodes
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import java.io.File

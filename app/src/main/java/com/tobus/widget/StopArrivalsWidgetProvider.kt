@@ -37,7 +37,7 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.notifications.StopNoticeKind
 import com.tobus.notifications.StopNoticeStore
-import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
+import com.tobus.core.sortStopWidgetLineCodes
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

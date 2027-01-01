@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.core.lineDisplayName
+import com.tobus.core.sortStopWidgetLineCodes
 import com.tobus.core.tr
 import com.tobus.data.model.settings.WidgetStopConfig
 import com.tobus.data.model.transit.FavoriteStop
@@ -97,20 +98,6 @@ private enum class StopWidgetLineFilterMode {
     ALL_LINES,
     SELECTED_LINES,
 }
-
-/**
- * Pure comparator sorting GTT line codes naturally (numeric ascending, then alphanumeric suffix).
- */
-internal fun sortStopWidgetLineCodes(lines: Collection<String>): List<String> = lines
-    .map { it.trim().uppercase() }
-    .filter { it.isNotEmpty() }
-    .distinct()
-    .sortedWith(
-        compareBy<String>(
-            { code -> code.takeWhile { it.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE },
-            { it },
-        ),
-    )
 
 /**
  * Guided Liquid Glass configuration flow for the Stop Arrivals Home Widget ("Widget Fermate").

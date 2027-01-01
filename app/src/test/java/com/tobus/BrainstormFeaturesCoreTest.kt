@@ -26,7 +26,7 @@ import com.tobus.ui.linepicker.moveFavoriteLineByStep
 import com.tobus.ui.map.computeFavoritePillDots
 import com.tobus.ui.map.resolveNextFavoriteLineOnSwipe
 import com.tobus.ui.vehiclecard.formatTerminusDepartureHint
-import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
+import com.tobus.core.sortStopWidgetLineCodes
 import com.tobus.widget.StopArrivalsWidgetProvider
 import java.io.File
 import java.util.Calendar

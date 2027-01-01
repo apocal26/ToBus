@@ -35,7 +35,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.widgetconfig.WidgetStopConfigurator
-import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
+import com.tobus.core.sortStopWidgetLineCodes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
