@@ -105,7 +105,7 @@ import com.tobus.ui.illustration.HistoricTramPalette
 import com.tobus.ui.illustration.InteractiveVehicleBadge
 import com.tobus.ui.illustration.VintageTramTicketStub
 import com.tobus.ui.illustration.historicTramCardOrnament
-import com.tobus.ui.stopcard.StopHeaderGhostActionButton
+import com.tobus.ui.glass.StopHeaderGhostActionButton
 import com.tobus.ui.theme.AccentCyan
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold

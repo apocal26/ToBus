@@ -112,7 +112,7 @@ import com.tobus.ui.icons.ToBusIcons
 import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 import com.tobus.ui.servicealerts.TimetableServiceNotice
 import com.tobus.ui.servicealerts.timetableNotices
-import com.tobus.ui.stopcard.StopHeaderGhostActionButton
+import com.tobus.ui.glass.StopHeaderGhostActionButton
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
