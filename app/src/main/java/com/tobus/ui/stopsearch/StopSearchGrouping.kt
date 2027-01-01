@@ -1,5 +1,6 @@
 package com.tobus.ui.stopsearch
 
+import com.tobus.core.haversineMeters
 import androidx.compose.runtime.Immutable
 import com.tobus.core.AppLocale
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -224,7 +225,7 @@ internal object StopSearchGrouping {
         userLon: Double?,
     ): StopPoleUiModel {
         val distMeters = if (userLat != null && userLon != null) {
-            GttFleetAnalyzer.haversineMeters(userLat, userLon, entry.lat, entry.lon).roundToInt()
+            haversineMeters(userLat, userLon, entry.lat, entry.lon).roundToInt()
         } else {
             null
         }
@@ -371,7 +372,7 @@ internal object StopSearchGrouping {
             val normName = normalizeHubName(entry.displayName)
             val candidates = hubsByName[normName]
             val targetHub = candidates?.firstOrNull { hub ->
-                GttFleetAnalyzer.haversineMeters(hub.anchorLat, hub.anchorLon, entry.lat, entry.lon) <=
+                haversineMeters(hub.anchorLat, hub.anchorLon, entry.lat, entry.lon) <=
                     MAX_HUB_CLUSTER_METERS
             }
             if (targetHub != null) {

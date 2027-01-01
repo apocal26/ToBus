@@ -1,5 +1,6 @@
 package com.tobus.data.timetable
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.StopSearchEntry
@@ -1011,7 +1012,7 @@ object GtfsStaticScheduleAndSearch {
                 for (entry in index) {
                     if (normPref !in entry.searchLinesUpper) continue
                     val dist = if (userLat != null && userLon != null) {
-                        com.tobus.data.model.fleet.GttFleetAnalyzer.haversineMeters(userLat, userLon, entry.lat, entry.lon)
+                        haversineMeters(userLat, userLon, entry.lat, entry.lon)
                     } else {
                         100_000.0
                     }
@@ -1032,7 +1033,7 @@ object GtfsStaticScheduleAndSearch {
                 for (entry in index) {
                     if (entry.searchLinesUpper.none { it in normFavs }) continue
                     val dist = if (userLat != null && userLon != null) {
-                        com.tobus.data.model.fleet.GttFleetAnalyzer.haversineMeters(userLat, userLon, entry.lat, entry.lon)
+                        haversineMeters(userLat, userLon, entry.lat, entry.lon)
                     } else {
                         100_000.0
                     }
@@ -1056,7 +1057,7 @@ object GtfsStaticScheduleAndSearch {
                 for (entry in index) {
                     if (kotlin.math.abs(entry.lat - userLat) > maxLatDelta) continue
                     if (kotlin.math.abs(entry.lon - userLon) > maxLonDelta) continue
-                    val dist = com.tobus.data.model.fleet.GttFleetAnalyzer.haversineMeters(
+                    val dist = haversineMeters(
                         userLat,
                         userLon,
                         entry.lat,
@@ -1164,7 +1165,7 @@ object GtfsStaticScheduleAndSearch {
                 score += 8.0
             }
             val dist = if (userLat != null && userLon != null) {
-                val d = com.tobus.data.model.fleet.GttFleetAnalyzer.haversineMeters(
+                val d = haversineMeters(
                     userLat,
                     userLon,
                     entry.lat,

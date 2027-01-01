@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.mato
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.diagnostics.DiagCategory
 import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
@@ -550,7 +551,7 @@ class MatoMqttLiveClient(
             if (existingRetained != null &&
                 existingRetained.lineCode.equals(normalizedBus.lineCode, ignoreCase = true)
             ) {
-                val distM = GttVehicleMergeEngine.haversineMeters(
+                val distM = haversineMeters(
                     existingRetained.latitude,
                     existingRetained.longitude,
                     normalizedBus.latitude,
@@ -574,7 +575,7 @@ class MatoMqttLiveClient(
         var verifiedMoveMillis: Long? = normalizedBus.lastMovedAtMillis
         val stagedRetained = retainedCandidatesById[canonId]
         if (stagedRetained != null) {
-            val deltaM = GttVehicleMergeEngine.haversineMeters(
+            val deltaM = haversineMeters(
                 stagedRetained.latitude,
                 stagedRetained.longitude,
                 normalizedBus.latitude,
@@ -673,7 +674,7 @@ class MatoMqttLiveClient(
                         }
                         return
                     }
-                    val stepDist = GttVehicleMergeEngine.haversineMeters(
+                    val stepDist = haversineMeters(
                         existing.latitude,
                         existing.longitude,
                         normalizedBus.latitude,
@@ -711,7 +712,7 @@ class MatoMqttLiveClient(
                 }
                 return
             }
-            val stepDist = GttVehicleMergeEngine.haversineMeters(
+            val stepDist = haversineMeters(
                 existing.latitude,
                 existing.longitude,
                 normalizedBus.latitude,

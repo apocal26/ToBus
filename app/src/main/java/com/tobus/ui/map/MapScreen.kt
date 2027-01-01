@@ -1,5 +1,6 @@
 package com.tobus.ui.map
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 
 import android.Manifest
@@ -335,7 +336,7 @@ internal fun MapScreen(
         val loc = uiState.userLocation?.takeIf { ServiceArea.contains(it.lat, it.lon) } ?: return@remember emptyMap()
         visibleMapVehicles.associate { bus ->
             bus.vehicleId to kotlin.math.round(
-                GttFleetAnalyzer.haversineMeters(
+                haversineMeters(
                     loc.lat,
                     loc.lon,
                     bus.latitude,

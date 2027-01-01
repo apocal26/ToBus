@@ -1,5 +1,6 @@
 package com.tobus.map
 
+import com.tobus.core.haversineMeters
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -744,7 +745,7 @@ object TransitMapBitmapRenderer {
                 rawAnchors.add(first)
                 rawAnchors.add(last)
                 // For circular loops where start and end meet, protect top and bottom arcs too.
-                if (pts.size >= 4 && GttFleetAnalyzer.haversineMeters(first.lat, first.lon, last.lat, last.lon) < 350.0) {
+                if (pts.size >= 4 && haversineMeters(first.lat, first.lon, last.lat, last.lon) < 350.0) {
                     rawAnchors.add(pts.maxBy { it.lat })
                     rawAnchors.add(pts.minBy { it.lat })
                 }
@@ -759,7 +760,7 @@ object TransitMapBitmapRenderer {
         }
         val anchorPoints = ArrayList<GeoPoint>(rawAnchors.size)
         for (pt in rawAnchors) {
-            if (anchorPoints.none { GttFleetAnalyzer.haversineMeters(it.lat, it.lon, pt.lat, pt.lon) < 150.0 }) {
+            if (anchorPoints.none { haversineMeters(it.lat, it.lon, pt.lat, pt.lon) < 150.0 }) {
                 anchorPoints.add(pt)
             }
         }

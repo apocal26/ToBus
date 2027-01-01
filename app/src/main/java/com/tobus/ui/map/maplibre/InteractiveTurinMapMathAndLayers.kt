@@ -1,5 +1,6 @@
 package com.tobus.ui.map.maplibre
 
+import com.tobus.core.haversineMeters
 import android.content.Context
 import android.os.SystemClock
 import android.view.View
@@ -186,7 +187,7 @@ internal fun isCameraFlyTargetingVehicle(
     targetLon: Double,
     busLat: Double,
     busLon: Double,
-): Boolean = GttFleetAnalyzer.haversineMeters(targetLat, targetLon, busLat, busLon) <= FOLLOW_FLY_MATCH_RADIUS_METERS
+): Boolean = haversineMeters(targetLat, targetLon, busLat, busLon) <= FOLLOW_FLY_MATCH_RADIUS_METERS
 
 internal interface MapViewLifecycleDelegate {
     fun onCreate()
@@ -421,7 +422,7 @@ internal fun MapFollowSelectedBusEffect(
             shiftForBottomSheet = shiftCameraForBottomSheet,
         )
         val targetLon = bus.longitude
-        val deltaM = GttFleetAnalyzer.haversineMeters(
+        val deltaM = haversineMeters(
             currentTarget.latitude,
             currentTarget.longitude,
             targetLat,
@@ -429,7 +430,7 @@ internal fun MapFollowSelectedBusEffect(
         )
         val busPositionChanged = cameraFollowRefs.lastFollowedVehicleId != bus.vehicleId ||
             cameraFollowRefs.lastFollowedLat.isNaN() ||
-            GttFleetAnalyzer.haversineMeters(
+            haversineMeters(
                 cameraFollowRefs.lastFollowedLat,
                 cameraFollowRefs.lastFollowedLon,
                 bus.latitude,
@@ -875,7 +876,7 @@ internal fun MapLayerAndBusMotionEffects(
             }
             val nextPose = AnimatedBusPose(bus.latitude, bus.longitude, targetBearing)
             if (currentPose != null) {
-                val distM = GttFleetAnalyzer.haversineMeters(
+                val distM = haversineMeters(
                     currentPose.lat,
                     currentPose.lon,
                     nextPose.lat,

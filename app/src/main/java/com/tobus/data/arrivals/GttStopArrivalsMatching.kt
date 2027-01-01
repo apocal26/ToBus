@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.RoutePassMatcher
 import com.tobus.data.model.transit.BusVehicle
@@ -76,7 +77,7 @@ internal object GttStopArrivalsMatching {
         val bestStopDistByDir = HashMap<Int, Double>()
         for (pat in linePatterns) {
             for (st in pat.stops) {
-                val d = GttFleetAnalyzer.haversineMeters(stop.lat, stop.lon, st.lat, st.lon)
+                val d = haversineMeters(stop.lat, stop.lon, st.lat, st.lon)
                 if (d <= 35.0) {
                     val prev = bestStopDistByDir[pat.directionId]
                     if (prev == null || d < prev) bestStopDistByDir[pat.directionId] = d
@@ -349,7 +350,7 @@ internal object GttStopArrivalsMatching {
 
         val atOriginTerminus = originPoint != null &&
             (bus.speedKmh ?: 0f) < 15f &&
-            GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, originPoint.lat, originPoint.lon) <= 320.0
+            haversineMeters(bus.latitude, bus.longitude, originPoint.lat, originPoint.lon) <= 320.0
         if (atOriginTerminus) return LinkedVehicleVerdict.VALID
 
         // Lagged GPS or wide detour (>500m) does NOT prove a GTT Palina realtime arrival is false:
@@ -378,7 +379,7 @@ internal object GttStopArrivalsMatching {
             }
         } else {
             val b = bus.bearing
-            val dist = GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
+            val dist = haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
             if (b != null && dist > 180.0) {
                 val toStop = GttFleetAnalyzer.initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
                 if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) >= 135.0) {
@@ -550,7 +551,7 @@ internal object GttStopArrivalsMatching {
         return lineBuses.count { bus ->
             val cid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             if (cid in coveredVehicleIds) return@count false
-            GttFleetAnalyzer.haversineMeters(
+            haversineMeters(
                 bus.latitude,
                 bus.longitude,
                 originPoint.lat,
@@ -764,7 +765,7 @@ internal object GttStopArrivalsMatching {
             } else if (otherBuses.isNotEmpty() && feedEtaSec <= 12L * 60L) {
                 val maxReachableMeters = maxOf(700.0, feedEtaSec * 7.2 + 500.0)
                 val anyReachable = otherBuses.any { bus ->
-                    val dist = GttFleetAnalyzer.haversineMeters(
+                    val dist = haversineMeters(
                         bus.latitude,
                         bus.longitude,
                         stop.lat,

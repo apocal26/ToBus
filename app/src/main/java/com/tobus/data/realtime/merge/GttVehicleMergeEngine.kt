@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.merge
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.diagnostics.PipelineBusDecision
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.diagnostics.compactSourceTag
@@ -548,7 +549,7 @@ internal object GttVehicleMergeEngine {
                     }
                     return@mapNotNull null
                 }
-                val retDistMeters = SourceHealthTracker.haversineMeters(
+                val retDistMeters = haversineMeters(
                     candidate.latitude,
                     candidate.longitude,
                     match.latitude,
@@ -724,7 +725,7 @@ internal object GttVehicleMergeEngine {
                 existingKey in it || existing.vehicleId in it
             } == true
 
-            val distMeters = SourceHealthTracker.haversineMeters(
+            val distMeters = haversineMeters(
                 v.latitude,
                 v.longitude,
                 existing.latitude,
@@ -1050,9 +1051,6 @@ internal object GttVehicleMergeEngine {
         quarantinedIds = quarantinedIds,
         onDecision = onDecision,
     )
-
-    fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
-        GttVehicleMergeKinematics.haversineMeters(lat1, lon1, lat2, lon2)
 
     fun initialBearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
         GttVehicleMergeKinematics.initialBearingDeg(lat1, lon1, lat2, lon2)

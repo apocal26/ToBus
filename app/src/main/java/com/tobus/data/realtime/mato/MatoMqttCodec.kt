@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.mato
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.merge.GttVehicleMergeEngine
@@ -225,7 +226,7 @@ internal object MatoMqttCodec {
         if (!prev.lineCode.equals(candidate.lineCode, ignoreCase = true)) {
             return false
         }
-        val distM = GttVehicleMergeEngine.haversineMeters(
+        val distM = haversineMeters(
             prev.latitude,
             prev.longitude,
             candidate.latitude,
@@ -251,7 +252,7 @@ internal object MatoMqttCodec {
             return true
         }
         if (pendingOutlier != null) {
-            val pendingDistM = GttVehicleMergeEngine.haversineMeters(
+            val pendingDistM = haversineMeters(
                 pendingOutlier.latitude,
                 pendingOutlier.longitude,
                 candidate.latitude,

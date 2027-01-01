@@ -1,6 +1,7 @@
 // Recent searches strip, favorite stops horizontal carousel, section header row, and empty/recovery state for the Stops tab.
 package com.tobus.ui.stopsearch
 
+import com.tobus.core.haversineMeters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -270,7 +271,7 @@ private fun FavoriteStopGlassCard(
     val secondaryAccent = styleCache.secondaryAccent
     val distLabel = remember(fav.lat, fav.lon, userLat, userLon) {
         if (userLat != null && userLon != null) {
-            val m = GttFleetAnalyzer.haversineMeters(userLat, userLon, fav.lat, fav.lon).roundToInt()
+            val m = haversineMeters(userLat, userLon, fav.lat, fav.lon).roundToInt()
             StopSearchGrouping.formatDistanceMeters(m)
         } else {
             null

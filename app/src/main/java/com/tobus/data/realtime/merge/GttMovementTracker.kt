@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.merge
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.depots.GttDepotGeometryService
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
@@ -56,7 +57,7 @@ internal class GttMovementTracker(
                 it.lineCode.isBlank() || it.lineCode.equals(bus.lineCode, ignoreCase = true)
             }
             val anchorDistMeters = if (prev != null) {
-                GttVehicleMergeEngine.haversineMeters(
+                haversineMeters(
                     prev.anchorLat,
                     prev.anchorLon,
                     bus.latitude,
@@ -66,7 +67,7 @@ internal class GttMovementTracker(
                 Double.POSITIVE_INFINITY
             }
             val stepDistMeters = if (prev != null) {
-                GttVehicleMergeEngine.haversineMeters(
+                haversineMeters(
                     prev.lastLat,
                     prev.lastLon,
                     bus.latitude,

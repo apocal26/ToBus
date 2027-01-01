@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.RoutePassMatcher
 import com.tobus.data.model.transit.BusVehicle
@@ -470,7 +471,7 @@ internal object GttStopArrivalsReconciler {
                     } else if (arr.isRealtime) {
                         val otherBus = allLiveById[vid]
                         if (otherBus != null) {
-                            val distM = GttFleetAnalyzer.haversineMeters(
+                            val distM = haversineMeters(
                                 otherBus.latitude,
                                 otherBus.longitude,
                                 stop.lat,

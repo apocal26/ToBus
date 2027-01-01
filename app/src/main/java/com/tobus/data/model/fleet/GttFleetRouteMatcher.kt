@@ -1,5 +1,6 @@
 package com.tobus.data.model.fleet
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
@@ -248,18 +249,18 @@ internal object GttFleetRouteMatcher {
         for (p in patterns) {
             val firstPt = p.segments.firstOrNull()?.firstOrNull()
             val lastPt = p.segments.lastOrNull()?.lastOrNull()
-            if (firstPt != null && GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, firstPt.lat, firstPt.lon) <= maxMeters) {
+            if (firstPt != null && haversineMeters(bus.latitude, bus.longitude, firstPt.lat, firstPt.lon) <= maxMeters) {
                 return true
             }
-            if (lastPt != null && GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, lastPt.lat, lastPt.lon) <= maxMeters) {
+            if (lastPt != null && haversineMeters(bus.latitude, bus.longitude, lastPt.lat, lastPt.lon) <= maxMeters) {
                 return true
             }
             val firstStop = p.stops.firstOrNull()
             val lastStop = p.stops.lastOrNull()
-            if (firstStop != null && GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, firstStop.lat, firstStop.lon) <= maxMeters) {
+            if (firstStop != null && haversineMeters(bus.latitude, bus.longitude, firstStop.lat, firstStop.lon) <= maxMeters) {
                 return true
             }
-            if (lastStop != null && GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, lastStop.lat, lastStop.lon) <= maxMeters) {
+            if (lastStop != null && haversineMeters(bus.latitude, bus.longitude, lastStop.lat, lastStop.lon) <= maxMeters) {
                 return true
             }
         }
@@ -281,10 +282,10 @@ internal object GttFleetRouteMatcher {
             var best = Double.POSITIVE_INFINITY
             for (p in patterns) {
                 p.segments.firstOrNull()?.firstOrNull()?.let { pt ->
-                    best = minOf(best, GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, pt.lat, pt.lon))
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, pt.lat, pt.lon))
                 }
                 p.stops.firstOrNull()?.let { st ->
-                    best = minOf(best, GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, st.lat, st.lon))
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, st.lat, st.lon))
                 }
             }
             return best
@@ -294,10 +295,10 @@ internal object GttFleetRouteMatcher {
             var best = Double.POSITIVE_INFINITY
             for (p in patterns) {
                 p.segments.lastOrNull()?.lastOrNull()?.let { pt ->
-                    best = minOf(best, GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, pt.lat, pt.lon))
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, pt.lat, pt.lon))
                 }
                 p.stops.lastOrNull()?.let { st ->
-                    best = minOf(best, GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, st.lat, st.lon))
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, st.lat, st.lon))
                 }
             }
             return best
@@ -334,11 +335,11 @@ internal object GttFleetRouteMatcher {
         if (stopKey != null) {
             val match0 = dir0.flatMap { it.stops }.firstOrNull {
                 (it.stopId.equals(stopKey, ignoreCase = true) || it.stopCode.equals(stopKey, ignoreCase = true)) &&
-                    GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 200.0
+                    haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 200.0
             }
             val match1 = dir1.flatMap { it.stops }.firstOrNull {
                 (it.stopId.equals(stopKey, ignoreCase = true) || it.stopCode.equals(stopKey, ignoreCase = true)) &&
-                    GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 200.0
+                    haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 200.0
             }
             if (match0 != null && match1 == null) return 0
             if (match1 != null && match0 == null) return 1
@@ -347,11 +348,11 @@ internal object GttFleetRouteMatcher {
         if (nextKey != null) {
             val next0 = dir0.flatMap { it.stops }.firstOrNull {
                 (it.stopId.equals(nextKey, ignoreCase = true) || it.stopCode.equals(nextKey, ignoreCase = true)) &&
-                    GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
+                    haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
             }
             val next1 = dir1.flatMap { it.stops }.firstOrNull {
                 (it.stopId.equals(nextKey, ignoreCase = true) || it.stopCode.equals(nextKey, ignoreCase = true)) &&
-                    GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
+                    haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
             }
             if (next0 != null && next1 == null) return 0
             if (next1 != null && next0 == null) return 1
@@ -388,7 +389,7 @@ internal object GttFleetRouteMatcher {
                     it.stopCode.equals(reportedStopId, ignoreCase = true)
             }
             if (matched != null) {
-                val d = GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, matched.lat, matched.lon)
+                val d = haversineMeters(bus.latitude, bus.longitude, matched.lat, matched.lon)
                 if (d <= DECLARED_STOP_VERIFY_METERS) return matched
             }
         }
@@ -397,7 +398,7 @@ internal object GttFleetRouteMatcher {
         var closest: TransitStop? = null
         var closestDist = Double.POSITIVE_INFINITY
         for (stop in preferredStops) {
-            val d = GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
+            val d = haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
             if (d < closestDist) {
                 closestDist = d
                 closest = stop
@@ -563,7 +564,7 @@ internal object GttFleetRouteMatcher {
                     matchingPattern.stops.firstOrNull {
                         (it.stopId.equals(rep, ignoreCase = true) ||
                             it.stopCode.equals(rep, ignoreCase = true)) &&
-                            GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
+                            haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
                     }
                 }
                 val alsoOnOppositeDir = reportedStop != null && routePatterns
@@ -636,7 +637,7 @@ internal object GttFleetRouteMatcher {
         }
 
         // Geometric fallback if route polyline is not yet loaded
-        val distMeters = GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
+        val distMeters = haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
         if (distMeters > 5500.0) return null
         val bearing = bus.bearing
         val maxFallbackAngleDiff = if (isLockedTrack) 130.0 else 95.0

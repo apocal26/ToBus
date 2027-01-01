@@ -1,5 +1,6 @@
 package com.tobus.data.depots
 
+import com.tobus.core.haversineMeters
 import com.tobus.core.MinimalJsonParser
 import com.tobus.core.MinimalJsonParser.optArray
 import com.tobus.core.MinimalJsonParser.optString
@@ -404,7 +405,7 @@ internal object GttDepotOsmParsers {
         if (geom.centroidLat !in MIN_LAT..MAX_LAT || geom.centroidLon !in MIN_LON..MAX_LON) return null
 
         if (expectedSeed != null) {
-            val distToSeed = GttFleetAnalyzer.haversineMeters(
+            val distToSeed = haversineMeters(
                 geom.centroidLat,
                 geom.centroidLon,
                 expectedSeed.lat,
@@ -477,7 +478,7 @@ internal object GttDepotOsmParsers {
         if (!enclosesSeed) return null
 
         val boundingRadius = ring.maxOf { pt ->
-            GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, pt.lat, pt.lon)
+            haversineMeters(geom.centroidLat, geom.centroidLon, pt.lat, pt.lon)
         }.coerceIn(35.0, 480.0)
 
         return ParsedDepotCandidate(
@@ -653,7 +654,7 @@ internal object GttDepotOsmParsers {
         val matchedByName = CANONICAL_SEEDS
             .mapNotNull { seed ->
                 if (!seed.keywords.any { kw -> nameLower.contains(kw) }) return@mapNotNull null
-                val dist = GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
+                val dist = haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
                 if (dist <= CANONICAL_NAME_MAX_DIST_METERS) seed to dist else null
             }
             .minByOrNull { it.second }
@@ -663,7 +664,7 @@ internal object GttDepotOsmParsers {
             val maxDist = if (!hasExplicitGtt) 600.0 else UNNAMED_DEPOT_MAX_DIST_METERS
             CANONICAL_SEEDS
                 .map { seed ->
-                    seed to GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
+                    seed to haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
                 }
                 .filter { (_, dist) -> dist <= maxDist }
                 .minByOrNull { it.second }
@@ -686,7 +687,7 @@ internal object GttDepotOsmParsers {
         }
 
         val boundingRadius = ring.maxOf { pt ->
-            GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, pt.lat, pt.lon)
+            haversineMeters(geom.centroidLat, geom.centroidLon, pt.lat, pt.lon)
         }.coerceIn(35.0, 480.0)
 
         return ParsedDepotCandidate(
@@ -800,13 +801,13 @@ internal object GttDepotOsmParsers {
                 var bestDist = 35.0
                 for (idx in remaining.indices) {
                     val seg = remaining[idx]
-                    val dStart = GttFleetAnalyzer.haversineMeters(tail.lat, tail.lon, seg.first().lat, seg.first().lon)
+                    val dStart = haversineMeters(tail.lat, tail.lon, seg.first().lat, seg.first().lon)
                     if (dStart < bestDist) {
                         bestDist = dStart
                         bestIdx = idx
                         bestReverse = false
                     }
-                    val dEnd = GttFleetAnalyzer.haversineMeters(tail.lat, tail.lon, seg.last().lat, seg.last().lon)
+                    val dEnd = haversineMeters(tail.lat, tail.lon, seg.last().lat, seg.last().lon)
                     if (dEnd < bestDist) {
                         bestDist = dEnd
                         bestIdx = idx
@@ -841,7 +842,7 @@ internal object GttDepotOsmParsers {
         if (cleaned.size < 3) return null
         val first = cleaned.first()
         val last = cleaned.last()
-        val closingGap = GttFleetAnalyzer.haversineMeters(first.lat, first.lon, last.lat, last.lon)
+        val closingGap = haversineMeters(first.lat, first.lon, last.lat, last.lon)
         if (closingGap > 40.0) return null
         if (closingGap > 0.2) {
             cleaned.add(first)

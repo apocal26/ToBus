@@ -1,5 +1,6 @@
 package com.tobus.map
 
+import com.tobus.core.haversineMeters
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -224,7 +225,7 @@ object WidgetMapCameraAndScale {
         var i = 0
         while (i < routePoints.size) {
             val pt = routePoints[i]
-            val d = GttFleetAnalyzer.haversineMeters(lat, lon, pt.lat, pt.lon)
+            val d = haversineMeters(lat, lon, pt.lat, pt.lon)
             if (d < minDist) {
                 minDist = d
                 if (minDist <= maxRouteDistanceMeters) return true
@@ -232,7 +233,7 @@ object WidgetMapCameraAndScale {
             i += step
         }
         val last = routePoints.last()
-        return GttFleetAnalyzer.haversineMeters(lat, lon, last.lat, last.lon) <= maxRouteDistanceMeters
+        return haversineMeters(lat, lon, last.lat, last.lon) <= maxRouteDistanceMeters
     }
 
     /**
@@ -309,7 +310,7 @@ object WidgetMapCameraAndScale {
         var closestIdx = -1
         var closestDist = Double.POSITIVE_INFINITY
         for (idx in pts.indices) {
-            val d = GttFleetAnalyzer.haversineMeters(anchorLat, anchorLon, pts[idx].lat, pts[idx].lon)
+            val d = haversineMeters(anchorLat, anchorLon, pts[idx].lat, pts[idx].lon)
             if (d < closestDist) {
                 closestDist = d
                 closestIdx = idx
@@ -327,7 +328,7 @@ object WidgetMapCameraAndScale {
         while (idx > 0 && accumulated < lookaheadMeters) {
             val prev = pts[idx - 1]
             val curr = pts[idx]
-            val seg = GttFleetAnalyzer.haversineMeters(curr.lat, curr.lon, prev.lat, prev.lon)
+            val seg = haversineMeters(curr.lat, curr.lon, prev.lat, prev.lon)
             if (seg > 0.5) {
                 if (accumulated + seg >= lookaheadMeters) {
                     val frac = ((lookaheadMeters - accumulated) / seg).coerceIn(0.0, 1.0)
@@ -345,7 +346,7 @@ object WidgetMapCameraAndScale {
         }
 
         // Guard against loop/U-turn artifacts: never shift more than lookaheadMeters away from anchor
-        val shiftDist = GttFleetAnalyzer.haversineMeters(anchorLat, anchorLon, upstreamPt.lat, upstreamPt.lon)
+        val shiftDist = haversineMeters(anchorLat, anchorLon, upstreamPt.lat, upstreamPt.lon)
         return if (shiftDist in 40.0..(lookaheadMeters * 1.15)) {
             upstreamPt
         } else {

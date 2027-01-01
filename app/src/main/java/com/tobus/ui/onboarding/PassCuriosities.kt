@@ -1,5 +1,6 @@
 package com.tobus.ui.onboarding
 
+import com.tobus.core.haversineMeters
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -84,7 +85,7 @@ private fun lineMeasured(lineCode: String, patterns: List<RoutePattern>): PassCu
 }
 
 private fun RoutePattern.lengthMeters(): Double = segments.sumOf { segment ->
-    segment.zipWithNext { a, b -> GttFleetAnalyzer.haversineMeters(a.lat, a.lon, b.lat, b.lon) }.sum()
+    segment.zipWithNext { a, b -> haversineMeters(a.lat, a.lon, b.lat, b.lon) }.sum()
 }
 
 private fun yourStop(stats: ToBusPreferences.CommuterStats): PassCuriosity? {

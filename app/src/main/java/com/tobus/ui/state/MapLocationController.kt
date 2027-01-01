@@ -1,5 +1,6 @@
 package com.tobus.ui.state
 
+import com.tobus.core.haversineMeters
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -93,7 +94,7 @@ internal class MapLocationController(
             return
         }
 
-        val distFromCenter = GttVehicleMergeEngine.haversineMeters(
+        val distFromCenter = haversineMeters(
             state.camera.centerLat,
             state.camera.centerLon,
             loc.lat,
@@ -273,10 +274,10 @@ internal class MapLocationController(
         val nearestToast = if (announceNearestStop) {
             val stops = uiState.value.routePatterns.flatMap { it.stops }
             val nearest = stops.minByOrNull {
-                GttVehicleMergeEngine.haversineMeters(loc.lat, loc.lon, it.lat, it.lon)
+                haversineMeters(loc.lat, loc.lon, it.lat, it.lon)
             }
             if (nearest != null) {
-                val meters = GttVehicleMergeEngine.haversineMeters(loc.lat, loc.lon, nearest.lat, nearest.lon).toInt()
+                val meters = haversineMeters(loc.lat, loc.lon, nearest.lat, nearest.lon).toInt()
                 if (meters <= 500) {
                     tr(
                         "Fermata vicina: ${shortTurinPlaceName(nearest.name)} (${meters} m)",

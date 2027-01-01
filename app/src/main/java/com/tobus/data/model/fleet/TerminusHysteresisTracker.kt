@@ -1,5 +1,6 @@
 package com.tobus.data.model.fleet
 
+import com.tobus.core.haversineMeters
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.RoutePattern
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +39,7 @@ class TerminusHysteresisTracker {
         val entry = entries[key] ?: return false
         if (!entry.lineCode.equals(bus.lineCode.trim(), ignoreCase = true)) return false
         if (nowMillis - entry.lastSeenAtMillis > TERMINUS_HYSTERESIS_EXPIRY_MS) return false
-        val distFromAnchor = GttFleetAnalyzer.haversineMeters(
+        val distFromAnchor = haversineMeters(
             bus.latitude,
             bus.longitude,
             entry.anchorLat,
@@ -65,7 +66,7 @@ class TerminusHysteresisTracker {
                 val existing = entries[key]
                 val preserveAnchor = existing != null &&
                     existing.lineCode.equals(bus.lineCode.trim(), ignoreCase = true) &&
-                    GttFleetAnalyzer.haversineMeters(
+                    haversineMeters(
                         bus.latitude,
                         bus.longitude,
                         existing.anchorLat,

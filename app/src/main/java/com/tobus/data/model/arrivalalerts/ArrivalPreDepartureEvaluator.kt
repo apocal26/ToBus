@@ -1,5 +1,6 @@
 package com.tobus.data.model.arrivalalerts
 
+import com.tobus.core.haversineMeters
 import com.tobus.core.TurinTimeZone
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -96,7 +97,7 @@ internal object ArrivalPreDepartureEvaluator {
             if (GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(v, spatial, routePatterns.isNotEmpty(), nowMillis)) {
                 return@any false
             }
-            val distToOrigin = GttFleetAnalyzer.haversineMeters(
+            val distToOrigin = haversineMeters(
                 v.latitude,
                 v.longitude,
                 originPoint.lat,
@@ -138,7 +139,7 @@ internal object ArrivalPreDepartureEvaluator {
         val stop = rule.toTransitStop()
         val originPoint = originMetrics?.originPoint
         val nearOriginTerminus = originPoint != null &&
-            GttFleetAnalyzer.haversineMeters(
+            haversineMeters(
                 bus.latitude,
                 bus.longitude,
                 originPoint.lat,
