@@ -51,11 +51,8 @@ class ArchitectureTest {
          */
         val LEGACY_FILES_OVER_1000_LINES = setOf(
             "MainActivity.kt",
-            "data/model/fleet/GttFleetAnalyzer.kt",
-            "data/preferences/ToBusPreferences.kt",
             "data/realtime/GttRealtimeRepository.kt",
             "data/realtime/merge/GttVehicleMergeEngine.kt",
-            "data/timetable/GtfsStaticScheduleAndSearch.kt",
             "data/timetable/GttStaticRouteStore.kt",
             "map/TransitMapBitmapRenderer.kt",
             "ui/arrivalalerts/QuickOneShotAlertDialog.kt",
