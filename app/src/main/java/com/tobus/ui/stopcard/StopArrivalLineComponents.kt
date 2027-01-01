@@ -4,14 +4,12 @@ import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +24,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.core.GttIdentifiers
-import com.tobus.core.lineDisplayName
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
@@ -35,13 +32,11 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.headsignBesideLineBadge
 import com.tobus.data.model.transit.rowHeadsign
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.servicealerts.LineNoticeMark
 import com.tobus.ui.theme.TextBody
-import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.text.SimpleDateFormat
 
@@ -222,56 +217,14 @@ internal fun StopArrivalLineCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val useExpressiveSquircleLine = isExpressive && lineCode.length <= 2
-            Box(
-                modifier = if (useExpressiveSquircleLine) {
-                    Modifier
-                        .size(28.dp)
-                        .background(
-                            color = if (isTrackedLine) colorScheme.primary else colorScheme.secondaryContainer,
-                            shape = ExpressiveSquircleShape,
-                        )
-                } else {
-                    Modifier
-                        .background(
-                            color = when {
-                                isExpressive && isTrackedLine -> colorScheme.primary
-                                isExpressive -> colorScheme.secondaryContainer
-                                isTrackedLine -> badgeAccent
-                                else -> Color(0x28FFFFFF)
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .then(
-                            if (isExpressive) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                    .border(
-                                        width = 0.75.dp,
-                                        color = Color.White.copy(alpha = if (isTrackedLine) 0.34f else 0.18f),
-                                        shape = RoundedCornerShape(999.dp),
-                                    )
-                            },
-                        )
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = lineDisplayName(lineCode),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        isExpressive && isTrackedLine -> colorScheme.onPrimary
-                        isExpressive -> colorScheme.onSecondaryContainer
-                        isTrackedLine -> onBadgeAccent
-                        else -> TextPrimary
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            StopArrivalLineBadge(
+                lineCode = lineCode,
+                isTrackedLine = isTrackedLine,
+                isExpressive = isExpressive,
+                colorScheme = colorScheme,
+                badgeAccent = badgeAccent,
+                onBadgeAccent = onBadgeAccent,
+            )
             if (!headsign.isNullOrBlank()) {
                 Text(
                     text = "→ ${headsignBesideLineBadge(lineCode, headsign)}",
