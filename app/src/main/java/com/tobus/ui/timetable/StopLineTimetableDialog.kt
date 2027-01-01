@@ -546,48 +546,12 @@ internal fun StopLineTimetableContent(
                 }
             }
 
-            // Crisp, legible inline theoretical timetable notice
-            Row(
-                modifier = Modifier
-                    .padding(start = if (isInlineWidePanel) 10.dp else 0.dp, end = 10.dp)
-                    .then(
-                        if (isExpressive) {
-                            Modifier.background(cs.surfaceContainerHighest, RoundedCornerShape(999.dp))
-                        } else {
-                            Modifier
-                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(999.dp))
-                                .border(0.75.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
-                        },
-                    )
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                    .testTag("timetable_theoretical_notice"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = ToBusIcons.Schedule,
-                    contentDescription = null,
-                    tint = lineAccent.copy(alpha = 0.80f),
-                    modifier = Modifier.size(12.dp),
-                )
-                Text(
-                    text = if (isInlineWidePanel) {
-                        tr(
-                            "Tabellone teorico GTT · non in tempo reale",
-                            "Theoretical GTT timetable · not live-tracked",
-                        )
-                    } else {
-                        tr(
-                            "Tabellone teorico GTT · non in tempo reale, possibili ritardi",
-                            "Theoretical GTT timetable · not live-tracked, delays possible",
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = TextPrimary.copy(alpha = 0.68f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            TimetableTheoreticalNotice(
+                lineAccent = lineAccent,
+                isInlineWidePanel = isInlineWidePanel,
+                isExpressive = isExpressive,
+                expressiveSurface = cs.surfaceContainerHighest,
+            )
         }
 
         // 2. Day switcher, unless it is already in the header
