@@ -10,7 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.tobus.app.DetachedLocationIslandButton
+import com.tobus.ui.map.DetachedLocationIslandButton
 import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Rule

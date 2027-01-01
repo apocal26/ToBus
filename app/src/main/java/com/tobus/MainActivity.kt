@@ -98,7 +98,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.tobus.app.AppDestination
+import com.tobus.ui.map.AppDestination
 import com.tobus.app.GlassNavigationRail
 import com.tobus.app.LinePickerHost
 import com.tobus.app.ToBusAppOverlays

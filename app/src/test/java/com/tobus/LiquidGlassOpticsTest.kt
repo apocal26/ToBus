@@ -32,7 +32,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.tobus.app.AppDestination
+import com.tobus.ui.map.AppDestination
 import com.tobus.app.GlassNavigationRail
 import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.servicealerts.ServiceAlertCategory

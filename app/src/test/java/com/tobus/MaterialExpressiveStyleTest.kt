@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import com.tobus.app.AppDestination
-import com.tobus.app.SettingsReturnToMapPillContent
+import com.tobus.ui.map.AppDestination
+import com.tobus.ui.map.SettingsReturnToMapPillContent
 import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
 import com.tobus.data.model.settings.AppVisualStyle

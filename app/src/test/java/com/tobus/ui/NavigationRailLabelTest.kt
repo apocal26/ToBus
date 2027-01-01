@@ -5,7 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
-import com.tobus.app.AppDestination
+import com.tobus.ui.map.AppDestination
 import com.tobus.app.GlassNavigationRail
 import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.ui.theme.ToBusTheme

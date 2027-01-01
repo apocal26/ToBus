@@ -57,8 +57,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tobus.app.CompactDockHeight
-import com.tobus.app.computeCompactDockHeight
 import com.tobus.core.ServiceArea
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.settings.CameraState

@@ -39,13 +39,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tobus.app.AppDestination
-import com.tobus.app.DetachedIslandGap
-import com.tobus.app.DetachedLocationIslandButton
-import com.tobus.app.SettingsReturnToMapPillContent
-import com.tobus.app.computeCompactDockHeight
-import com.tobus.app.computeMapLineDockWidth
-import com.tobus.app.computeSettingsReturnPillWidth
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
