@@ -91,9 +91,7 @@ import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.model.transit.boardRows
 import com.tobus.core.isTurinMetroLine
-import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.glass.GlassShimmerBox
@@ -115,9 +113,6 @@ import com.tobus.ui.servicealerts.timetableNotices
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 /** The line on screen first, then the others of the stop, once each: the metro has more than one code. */
@@ -163,55 +158,28 @@ internal fun SelectedStopArrivalsCard(
     olderAlerts: List<ServiceAlertInfo> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
-    val isAltDir = colorByDirection && stop.directionId == 1
-    val badgeAccent = if (isAltDir) {
-        Color(routeColorPalette.secondaryArgb)
-    } else {
-        Color(routeColorPalette.primaryArgb)
-    }
-    val onBadgeAccent = if (isAltDir) {
-        Color(routeColorPalette.onSecondaryArgb)
-    } else {
-        Color(routeColorPalette.onPrimaryArgb)
-    }
+    val values = rememberStopArrivalsCardValues(
+        stop = stop,
+        terminusName = terminusName,
+        selectedLine = selectedLine,
+        arrivals = arrivals,
+        nowMillis = nowMillis,
+        colorByDirection = colorByDirection,
+        routeColorPalette = routeColorPalette,
+        isStopOnTrackedLine = isStopOnTrackedLine,
+    )
+    val badgeAccent = values.badgeAccent
+    val onBadgeAccent = values.onBadgeAccent
     val context = LocalContext.current
     val view = LocalView.current
-    val clockFormat = remember {
-        SimpleDateFormat("HH:mm", Locale.ITALY).apply {
-            timeZone = TimeZone.getTimeZone("Europe/Rome")
-        }
-    }
-    val displayStopName = remember(stop.name) { shortTurinPlaceName(stop.name) }
-    val shortTerminus = remember(terminusName) { terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName) }
-    val canOpenInMaps = remember(stop.lat, stop.lon) { hasValidStopCoordinates(stop.lat, stop.lon) }
-    val hasImminentArrival = remember(arrivals, nowMillis) {
-        arrivals.any { it.isRealtime && it.minutesUntil(nowMillis) <= 2 }
-    }
-    val isMetroStop = remember(stop.name, stop.displayCode, selectedLine, isStopOnTrackedLine, arrivals) {
-        stop.name.trim().startsWith("METRO", ignoreCase = true) ||
-            stop.displayCode.trim().toIntOrNull() in 8200..8299 ||
-            (isStopOnTrackedLine && isTurinMetroLine(selectedLine)) ||
-            arrivals.any { isTurinMetroLine(it.lineCode) }
-    }
-
-    // Group arrivals cleanly by board row (tracked line first, then by earliest arrival)
-    val groupedLines = remember(arrivals, selectedLine) {
-        boardRows(arrivals)
-            .map { (line, list) -> line to list.take(4) }
-            .sortedWith(
-                compareByDescending<Pair<String, List<StopArrival>>> {
-                    it.first.equals(selectedLine, ignoreCase = true)
-                }.thenBy { it.second.firstOrNull()?.arrivalEpochSeconds ?: Long.MAX_VALUE },
-            )
-    }
-
-    // The line has two rows, one per destination: a single one in the header would follow the next vehicle and change by
-    // itself (every metro station)
-    val isServedBothWays = remember(groupedLines, selectedLine) {
-        val lines = groupedLines.map { it.first }
-        val headerLine = lines.firstOrNull { it.equals(selectedLine, ignoreCase = true) } ?: lines.distinct().singleOrNull()
-        lines.count { it == headerLine } > 1
-    }
+    val clockFormat = values.clockFormat
+    val displayStopName = values.displayStopName
+    val shortTerminus = values.shortTerminus
+    val canOpenInMaps = values.canOpenInMaps
+    val hasImminentArrival = values.hasImminentArrival
+    val isMetroStop = values.isMetroStop
+    val groupedLines = values.groupedLines
+    val isServedBothWays = values.isServedBothWays
 
     val headerTouchTargets = remember { StopHeaderExpandedTouchTargets() }
     val latestOnToggleFavorite by rememberUpdatedState(onToggleFavorite)
