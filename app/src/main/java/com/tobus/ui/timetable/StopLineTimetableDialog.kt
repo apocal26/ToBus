@@ -595,189 +595,32 @@ internal fun StopLineTimetableContent(
                         val pageIsToday = pageOffset == 0
                         val pageTimetable = loadedByOffset[pageOffset]
                         val pageListState = if (pageIsToday) todayListState else tomorrowListState
-                        val pageNextUpcomingEpochSec = remember(pageTimetable, pageIsToday, nowSec) {
-                            findNextUpcomingTimetableDeparture(pageTimetable, pageIsToday, nowSec)?.epochSeconds
-                        }
-                        val pageUpcomingCount = remember(pageTimetable, pageIsToday, nowSec) {
-                            countUpcomingTimetableDepartures(pageTimetable, pageIsToday, nowSec)
-                        }
-                        val pageAllTodayFinished = pageIsToday &&
-                            pageTimetable != null &&
-                            pageTimetable.departures.isNotEmpty() &&
-                            pageUpcomingCount == 0
-                        val pagePrimaryHeadsignNorm = remember(pageTimetable?.primaryHeadsign) {
-                            normalizeTimetableHeadsign(pageTimetable?.primaryHeadsign)
-                        }
-                        val pageHourGroups = remember(
-                            pageTimetable,
-                            pageIsToday,
-                            nowSec,
-                            showPastDepartures,
-                            pageAllTodayFinished,
-                            pageNextUpcomingEpochSec,
-                        ) {
-                            if (pageTimetable == null) {
-                                emptyList()
-                            } else {
-                                buildTimetableHourGroups(
-                                    departures = pageTimetable.departures,
-                                    isToday = pageIsToday,
-                                    nowSec = nowSec,
-                                    includePast = showPastDepartures || pageAllTodayFinished,
-                                    nextUpcomingEpochSec = pageNextUpcomingEpochSec,
-                                )
-                            }
-                        }
-
-                        val canScrollUp by remember(pageListState) {
-                            derivedStateOf { pageListState.canScrollBackward }
-                        }
-                        val safeBottomInset = if (isInlineWidePanel) {
-                            12.dp
-                        } else {
-                            val navBarBottom = WindowInsets.navigationBars
-                                .asPaddingValues()
-                                .calculateBottomPadding()
-                            val gestureBottom = WindowInsets.mandatorySystemGestures
-                                .asPaddingValues()
-                                .calculateBottomPadding()
-                            maxOf(navBarBottom, gestureBottom, 30.dp)
-                        }
-                        val bottomListPadding = safeBottomInset + if (selectedDeparture != null) {
-                            if (isInlineWidePanel) 108.dp else 128.dp
-                        } else {
-                            if (isInlineWidePanel) 70.dp else 86.dp
-                        }
-
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                state = pageListState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = bottomListPadding),
-                            ) {
-                                if (pageAllTodayFinished) {
-                                    item(key = "today_finished_banner") {
-                                        val finishedRim = remember(lineAccent) {
-                                            liquidGlassTintedRimBrush(
-                                                accent = lineAccent,
-                                                topWhiteAlpha = 0.44f,
-                                                midAccentAlpha = 0.28f,
-                                                bottomAccentAlpha = 0.34f,
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .background(lineAccent.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
-                                                .then(
-                                                    if (isExpressiveTimetable) {
-                                                        Modifier.border(1.dp, lineAccent.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
-                                                    } else {
-                                                        Modifier
-                                                            .background(LiquidGlassBrushes.CardTopSheenBrush, RoundedCornerShape(18.dp))
-                                                            .border(1.dp, finishedRim, RoundedCornerShape(18.dp))
-                                                    },
-                                                )
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            Text(
-                                                text = tr(
-                                                    "Ultime corse di oggi terminate",
-                                                    "Today's scheduled trips have ended",
-                                                ),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = TextPrimary,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            val tomorrowInt = remember { MutableInteractionSource() }
-                                            Box(
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .glassInteractive(tomorrowInt) {
-                                                        selectedDay = TimetableDayTab.TOMORROW
-                                                    }
-                                                    .testTag("timetable_switch_tomorrow_button"),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Surface(
-                                                    modifier = Modifier
-                                                        .heightIn(min = 36.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .liquidGlassSpecularPress(tomorrowInt, tint = lineAccent),
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    color = lineAccent,
-                                                    border = if (isExpressiveTimetable) null else BorderStroke(0.85.dp, Color.White.copy(alpha = 0.34f)),
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .then(if (isExpressiveTimetable) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
-                                                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = tr("Domani", "Tomorrow"),
-                                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                                fontWeight = FontWeight.Bold,
-                                                            ),
-                                                            color = onLineAccent,
-                                                        )
-                                                        Icon(
-                                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                            contentDescription = null,
-                                                            tint = onLineAccent,
-                                                            modifier = Modifier.size(16.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                        StopLineTimetableHoursPage(
+                            pageIsToday = pageIsToday,
+                            pageTimetable = pageTimetable,
+                            pageListState = pageListState,
+                            nowSec = nowSec,
+                            showPastDepartures = showPastDepartures,
+                            isInlineWidePanel = isInlineWidePanel,
+                            hasSelectedDeparture = selectedDeparture != null,
+                            pageSelectedDepartureProvider = { if (pageOffset == selectedDay.offset) selectedDeparture else null },
+                            ambientPulseProvider = ambientPulseProvider,
+                            lineAccent = lineAccent,
+                            onLineAccent = onLineAccent,
+                            supportsQuickAlert = supportsQuickAlert,
+                            isExpressiveTimetable = isExpressiveTimetable,
+                            timetableSurface = timetableSurface,
+                            onSwitchToTomorrow = { selectedDay = TimetableDayTab.TOMORROW },
+                            onSelectDeparture = { tapped ->
+                                selectedDeparture = if (selectedDeparture?.epochSeconds == tapped.epochSeconds &&
+                                    selectedDeparture?.tripId == tapped.tripId
+                                ) {
+                                    null
+                                } else {
+                                    tapped
                                 }
-
-                                itemsIndexed(
-                                    items = pageHourGroups,
-                                    key = { _, g -> g.key },
-                                ) { idx, group ->
-                                    TimetableEditorialHourRow(
-                                        group = group,
-                                        ambientPulseProvider = ambientPulseProvider,
-                                        isToday = pageIsToday,
-                                        nowSec = nowSec,
-                                        nextUpcomingEpochSec = pageNextUpcomingEpochSec,
-                                        selectedDeparture = if (pageOffset == selectedDay.offset) selectedDeparture else null,
-                                        primaryHeadsignNorm = pagePrimaryHeadsignNorm,
-                                        accent = lineAccent,
-                                        onAccent = onLineAccent,
-                                        supportsQuickAlert = supportsQuickAlert,
-                                        showBottomDivider = idx < pageHourGroups.lastIndex,
-                                        onSelectDeparture = { tapped ->
-                                            selectedDeparture = if (selectedDeparture?.epochSeconds == tapped.epochSeconds &&
-                                                selectedDeparture?.tripId == tapped.tripId
-                                            ) {
-                                                null
-                                            } else {
-                                                tapped
-                                            }
-                                        },
-                                        modifier = Modifier.animateItem(),
-                                    )
-                                }
-                            }
-
-                            // Lightweight top edge feather (replaces heavy Offscreen DstIn compositing pass)
-                            if (canScrollUp) {
-                                TimetableTopEdgeVeil(
-                                    isExpressive = isExpressiveTimetable,
-                                    expressiveSurface = timetableSurface,
-                                    modifier = Modifier.align(Alignment.TopCenter),
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
