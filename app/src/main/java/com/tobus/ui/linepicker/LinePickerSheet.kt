@@ -1,5 +1,8 @@
 package com.tobus.ui.linepicker
 
+import com.tobus.ui.foundation.SheetGlassSink
+import com.tobus.ui.foundation.SheetGlassVeil
+import com.tobus.ui.foundation.shouldDismissLinePickerSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -149,10 +152,10 @@ import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.widgetconfig.SheetListSink
-import com.tobus.ui.widgetconfig.navigationBarHeight
-import com.tobus.ui.widgetconfig.sheetBody
-import com.tobus.ui.widgetconfig.sinkBelowSheet
+import com.tobus.ui.foundation.SheetListSink
+import com.tobus.ui.foundation.navigationBarHeight
+import com.tobus.ui.foundation.sheetBody
+import com.tobus.ui.foundation.sinkBelowSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -161,10 +164,6 @@ import kotlinx.coroutines.withContext
 
 private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-/** Smoke of the sheet where it is real glass: dense, because lists scroll on it. */
-/** More than the corners (28) and than the stretch of a sheet pulled upwards (22), which shows what is below the screen. */
-internal val SheetGlassSink = 56.dp
-internal val SheetGlassVeil = Color(0xC80E111A)
 // Without real glass (older phones, battery saver): fully opaque obsidian-slate sheet surface avoids cross-window / SurfaceFlinger alpha-blending overhead
 // over the OpenGL MapView while keeping the crisp Liquid Glass top rim & frosted cards.
 private val SheetOpaqueContainerColor = Color(0xFF0E111A)
@@ -198,31 +197,6 @@ internal fun moveFavoriteLineByStep(
  */
 internal fun isLineCatalogMissing(lines: List<LineSummary>): Boolean =
     lines.all { it.lineCode.equals(GttIdentifiers.LINE_CODE_METRO, ignoreCase = true) }
-
-/**
- * Pure velocity + distance physics gate for dismissing [LinePickerSheet] on vertical drag release:
- * - Fast downward flick dismisses once the user has pulled down past [minFlickDistancePx].
- * - Pulling past [dismissDistancePx] dismisses UNLESS the user actively flicks back upward faster
- *   than [cancelUpwardVelocityPxPerSec] (allowing intuitive mid-drag cancellation).
- * - Moderate downward toss dismisses when momentum projection clears the threshold comfortably.
- */
-internal fun shouldDismissLinePickerSheet(
-    currentOffsetPx: Float,
-    velocityYPxPerSec: Float,
-    dismissDistancePx: Float,
-    dismissVelocityPxPerSec: Float,
-    minFlickDistancePx: Float,
-    cancelUpwardVelocityPxPerSec: Float,
-): Boolean {
-    if (currentOffsetPx <= 0f) return false
-    if (velocityYPxPerSec <= -cancelUpwardVelocityPxPerSec) return false
-    if (velocityYPxPerSec >= dismissVelocityPxPerSec && currentOffsetPx >= minFlickDistancePx) return true
-    if (currentOffsetPx >= dismissDistancePx) return true
-    val projectedY = currentOffsetPx + (velocityYPxPerSec * 0.14f)
-    return projectedY >= dismissDistancePx * 1.15f &&
-        currentOffsetPx >= minFlickDistancePx * 3f &&
-        velocityYPxPerSec > dismissVelocityPxPerSec * 0.36f
-}
 
 /**
  * In-window Line & Stop Picker sheet designed for locked 90/120fps scrolling:

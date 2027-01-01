@@ -1,5 +1,6 @@
 package com.tobus.ui.widgetconfig
 
+import com.tobus.ui.foundation.sheetBody
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -90,10 +91,10 @@ import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.foundation.performResistanceCreakHaptic
 import com.tobus.ui.foundation.performRubberSnapBackHaptic
 import com.tobus.ui.glass.realGlass
-import com.tobus.ui.linepicker.SheetGlassSink
-import com.tobus.ui.linepicker.SheetGlassVeil
+import com.tobus.ui.foundation.SheetGlassSink
+import com.tobus.ui.foundation.SheetGlassVeil
 import com.tobus.ui.linepicker.icon
-import com.tobus.ui.linepicker.shouldDismissLinePickerSheet
+import com.tobus.ui.foundation.shouldDismissLinePickerSheet
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -549,36 +550,3 @@ internal fun <S> AnimatedContentTransitionScope<S>.widgetConfiguratorStepTransit
             fadeOut(animationSpec = tween(durationMillis = 130)),
     )
 }
-
-/** Ground and rim of a sheet that is not glass. As [realGlass] does, it goes on below the screen, so no edge shows when pulled upwards. */
-internal fun Modifier.sheetBody(color: Color, rim: Brush, corner: Dp): Modifier = drawBehind {
-    val body = Size(size.width, size.height + SheetGlassSink.toPx())
-    drawRoundRect(color, size = body, cornerRadius = CornerRadius(corner.toPx()))
-    val stroke = 1.dp.toPx()
-    drawRoundRect(
-        brush = rim,
-        topLeft = Offset(stroke / 2f, stroke / 2f),
-        size = Size(body.width - stroke, body.height - stroke),
-        cornerRadius = CornerRadius(corner.toPx() - stroke / 2f),
-        style = Stroke(stroke),
-    )
-}
-
-/** More than a sheet can be pulled upwards (22 dp). */
-internal val SheetListSink = 24.dp
-
-/**
- * Lets a list at the bottom of a sheet go on below the screen. Pulled upwards, the whole sheet moves: a list ending at the edge of the
- * screen showed its cards cut in a straight line there (seen by the user on 26/12/2026). Add [SheetListSink] to its bottom padding.
- */
-internal fun Modifier.sinkBelowSheet(): Modifier = layout { measurable, constraints ->
-    val sink = SheetListSink.roundToPx()
-    val placeable = measurable.measure(
-        constraints.copy(minHeight = constraints.minHeight + sink, maxHeight = constraints.maxHeight + sink),
-    )
-    layout(placeable.width, placeable.height - sink) { placeable.place(0, 0) }
-}
-
-/** Room to leave at the end of a list that goes on behind the system bar. */
-@Composable
-internal fun navigationBarHeight(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

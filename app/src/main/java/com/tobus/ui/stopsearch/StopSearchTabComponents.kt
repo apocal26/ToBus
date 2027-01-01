@@ -51,9 +51,9 @@ import com.tobus.ui.linepicker.icon
 import com.tobus.ui.state.UserLocationState
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.widgetconfig.SheetListSink
-import com.tobus.ui.widgetconfig.navigationBarHeight
-import com.tobus.ui.widgetconfig.sinkBelowSheet
+import com.tobus.ui.foundation.SheetListSink
+import com.tobus.ui.foundation.navigationBarHeight
+import com.tobus.ui.foundation.sinkBelowSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
