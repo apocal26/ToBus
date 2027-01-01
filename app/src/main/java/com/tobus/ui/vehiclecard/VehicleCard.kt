@@ -334,66 +334,15 @@ internal fun SelectedBusInspectorCard(
 
             // Vintage perforated paper ticket stub for historic Turin trams (ATTS/GTT & series 2800-2902)
             if (historicTramInfo != null) {
-                val fleetDigits = bus.label.trim().filter { it.isDigit() }
-                val normalizedLine = GttIdentifiers.normalizeGttLineCode(bus.lineCode)
-                val stubCode = if (fleetDigits.isNotEmpty()) fleetDigits else "L.${normalizedLine.ifBlank { "7" }}"
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    VintageTramTicketStub(
-                        stubCode = stubCode,
-                        title = historicTramInfo.ticketTitle,
-                        subtitle = historicTramInfo.ticketSubtitle,
-                        stampText = historicTramInfo.stampText,
-                        onClick = { showHistoricNote = !showHistoricNote },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    AnimatedVisibility(
-                        visible = showHistoricNote,
-                        enter = when {
-                            isReducedMotion -> fadeIn(tween(80))
-                            !drawContainerSurface -> fadeIn(tween(190, delayMillis = 55, easing = FastOutSlowInEasing)) +
-                                slideInVertically(
-                                    animationSpec = if (isExpressive) {
-                                        ExpressiveMotion.fastSpatial()
-                                    } else {
-                                        spring(dampingRatio = 0.84f, stiffness = 420f)
-                                    },
-                                    initialOffsetY = { -it / 4 },
-                                )
-                            else -> fadeIn(tween(180, delayMillis = 40, easing = FastOutSlowInEasing)) +
-                                expandVertically(
-                                    animationSpec = if (isExpressive) {
-                                        ExpressiveMotion.fastSpatial()
-                                    } else {
-                                        spring(dampingRatio = 0.84f, stiffness = 400f)
-                                    },
-                                )
-                        },
-                        exit = when {
-                            isReducedMotion -> fadeOut(tween(80))
-                            !drawContainerSurface -> fadeOut(tween(95, easing = FastOutSlowInEasing))
-                            else -> fadeOut(tween(110, easing = FastOutSlowInEasing)) +
-                                shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing))
-                        },
-                    ) {
-                        Text(
-                            text = historicTramInfo.detailText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                            ),
-                            color = historicSubtitleInk,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(start = 4.dp, top = 7.dp, bottom = 2.dp)
-                                .testTag("historic_tram_detail_text"),
-                        )
-                    }
-                }
+                VehicleCardHistoricTicket(
+                    bus = bus,
+                    historicTramInfo = historicTramInfo,
+                    values = values,
+                    isReducedMotion = isReducedMotion,
+                    drawContainerSurface = drawContainerSurface,
+                    showHistoricNote = showHistoricNote,
+                    onToggleHistoricNote = { showHistoricNote = !showHistoricNote },
+                )
             }
 
             // Only for who checks the data: names like "MaTO Live" say nothing to a passenger, and "GTT" made ToBus look official

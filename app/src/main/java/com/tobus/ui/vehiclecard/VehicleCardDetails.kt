@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,12 +24,17 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tobus.core.GttIdentifiers
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAccessibility
+import com.tobus.data.model.fleet.GttHistoricTrams
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.ui.foundation.ExpressiveMotion
+import com.tobus.ui.illustration.VintageTramTicketStub
 import com.tobus.ui.theme.TextSubtitle
 
 @Composable
@@ -127,6 +133,82 @@ internal fun VehicleCardWheelchairNote(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bus_wheelchair_detail_text"),
+            )
+        }
+    }
+}
+
+@Composable
+@NonRestartableComposable
+internal fun VehicleCardHistoricTicket(
+    bus: BusVehicle,
+    historicTramInfo: GttHistoricTrams.HistoricTramInfo,
+    values: VehicleCardValues,
+    isReducedMotion: Boolean,
+    drawContainerSurface: Boolean,
+    showHistoricNote: Boolean,
+    onToggleHistoricNote: () -> Unit,
+) {
+    val isExpressive = values.isExpressive
+    val historicSubtitleInk = values.historic.subtitleInk
+
+    val fleetDigits = bus.label.trim().filter { it.isDigit() }
+    val normalizedLine = GttIdentifiers.normalizeGttLineCode(bus.lineCode)
+    val stubCode = if (fleetDigits.isNotEmpty()) fleetDigits else "L.${normalizedLine.ifBlank { "7" }}"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        VintageTramTicketStub(
+            stubCode = stubCode,
+            title = historicTramInfo.ticketTitle,
+            subtitle = historicTramInfo.ticketSubtitle,
+            stampText = historicTramInfo.stampText,
+            onClick = onToggleHistoricNote,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        AnimatedVisibility(
+            visible = showHistoricNote,
+            enter = when {
+                isReducedMotion -> fadeIn(tween(80))
+                !drawContainerSurface -> fadeIn(tween(190, delayMillis = 55, easing = FastOutSlowInEasing)) +
+                    slideInVertically(
+                        animationSpec = if (isExpressive) {
+                            ExpressiveMotion.fastSpatial()
+                        } else {
+                            spring(dampingRatio = 0.84f, stiffness = 420f)
+                        },
+                        initialOffsetY = { -it / 4 },
+                    )
+                else -> fadeIn(tween(180, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                    expandVertically(
+                        animationSpec = if (isExpressive) {
+                            ExpressiveMotion.fastSpatial()
+                        } else {
+                            spring(dampingRatio = 0.84f, stiffness = 400f)
+                        },
+                    )
+            },
+            exit = when {
+                isReducedMotion -> fadeOut(tween(80))
+                !drawContainerSurface -> fadeOut(tween(95, easing = FastOutSlowInEasing))
+                else -> fadeOut(tween(110, easing = FastOutSlowInEasing)) +
+                    shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing))
+            },
+        ) {
+            Text(
+                text = historicTramInfo.detailText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Serif,
+                ),
+                color = historicSubtitleInk,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = 4.dp, top = 7.dp, bottom = 2.dp)
+                    .testTag("historic_tram_detail_text"),
             )
         }
     }
