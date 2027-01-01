@@ -229,7 +229,6 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         const val ACTION_WIDGET_REFRESH = "com.tobus.ACTION_WIDGET_REFRESH"
         const val ACTION_WIDGET_PINNED = "com.tobus.ACTION_WIDGET_PINNED"
         const val ACTION_OPEN_WIDGET_LINE = "com.tobus.ACTION_OPEN_WIDGET_LINE"
-        const val EXTRA_OPEN_WIDGET_LINE = "extra_open_widget_line"
         const val EXTRA_PINNED_LINE = "extra_pinned_line"
         const val EXTRA_PINNED_DIRECTION = "extra_pinned_direction"
         const val EXTRA_PINNED_CAMERA_MODE = "extra_pinned_camera_mode"

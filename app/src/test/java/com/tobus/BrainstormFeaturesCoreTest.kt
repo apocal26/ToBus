@@ -3,6 +3,8 @@ package com.tobus
 import android.content.Context
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
+import com.tobus.core.EXTRA_OPEN_STOP_ID
+import com.tobus.core.EXTRA_OPEN_WIDGET_LINE
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.settings.WidgetStopConfig
 import com.tobus.data.model.transit.BusVehicle
@@ -25,7 +27,6 @@ import com.tobus.ui.map.computeFavoritePillDots
 import com.tobus.ui.map.resolveNextFavoriteLineOnSwipe
 import com.tobus.ui.vehiclecard.formatTerminusDepartureHint
 import com.tobus.ui.widgetconfig.sortStopWidgetLineCodes
-import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import java.io.File
 import java.util.Calendar
@@ -197,15 +198,15 @@ class BrainstormFeaturesCoreTest {
         assertEquals(3, published.size)
         assertEquals(
             "317",
-            published[0].intent.getStringExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID),
+            published[0].intent.getStringExtra(EXTRA_OPEN_STOP_ID),
         )
         assertEquals(
             "4",
-            published[1].intent.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE),
+            published[1].intent.getStringExtra(EXTRA_OPEN_WIDGET_LINE),
         )
         assertEquals(
             "12",
-            published[2].intent.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE),
+            published[2].intent.getStringExtra(EXTRA_OPEN_WIDGET_LINE),
         )
 
         // Clearing favorites removes all dynamic shortcuts

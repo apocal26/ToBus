@@ -147,9 +147,9 @@ import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.core.EXTRA_OPEN_STOP_ID
+import com.tobus.core.EXTRA_OPEN_WIDGET_LINE
 import com.tobus.ui.update.LocalUpdateProgress
-import com.tobus.widget.BusMapWidgetProvider
-import com.tobus.widget.StopArrivalsWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -253,13 +253,13 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeLaunchIntent(intent: Intent?) {
         val stopId = sanitizeDeepLinkText(
-            intent?.getStringExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID),
+            intent?.getStringExtra(EXTRA_OPEN_STOP_ID),
             maxLen = 64,
         )
         if (stopId != null) {
             pendingOpenStopId.value = stopId
             pendingOpenStopSeq.longValue += 1L
-            intent?.removeExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID)
+            intent?.removeExtra(EXTRA_OPEN_STOP_ID)
         }
         val openAlerts = intent?.getBooleanExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_DIALOG, false) == true
         if (openAlerts) {
@@ -272,13 +272,13 @@ class MainActivity : ComponentActivity() {
             intent?.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_LINE)
         }
         val widgetLine = sanitizeDeepLinkText(
-            intent?.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE),
+            intent?.getStringExtra(EXTRA_OPEN_WIDGET_LINE),
             maxLen = 24,
         )?.uppercase()
         if (widgetLine != null) {
             pendingOpenWidgetLine.value = widgetLine
             pendingOpenWidgetLineSeq.longValue += 1L
-            intent?.removeExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)
+            intent?.removeExtra(EXTRA_OPEN_WIDGET_LINE)
         }
         val arrivalLine = sanitizeDeepLinkText(
             intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE),

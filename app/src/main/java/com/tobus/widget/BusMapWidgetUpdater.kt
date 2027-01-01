@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
+import com.tobus.core.EXTRA_OPEN_WIDGET_LINE
 import com.tobus.core.lineDisplayName
 import com.tobus.core.runSuspendCatching
 import com.tobus.core.tr
@@ -878,7 +879,7 @@ internal object BusMapWidgetUpdater {
             data = Uri.parse("tobus://widget/$appWidgetId/${Uri.encode(lineCode)}")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (lineCode.isNotEmpty()) {
-                putExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE, lineCode)
+                putExtra(EXTRA_OPEN_WIDGET_LINE, lineCode)
             }
         }
         val openPending = PendingIntent.getActivity(

@@ -7,13 +7,13 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.tobus.MainActivity
 import com.tobus.R
+import com.tobus.core.EXTRA_OPEN_STOP_ID
+import com.tobus.core.EXTRA_OPEN_WIDGET_LINE
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.widget.BusMapWidgetProvider
-import com.tobus.widget.StopArrivalsWidgetProvider
 
 enum class AppShortcutKind {
     STOP,
@@ -140,11 +140,11 @@ object AppShortcutsManager {
                     flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     when (spec.kind) {
                         AppShortcutKind.STOP -> putExtra(
-                            StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID,
+                            EXTRA_OPEN_STOP_ID,
                             spec.targetValue,
                         )
                         AppShortcutKind.LINE -> putExtra(
-                            BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE,
+                            EXTRA_OPEN_WIDGET_LINE,
                             spec.targetValue,
                         )
                     }

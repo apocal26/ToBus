@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
+import com.tobus.core.EXTRA_OPEN_STOP_ID
 import com.tobus.core.isTurinMetroLine
 import com.tobus.core.lineDisplayName
 import com.tobus.core.runSuspendCatching
@@ -221,7 +222,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         internal const val ACTION_STOP_WIDGET_REDRAW = "com.tobus.ACTION_STOP_WIDGET_REDRAW"
         const val ACTION_STOP_WIDGET_NEXT_FAV = "com.tobus.ACTION_STOP_WIDGET_NEXT_FAV"
         const val ACTION_STOP_WIDGET_PINNED = "com.tobus.ACTION_STOP_WIDGET_PINNED"
-        const val EXTRA_OPEN_STOP_ID = "extra_open_stop_id"
         internal const val EXTRA_PINNED_STOP_ID = "extra_pinned_stop_id"
         internal const val EXTRA_PINNED_STOP_LINES = "extra_pinned_stop_lines"
         private const val STOP_PIN_CALLBACK_REQ_CODE_BASE = 8400

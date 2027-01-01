@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.tobus.R
+import com.tobus.core.EXTRA_OPEN_STOP_ID
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.core.turinClockFormat
@@ -315,7 +316,7 @@ private class StopArrivalsRemoteViewsFactory(
 
         // Fill-in intent so tapping any line row opens ToBus directly on this favorite stop
         val fillIn = Intent().apply {
-            putExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID, row.stopId)
+            putExtra(EXTRA_OPEN_STOP_ID, row.stopId)
         }
         views.setOnClickFillInIntent(R.id.widget_line_item_root, fillIn)
 
