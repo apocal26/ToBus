@@ -124,7 +124,7 @@ import kotlinx.coroutines.delay
 
 /** Where the vehicle goes, with the dot in the colour its direction has on the map. */
 @Composable
-private fun VehicleDestinationTitle(destination: String, accent: Color, style: TextStyle, color: Color) {
+internal fun VehicleDestinationTitle(destination: String, accent: Color, style: TextStyle, color: Color) {
     val spoken = tr("Verso $destination", "To $destination")
     Row(
         modifier = Modifier
@@ -250,223 +250,20 @@ internal fun SelectedBusInspectorCard(
                 tr("Vettura #${bus.label}", "Bus #${bus.label}")
             }
             if (isExpressive) {
-                val linePill: @Composable RowScope.() -> Unit = {
-                    if (onSwitchToLine != null) {
-                        val switchInteraction = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .glassInteractive(
-                                    interactionSource = switchInteraction,
-                                    hapticKind = LightHapticKind.TAP_SOFT,
-                                    onClick = onSwitchToLine,
-                                )
-                                .background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 3.dp)
-                                .testTag("switch_to_external_line_button"),
-                        ) {
-                            Text(
-                                text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colorScheme.onTertiaryContainer,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .background(
-                                    if (isHistoricCard) {
-                                        if (isLightHistoric) HistoricTramPalette.LightBurgundyInk else HistoricTramPalette.BurgundyChassisDark
-                                    } else {
-                                        colorScheme.primary
-                                    },
-                                    RoundedCornerShape(999.dp),
-                                )
-                                .then(
-                                    if (isHistoricCard) {
-                                        Modifier.border(0.9.dp, historicAccent, RoundedCornerShape(999.dp))
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(horizontal = 8.dp, vertical = 2.5.dp)
-                                .testTag("selected_bus_line_badge"),
-                        ) {
-                            Text(
-                                text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else colorScheme.onPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 15.dp, top = 10.dp, end = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    InteractiveVehicleBadge(
-                        isTram = isTramVehicle,
-                        badgeAccent = badgeAccent,
-                        isMoving = isVehicleMoving,
-                        speedKmh = bus.speedKmh,
-                        isAtTerminus = health.isAtTerminus,
-                        isInDepot = health.isInDepot,
-                        hasWarning = warningText != null && !health.isInDepot,
-                        isCrowded = isCrowded,
-                        vehicleKey = bus.vehicleId,
-                        isHistoricTram = historicTramInfo != null,
-                        modifier = Modifier.testTag("selected_bus_icon_badge"),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (destinationFirst) {
-                            VehicleDestinationTitle(
-                                destination = shortTerminus.orEmpty().removeSuffix(" Cap"), // GTT's "Cap" says terminus, as the title does
-                                accent = badgeAccent,
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.25).sp),
-                                color = effectiveTitleColor,
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                linePill()
-                                Text(
-                                    text = vehicleTitleText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .testTag("selected_bus_title"),
-                                )
-                            }
-                        } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = vehicleTitleText,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontSize = 17.sp,
-                                        lineHeight = 21.sp,
-                                        letterSpacing = if (isHistoricCard) 0.1.sp else (-0.25).sp,
-                                        fontFamily = if (isHistoricCard) androidx.compose.ui.text.font.FontFamily.Serif else MaterialTheme.typography.titleLarge.fontFamily,
-                                    ),
-                                    color = effectiveTitleColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .testTag("selected_bus_title"),
-                                )
-                                linePill()
-                            }
-                            if (shortTerminus != null) {
-                                Row(
-                                    modifier = Modifier.testTag("selected_bus_direction_badge"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .background(color = effectiveCardAccent, shape = CircleShape),
-                                    )
-                                    Text(
-                                        text = "→ $shortTerminus",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = historicBodyInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (onRecenterBus != null) {
-                            val followActiveColor = if (isHistoricCard) {
-                                if (isLightHistoric) HistoricTramPalette.LightBurgundyInk else HistoricTramPalette.AntiqueGoldBright
-                            } else {
-                                colorScheme.primary
-                            }
-                            StopHeaderGhostActionButton(
-                                icon = ToBusIcons.MyLocation,
-                                contentDescription = if (isFollowingBus) {
-                                    tr("Telecamera agganciata al mezzo", "Following bus")
-                                } else {
-                                    tr("Ricentra e segui mezzo", "Recenter and follow bus")
-                                },
-                                tint = when {
-                                    isHistoricCard && isFollowingBus -> followActiveColor
-                                    isHistoricCard -> if (isLightHistoric) HistoricTramPalette.TicketInkMuted else HistoricTramPalette.WarmIvory.copy(alpha = 0.80f)
-                                    isFollowingBus -> followActiveColor
-                                    else -> colorScheme.onSurfaceVariant
-                                },
-                                iconSize = 18.dp,
-                                buttonWidth = 48.dp,
-                                buttonHeight = 48.dp,
-                                discSize = if (isHistoricCard) 34.dp else 30.dp,
-                                showSubtleBackdrop = isHistoricCard,
-                                activeHaloColor = if (isFollowingBus) {
-                                    if (isHistoricCard) historicAccent else followActiveColor
-                                } else {
-                                    Color.Unspecified
-                                },
-                                forceCircleShape = isHistoricCard,
-                                backdropFillOverride = when {
-                                    isHistoricCard && isFollowingBus -> historicActionFillActive
-                                    isHistoricCard -> historicActionFillIdle
-                                    else -> Color.Unspecified
-                                },
-                                backdropBorderOverride = when {
-                                    isHistoricCard && isFollowingBus -> historicActionBorderActive
-                                    isHistoricCard -> historicActionBorderIdle
-                                    else -> Color.Unspecified
-                                },
-                                hapticKind = LightHapticKind.SELECT_BUS,
-                                onClick = onRecenterBus,
-                                modifier = Modifier.testTag("follow_bus_button"),
-                            )
-                        }
-                        if (!LocalClosesFromHandle.current) {
-                            StopHeaderGhostActionButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_close),
-                                tint = if (isHistoricCard) {
-                                    if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmIvory.copy(alpha = 0.88f)
-                                } else {
-                                    colorScheme.onSurfaceVariant
-                                },
-                                iconSize = 16.dp,
-                                buttonWidth = 48.dp,
-                                buttonHeight = 48.dp,
-                                discSize = if (isHistoricCard) 34.dp else 30.dp,
-                                showSubtleBackdrop = true,
-                                forceCircleShape = isHistoricCard,
-                                backdropFillOverride = if (isHistoricCard) historicActionFillIdle else Color.Unspecified,
-                                backdropBorderOverride = if (isHistoricCard) historicActionBorderIdle else Color.Unspecified,
-                                hapticKind = LightHapticKind.SHEET_CLOSE,
-                                onClick = onClose,
-                                modifier = Modifier.testTag("close_bus_card_button"),
-                            )
-                        }
-                    }
-                }
+                VehicleCardExpressiveHeader(
+                    bus = bus,
+                    health = health,
+                    values = values,
+                    destinationFirst = destinationFirst,
+                    isTramVehicle = isTramVehicle,
+                    isVehicleMoving = isVehicleMoving,
+                    isCrowded = isCrowded,
+                    vehicleTitleText = vehicleTitleText,
+                    onSwitchToLine = onSwitchToLine,
+                    isFollowingBus = isFollowingBus,
+                    onRecenterBus = onRecenterBus,
+                    onClose = onClose,
+                )
             } else {
                 val linePill: @Composable RowScope.() -> Unit = {
                     val badgeRim = remember(effectiveCardAccent) {
