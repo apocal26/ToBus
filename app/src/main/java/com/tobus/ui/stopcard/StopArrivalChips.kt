@@ -52,7 +52,7 @@ import com.tobus.R
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.transit.StopArrival
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion

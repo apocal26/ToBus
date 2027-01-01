@@ -45,8 +45,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
-import com.tobus.data.model.transit.isTurinMetroLine
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinMetroLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic

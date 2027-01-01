@@ -92,7 +92,7 @@ import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.boardRows
-import com.tobus.data.model.transit.isTurinMetroLine
+import com.tobus.core.isTurinMetroLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveLoadingCard

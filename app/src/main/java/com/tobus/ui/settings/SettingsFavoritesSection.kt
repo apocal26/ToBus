@@ -35,7 +35,7 @@ import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.FavoriteStop
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.AccentIconBadge

@@ -6,12 +6,12 @@ import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
-import com.tobus.data.model.transit.TransitLineMode
+import com.tobus.core.TransitLineMode
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.VehicleStopStatus
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.model.transit.transitLineMode
+import com.tobus.core.transitLineMode
 import com.tobus.map.WebMercator
 import com.tobus.ui.icons.ToBusIcons
 import org.junit.Assert.assertEquals

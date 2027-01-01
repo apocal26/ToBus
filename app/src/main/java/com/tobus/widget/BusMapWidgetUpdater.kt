@@ -30,7 +30,7 @@ import com.tobus.data.model.settings.WidgetCameraMode
 import com.tobus.data.model.settings.WidgetDirectionFilter
 import com.tobus.data.model.settings.WidgetMapConfig
 import com.tobus.data.model.transit.RoutePattern
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.officialFeedsUnreachable
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences

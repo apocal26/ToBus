@@ -42,8 +42,8 @@ import com.tobus.core.tr
 import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.VehicleFreshness
-import com.tobus.data.model.transit.isTurinMetroLine
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinMetroLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial

@@ -53,7 +53,7 @@ import com.tobus.core.tr
 import com.tobus.core.turinClockFormat
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.StopArrival
-import com.tobus.data.model.transit.isTurinMetroLine
+import com.tobus.core.isTurinMetroLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.notifications.StopNoticeStore
 import com.tobus.ui.glass.GlassShimmerBox

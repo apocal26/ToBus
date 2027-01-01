@@ -7,7 +7,7 @@ import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.formatTurinLabel
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos

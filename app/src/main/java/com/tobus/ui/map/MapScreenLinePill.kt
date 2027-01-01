@@ -79,7 +79,7 @@ import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.fleet.VehicleSpatialStatus
 import com.tobus.data.model.settings.GttDataOutageReport
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMotion

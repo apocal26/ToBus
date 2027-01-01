@@ -1,7 +1,7 @@
 package com.tobus.data.network
 
 import com.tobus.core.lineNameContains
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.mato.MatoMqttCodec
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch

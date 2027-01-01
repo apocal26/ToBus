@@ -41,7 +41,7 @@ import com.tobus.R
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.settings.RouteColorPalette
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.core.GttIdentifiers
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.glassInteractive

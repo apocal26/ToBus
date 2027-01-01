@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.tobus.core.AppLocale
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.StopSearchEntry
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.timetable.GtfsStaticCsvAndCalendar
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import java.util.Locale

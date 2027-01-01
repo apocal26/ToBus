@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
+import com.tobus.core.isTurinMetroLine
 import com.tobus.core.lineDisplayName
 import com.tobus.core.runSuspendCatching
 import com.tobus.core.tr
@@ -681,7 +682,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     R.id.stop_widget_sign,
                     settings,
                     useSecondaryAccent = settings.colorByDirection && fav.directionId == 1,
-                    isMetro = groupedRows.isNotEmpty() && groupedRows.all { com.tobus.data.model.transit.isTurinMetroLine(it.lineCode) },
+                    isMetro = groupedRows.isNotEmpty() && groupedRows.all { isTurinMetroLine(it.lineCode) },
                 )
                 if (groupedRows.isEmpty() && isTallEnoughForShelter(context, options)) {
                     WidgetMiniatures.showShelter(context, views, R.id.stop_widget_shelter, settings)

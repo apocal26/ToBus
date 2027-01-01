@@ -4,7 +4,7 @@ import com.tobus.data.arrivals.GttStopArrivalsParser
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TerminusDepartureInfo
-import com.tobus.data.model.transit.isTurinMetroLine
+import com.tobus.core.isTurinMetroLine
 import com.tobus.data.model.transit.metroDestination
 import com.tobus.core.GttIdentifiers
 import java.io.BufferedReader

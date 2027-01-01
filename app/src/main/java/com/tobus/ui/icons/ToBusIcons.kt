@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.model.transit.isTurinMetroLine
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinMetroLine
+import com.tobus.core.isTurinTramLine
 
 /**
  * Compact built-in Material Rounded/Outlined vector icons for ToBus.

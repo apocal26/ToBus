@@ -5,7 +5,7 @@ import com.tobus.core.MinimalJsonParser
 import com.tobus.core.awaitResponse
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.model.transit.isTurinMetroLine
+import com.tobus.core.isTurinMetroLine
 import com.tobus.data.model.transit.metroDestination
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.mato.MatoEndpointHealth

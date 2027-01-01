@@ -73,8 +73,8 @@ import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.settings.DataSourceMode
 import com.tobus.data.model.settings.UserWidgetSettings
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.model.transit.isTurinMetroLine
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinMetroLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.runTapWithHaptic

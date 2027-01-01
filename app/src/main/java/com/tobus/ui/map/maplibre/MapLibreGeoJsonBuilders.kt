@@ -8,7 +8,7 @@ import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.model.transit.isTurinMetroLine
+import com.tobus.core.isTurinMetroLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.linepicker.icon
 import org.maplibre.geojson.Feature

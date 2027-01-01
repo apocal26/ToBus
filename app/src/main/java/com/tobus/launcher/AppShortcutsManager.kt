@@ -10,7 +10,7 @@ import com.tobus.R
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.transit.FavoriteStop
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider

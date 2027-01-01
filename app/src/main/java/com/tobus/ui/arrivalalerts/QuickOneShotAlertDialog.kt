@@ -59,7 +59,7 @@ import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.arrivalalerts.TimeWindow
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial

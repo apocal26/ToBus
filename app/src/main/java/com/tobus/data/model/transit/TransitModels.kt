@@ -1,7 +1,8 @@
 package com.tobus.data.model.transit
 
-import com.tobus.core.GttIdentifiers
 import androidx.compose.runtime.Immutable
+import com.tobus.core.isTurinMetroLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 
@@ -347,40 +348,6 @@ fun isGenericDirectionLabel(raw: String?): Boolean {
     return cleaned in GENERIC_DIRECTION_ZONES
 }
 
-enum class TransitLineMode {
-    BUS,
-    TRAM,
-    METRO,
-}
-
-/**
- * Canonical Turin GTT tramway lines (regular and barrata routes).
- * Note: night/bus variants like 10N, 13N and 13B (signed "13+", route_type 3 in the GTFS)
- * are intentionally excluded because operated by bus.
- */
-val TURIN_TRAM_LINE_CODES: Set<String> = setOf(
-    "3", "3B",
-    "4", "4B",
-    "7",
-    "9", "9B",
-    "10", "10B",
-    "13",
-    "15", "15B",
-    "16", "16CS", "16CD",
-)
-
-fun isTurinTramLine(lineCode: String?): Boolean {
-    val raw = lineCode?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    val normalized = GttIdentifiers.normalizeGttLineCode(raw)
-    return normalized in TURIN_TRAM_LINE_CODES
-}
-
-fun isTurinMetroLine(lineCode: String?): Boolean {
-    val raw = lineCode?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    return GttIdentifiers.normalizeGttLineCode(raw) ==
-        GttIdentifiers.LINE_CODE_METRO
-}
-
 /**
  * Arrivals of a stop as the rows of its board: one per line, or one per destination where the line calls both ways at the
  * same stop. That is every metro station (one code for both platforms) and a few bus stops: under a single heading the
@@ -418,12 +385,6 @@ private val METRO_PREFIX_REGEX = Regex("^metro\\s+", RegexOption.IGNORE_CASE)
 /** Destination of a metro train, `null` if the source does not name it. */
 fun metroDestination(arrival: StopArrival): String? =
     arrival.headsign.takeUnless(::isGenericDirectionLabel)?.let(::shortTurinPlaceName)?.uppercase()
-
-fun transitLineMode(lineCode: String?): TransitLineMode = when {
-    isTurinMetroLine(lineCode) -> TransitLineMode.METRO
-    isTurinTramLine(lineCode) -> TransitLineMode.TRAM
-    else -> TransitLineMode.BUS
-}
 
 /**
  * Formats ALL-CAPS Turin GTT stop/terminus labels into clean readable Title Case

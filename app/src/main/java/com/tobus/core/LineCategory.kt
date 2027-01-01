@@ -1,7 +1,5 @@
 package com.tobus.core
 
-import com.tobus.data.model.transit.isTurinMetroLine
-import com.tobus.data.model.transit.isTurinTramLine
 
 /**
  * What kind of service a line is, for the sections of the line picker.

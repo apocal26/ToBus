@@ -28,7 +28,7 @@ import com.tobus.core.turinClockFormat
 import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
 import java.util.Date

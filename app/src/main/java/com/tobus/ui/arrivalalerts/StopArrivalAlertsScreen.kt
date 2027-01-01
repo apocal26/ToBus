@@ -79,7 +79,7 @@ import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.notifications.StopArrivalLiveNotifier

@@ -88,7 +88,7 @@ import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.servicealerts.ServiceAlertOrganizer
 import com.tobus.data.model.servicealerts.highestAlertCategory
 import com.tobus.data.model.transit.FavoriteStop
-import com.tobus.data.model.transit.isTurinTramLine
+import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
