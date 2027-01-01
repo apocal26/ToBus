@@ -1,8 +1,6 @@
 package com.tobus.data.arrivals
 
-import com.tobus.data.model.fleet.GttFleetGeometry
-import com.tobus.core.initialBearingDeg
-import com.tobus.core.haversineMeters
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.RoutePassMatcher
 import com.tobus.data.model.transit.BusVehicle
@@ -12,8 +10,35 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.eitherDestination
 import com.tobus.data.model.transit.isGenericDirectionLabel
-import com.tobus.core.GttIdentifiers
-import kotlin.math.abs
+
+internal class UnifiedVehiclePool(
+    val byId: LinkedHashMap<String, BusVehicle>,
+    val vehicles: List<BusVehicle>,
+)
+
+internal class PreferredLineGeometry(
+    val provenPrefDir: Int?,
+    val resolvedPrefDir: Int,
+    val stopForPref: TransitStop,
+    val dirTerminus: String?,
+    val terminusFloorSec: Long?,
+    val prefOriginPoint: GeoPoint?,
+)
+
+internal class PreferredLineApproaches(
+    val prefLineVehicles: List<BusVehicle>,
+    val servedDirections: List<Int>,
+    val approachByVehicleId: LinkedHashMap<String, GttFleetAnalyzer.BusStopApproach>,
+    val directionByVehicleId: HashMap<String, Int>,
+    val approachingUpstream: List<GttFleetAnalyzer.BusStopApproach>,
+    val prefRecentlyPassed: List<GttFleetAnalyzer.BusStopApproach>,
+)
+
+internal class CityAndOtherLineContexts(
+    val reliableLiveByLine: HashMap<String, MutableList<BusVehicle>>,
+    val hasCityWideLiveFeed: Boolean,
+    val otherLineContexts: Map<String, GttStopArrivalsMatching.OtherLineContext>,
+)
 
 /**
  * Pure physics-consistent reconciliation engine matching stop arrival predictions against live
@@ -28,21 +53,6 @@ import kotlin.math.abs
 internal object GttStopArrivalsReconciler {
     /** Same limit after which the app stops showing vehicle counts and live arrivals not refreshed. */
     private const val POSITIONS_MAX_AGE_MS = 5L * 60_000L
-
-    private const val GPS_INJECT_MAX_METERS = 6_500.0
-
-    /**
-     * A vehicle GTT does not announce gets a row of its own only while it is still short of the pole. GTT takes the row away as the vehicle
-     * goes by, and in the next 75 m, where it does not count as passed yet, the app wrote it again as "Ora": on 28 and 29/12/2026 a
-     * quarter of the rows added here (121 of 439) were buses that had just left. With 5 m of margin none of the 126 still to come is lost.
-     */
-    private const val GPS_INJECT_MIN_METERS = -5.0
-
-    /** Beyond this the prediction may be the vehicle's next lap. */
-    private const val ONLY_VEHICLE_MAX_GAP_SEC = 600L
-
-    /** Same bus: 5.5 to 8.4 minutes between the two times. Different buses: from 16 up (25/12/2026). */
-    private const val EARLY_PREDICTION_MAX_GAP_SEC = 600L
 
     fun resolveStopDirectionOnLinePatterns(
         stop: TransitStop,
@@ -69,101 +79,6 @@ internal object GttStopArrivalsReconciler {
         claimedVehicleIds = claimedVehicleIds,
         nowMillis = nowMillis,
     )
-
-    /**
-     * True for a vehicle still parked at the first stop of its line. Its distance says nothing about when it will
-     * leave: on 24/12/2026 one stood at Carlo Felice for over 15 minutes while stop 39, 120 m ahead, said "arriving".
-     * Until it moves, only the board, MaTO or the timetable can tell the time. Same rule as the arrival alerts.
-     */
-    private fun isWaitingAtOrigin(
-        approach: GttFleetAnalyzer.BusStopApproach,
-        stop: TransitStop,
-        patterns: List<RoutePattern>,
-        nowMillis: Long,
-    ): Boolean = GttFleetAnalyzer.estimateBusApproachToStop(
-        bus = approach.bus,
-        stop = stop,
-        routePatterns = patterns,
-        nowMillis = nowMillis,
-        allowTrafficPaused = true,
-        requireDepartedFromOrigin = true,
-    ) == null
-
-    /** The vehicle that agrees best with a live time of the board; among those that agree, the one whose estimate is closest. */
-    private fun closestTo(feedEtaSec: Long) =
-        compareBy<GttFleetAnalyzer.BusStopApproach>({ it.gapSeconds(feedEtaSec) }, { abs(it.estimatedEtaSeconds - feedEtaSec) })
-
-    /**
-     * The live prediction that belongs to [approach] when it is the only vehicle in service on its line, even if the
-     * two times are too far apart for [GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch]. Returns its index in [rows].
-     *
-     * Real case of 24/12/2026, line VEX at stop 1411: one bus (9243), GPS said 5.8 minutes and the board 13.4, so it was
-     * shown twice. It passed after 10, and the board's row followed it all the way. With more vehicles on the line the
-     * prediction could be another bus, so nothing is merged; nor is a run that MaTO ties to a different trip.
-     */
-    private fun livePredictionOfOnlyVehicle(
-        approach: GttFleetAnalyzer.BusStopApproach,
-        lineKey: String,
-        lineVehicles: List<BusVehicle>?,
-        rows: List<StopArrival>,
-        nowSec: Long,
-    ): Int? {
-        if (lineVehicles?.size != 1) return null
-        // Only later than the GPS estimate: a much earlier one would announce a vehicle that is still far away.
-        fun gapSec(row: StopArrival) = (row.arrivalEpochSeconds - nowSec) - approach.estimatedEtaSeconds
-        return rows.withIndex()
-            .filter { (_, row) ->
-                row.lineCode.equals(lineKey, ignoreCase = true) && row.isRealtime && row.vehicleId == null &&
-                    (row.tripId == null || row.tripId == approach.bus.tripId) &&
-                    gapSec(row) in 0L..ONLY_VEHICLE_MAX_GAP_SEC
-            }
-            .minByOrNull { (_, row) -> gapSec(row) }
-            ?.index
-    }
-
-    /**
-     * The live time of the board that belongs to [approach] although it is too early for
-     * [GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch]. Returns its index in [rows].
-     *
-     * GTT counts down early while the bus is still far, so for one reading the two times drift apart and the same bus
-     * was listed twice. Five cases out of 989 boards on 25/12/2026, such as 33 at stop 622: board 3.3 minutes, GPS 10.7,
-     * real passage 8.9. In all five the readings before and after tied that same vehicle to that same time.
-     *
-     * Only for the nearest vehicle still without a time and the only live time before it. Farther apart than
-     * [EARLY_PREDICTION_MAX_GAP_SEC] they are two buses: 43 at 2947, 1.8 minutes without a position and the next at 19.9.
-     */
-    private fun earlyPredictionOfNearestVehicle(
-        approach: GttFleetAnalyzer.BusStopApproach,
-        lineKey: String,
-        approachingUpstream: List<GttFleetAnalyzer.BusStopApproach>,
-        coveredVehicleIds: Set<String>,
-        rows: List<StopArrival>,
-        nowSec: Long,
-    ): Int? {
-        // Only where the vehicle would otherwise get a row of its own
-        if (approach.isTrafficPaused || approach.remainingMeters > GPS_INJECT_MAX_METERS) return null
-        val nearest = approachingUpstream
-            .filter { GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId } !in coveredVehicleIds }
-            .minByOrNull { it.remainingMeters }
-        if (nearest !== approach) return null
-        val earlier = rows.withIndex().filter { (_, row) ->
-            row.lineCode.equals(lineKey, ignoreCase = true) && row.isRealtime && row.vehicleId == null &&
-                row.arrivalEpochSeconds - nowSec < approach.estimatedEtaSeconds
-        }
-        return earlier.singleOrNull()
-            ?.takeIf { (_, row) ->
-                (row.tripId == null || row.tripId == approach.bus.tripId) &&
-                    approach.estimatedEtaSeconds - (row.arrivalEpochSeconds - nowSec) <= EARLY_PREDICTION_MAX_GAP_SEC
-            }
-            ?.index
-    }
-
-    /**
-     * Halfway between the board and the GPS estimate. The bus passed in between: on average (four cases timed) the board
-     * was 4.7 minutes early, the GPS 2.1 late (one misses the bus), the middle 1.3 early.
-     */
-    private fun halfway(boardEpochSec: Long, approach: GttFleetAnalyzer.BusStopApproach, nowSec: Long): Long =
-        (boardEpochSec + nowSec + approach.estimatedEtaSeconds) / 2L
 
     /**
      * Reconciles raw stop arrivals from GTT Palina / MATO / TripUpdates with live GPS vehicle
@@ -201,6 +116,119 @@ internal object GttStopArrivalsReconciler {
             .groupBy { it.lineCode.trim().uppercase() }
             .mapValues { (_, list) -> list.map { it.headsign }.distinct() }
 
+        // Step 1: unified vehicle pool across allLivePool and liveVehicles, dropping readings older than POSITIONS_MAX_AGE_MS
+        val unifiedPool = buildUnifiedVehiclePool(
+            allLivePool = allLivePool,
+            liveVehicles = liveVehicles,
+            nowMillis = nowMillis,
+        )
+
+        // Step 2: preferred line direction, terminus, along-route distance floor and origin point
+        val prefGeometry = resolvePreferredLineGeometry(
+            stop = stop,
+            normPref = normPref,
+            routePatterns = routePatterns,
+            headsignsByLine = headsignsByLine,
+            isStopDirectionProven = isStopDirectionProven,
+        )
+
+        // Step 3: preferred line vehicles, served directions and per-vehicle stop approaches
+        val prefApproaches = buildPreferredLineApproaches(
+            stop = stop,
+            normPref = normPref,
+            routePatterns = routePatterns,
+            unifiedVehicles = unifiedPool.vehicles,
+            provenPrefDir = prefGeometry.provenPrefDir,
+            nowMillis = nowMillis,
+        )
+
+        // Step 4: city-wide reliable live index and HashMap of other-line contexts
+        val cityContexts = buildCityAndOtherLineContexts(
+            stop = stop,
+            normPref = normPref,
+            unifiedVehicles = unifiedPool.vehicles,
+            otherLinePatterns = otherLinePatterns,
+            headsignsByLine = headsignsByLine,
+            nowMillis = nowMillis,
+        )
+
+        // Step 5: order raw arrivals (linked first, then unlinked realtime, then scheduled)
+        val orderedRawArrivals = orderRawArrivals(rawArrivals)
+
+        // Step 6: reconcile each ordered raw arrival row into a single shared mutable state
+        val state = GttStopArrivalsReconciliationSteps.reconcileRawArrivalRows(
+            orderedRawArrivals = orderedRawArrivals,
+            stop = stop,
+            normPref = normPref,
+            routePatterns = routePatterns,
+            nowMillis = nowMillis,
+            nowSec = nowSec,
+            allLiveById = unifiedPool.byId,
+            prefGeometry = prefGeometry,
+            prefApproaches = prefApproaches,
+            otherLineContexts = cityContexts.otherLineContexts,
+        )
+
+        // Step 7: absorb or inject approaching reliable live buses on preferredLine
+        GttStopArrivalsReconciliationSteps.ensurePreferredApproachingVehiclesCovered(
+            stop = stop,
+            normPref = normPref,
+            routePatterns = routePatterns,
+            nowMillis = nowMillis,
+            nowSec = nowSec,
+            prefGeometry = prefGeometry,
+            prefApproaches = prefApproaches,
+            reliableLiveByLine = cityContexts.reliableLiveByLine,
+            state = state,
+        )
+
+        // Step 8: absorb or inject approaching reliable live buses on other lines
+        GttStopArrivalsReconciliationSteps.ensureOtherLinesApproachingVehiclesCovered(
+            stop = stop,
+            rawArrivals = rawArrivals,
+            nowMillis = nowMillis,
+            nowSec = nowSec,
+            otherLineContexts = cityContexts.otherLineContexts,
+            reliableLiveByLine = cityContexts.reliableLiveByLine,
+            state = state,
+        )
+
+        // Step 9: filter and deduplicate reconciled arrivals (passing state collections directly, no copies)
+        val dedupedAfterUnlinkedLive = GttStopArrivalsFiltering.filterAndDedupReconciledArrivals(
+            out = state.out,
+            normPref = normPref,
+            nowSec = nowSec,
+            stop = stop,
+            hasCityWideLiveFeed = cityContexts.hasCityWideLiveFeed,
+            detachedValidArrivals = state.detachedValidArrivals,
+            coveredVehicleIds = state.coveredVehicleIds,
+            prefLineVehicles = prefApproaches.prefLineVehicles,
+            prefOriginPoint = prefGeometry.prefOriginPoint,
+            terminusFloorSec = prefGeometry.terminusFloorSec,
+            approachingUpstream = prefApproaches.approachingUpstream,
+            prefRecentlyPassed = prefApproaches.prefRecentlyPassed,
+            otherLineContexts = cityContexts.otherLineContexts,
+            reliableLiveByLine = cityContexts.reliableLiveByLine,
+            isLineTracked = isLineTracked,
+        )
+
+        // Step 10: resolve shared-stop vehicle headsigns and replace generic direction labels
+        return resolveArrivalHeadsigns(
+            arrivals = dedupedAfterUnlinkedLive,
+            normPref = normPref,
+            routePatterns = routePatterns,
+            dirTerminus = prefGeometry.dirTerminus,
+            servedDirections = prefApproaches.servedDirections,
+            directionByVehicleId = prefApproaches.directionByVehicleId,
+            otherLineContexts = cityContexts.otherLineContexts,
+        )
+    }
+
+    private fun buildUnifiedVehiclePool(
+        allLivePool: List<BusVehicle>,
+        liveVehicles: List<BusVehicle>,
+        nowMillis: Long,
+    ): UnifiedVehiclePool {
         // Build a single unified fleet pool merging allLivePool + liveVehicles (keeping freshest entry per canonical ID)
         // so preferredLine and crossing lines ALWAYS reconcile against the exact same live GPS pool.
         val unifiedById = LinkedHashMap<String, BusVehicle>(allLivePool.size + liveVehicles.size)
@@ -223,8 +251,19 @@ internal object GttStopArrivalsReconciler {
         // timetable runs (24/12, stop 1949). The age is that of our reading, not of the vehicle's own GPS fix, so a
         // working feed with a few frozen vehicles is judged exactly as before.
         unifiedById.values.removeAll { nowMillis - it.fetchedAtMillis > POSITIONS_MAX_AGE_MS }
-        val unifiedPool = unifiedById.values.toList()
+        return UnifiedVehiclePool(
+            byId = unifiedById,
+            vehicles = unifiedById.values.toList(),
+        )
+    }
 
+    private fun resolvePreferredLineGeometry(
+        stop: TransitStop,
+        normPref: String,
+        routePatterns: List<RoutePattern>,
+        headsignsByLine: Map<String, List<String>>,
+        isStopDirectionProven: Boolean,
+    ): PreferredLineGeometry {
         val provenPrefDir = resolveStopDirectionOnLinePatterns(
             stop = stop,
             linePatterns = routePatterns,
@@ -255,8 +294,26 @@ internal object GttStopArrivalsReconciler {
         val prefOriginPoint = dirPattern?.stops?.firstOrNull()?.let { GeoPoint(it.lat, it.lon) }
             ?: dirPattern?.points?.firstOrNull()
 
+        return PreferredLineGeometry(
+            provenPrefDir = provenPrefDir,
+            resolvedPrefDir = resolvedPrefDir,
+            stopForPref = stopForPref,
+            dirTerminus = dirTerminus,
+            terminusFloorSec = terminusFloorSec,
+            prefOriginPoint = prefOriginPoint,
+        )
+    }
+
+    private fun buildPreferredLineApproaches(
+        stop: TransitStop,
+        normPref: String,
+        routePatterns: List<RoutePattern>,
+        unifiedVehicles: List<BusVehicle>,
+        provenPrefDir: Int?,
+        nowMillis: Long,
+    ): PreferredLineApproaches {
         val prefLineVehicles = GttFleetAnalyzer.filterOutConfirmedMatoPhantoms(
-            vehicles = unifiedPool.filter {
+            vehicles = unifiedVehicles.filter {
                 it.lineCode.equals(normPref, ignoreCase = true) ||
                     GttIdentifiers.normalizeGttLineCode(it.rawRouteId).equals(normPref, ignoreCase = true)
             },
@@ -286,9 +343,26 @@ internal object GttStopArrivalsReconciler {
         val prefRecentlyPassed = approachByVehicleId.values
             .filter { it.alreadyPassed && it.remainingMeters in -950.0..-75.0 }
 
-        val allLiveById = unifiedById
+        return PreferredLineApproaches(
+            prefLineVehicles = prefLineVehicles,
+            servedDirections = servedDirections,
+            approachByVehicleId = approachByVehicleId,
+            directionByVehicleId = directionByVehicleId,
+            approachingUpstream = approachingUpstream,
+            prefRecentlyPassed = prefRecentlyPassed,
+        )
+    }
+
+    private fun buildCityAndOtherLineContexts(
+        stop: TransitStop,
+        normPref: String,
+        unifiedVehicles: List<BusVehicle>,
+        otherLinePatterns: Map<String, List<RoutePattern>>,
+        headsignsByLine: Map<String, List<String>>,
+        nowMillis: Long,
+    ): CityAndOtherLineContexts {
         val reliableLiveByLine = HashMap<String, MutableList<BusVehicle>>()
-        for (bus in unifiedPool) {
+        for (bus in unifiedVehicles) {
             val h = GttFleetAnalyzer.assess(bus, emptyList(), nowMillis)
             if (h.isInDepot || h.isStaleGps) continue
             val primaryKey = bus.lineCode.trim().uppercase()
@@ -300,8 +374,7 @@ internal object GttStopArrivalsReconciler {
                 reliableLiveByLine.getOrPut(rawNorm) { ArrayList() }.add(bus)
             }
         }
-        val hasCityWideLiveFeed = unifiedPool.size >= 25
-
+        val hasCityWideLiveFeed = unifiedVehicles.size >= 25
         val otherLineContexts = GttStopArrivalsOtherLineContexts.buildOtherLineContexts(
             stop = stop,
             normPref = normPref,
@@ -310,472 +383,87 @@ internal object GttStopArrivalsReconciler {
             headsignsByLine = headsignsByLine,
             reliableLiveByLine = reliableLiveByLine,
         )
+        return CityAndOtherLineContexts(
+            reliableLiveByLine = reliableLiveByLine,
+            hasCityWideLiveFeed = hasCityWideLiveFeed,
+            otherLineContexts = otherLineContexts,
+        )
+    }
 
-        // Process already-linked arrivals first, then unlinked realtime arrivals, then scheduled slots
-        val orderedRawArrivals = rawArrivals.sortedWith(
+    // Process already-linked arrivals first, then unlinked realtime arrivals, then scheduled slots
+    private fun orderRawArrivals(rawArrivals: List<StopArrival>): List<StopArrival> =
+        rawArrivals.sortedWith(
             compareByDescending<StopArrival> { !it.vehicleId.isNullOrBlank() }
                 .thenByDescending { it.isRealtime }
                 .thenBy { it.arrivalEpochSeconds },
         )
 
-        val coveredVehicleIds = HashSet<String>()
-        val detachedValidArrivals = HashSet<StopArrival>()
-        val out = mutableListOf<StopArrival>()
-
-        for (arr in orderedRawArrivals) {
-            val lineKey = arr.lineCode.trim().uppercase()
-            val isPref = lineKey.equals(normPref, ignoreCase = true)
-            val vid = GttIdentifiers.canonicalFleetId(arr.vehicleId).ifBlank { null }
-            val feedEtaSec = arr.arrivalEpochSeconds - nowSec
-
-            if (isPref && vid != null) {
-                val approach = approachByVehicleId[vid]
-                if (approach != null) {
-                    if (approach.alreadyPassed) {
-                        if (feedEtaSec <= 15L * 60L) {
-                            continue
-                        } else {
-                            out.add(
-                                arr.copy(
-                                    isRealtime = false,
-                                    vehicleId = null,
-                                    sourceLabel = "Orario",
-                                ),
-                            )
-                            continue
-                        }
-                    } else {
-                        val gpsEtaSec = approach.estimatedEtaSeconds
-                        val maxToleranceSec = maxOf(300L, (gpsEtaSec * 0.65).toLong())
-                        val wildlyWrongFeed = abs(feedEtaSec - gpsEtaSec) > maxToleranceSec
-                        val nearStopButFeedHuge = approach.remainingMeters <= 1_400.0 && feedEtaSec > gpsEtaSec + 240L
-                        coveredVehicleIds.add(vid)
-                        if (wildlyWrongFeed || nearStopButFeedHuge) {
-                            out.add(
-                                arr.copy(
-                                    arrivalEpochSeconds = nowSec + gpsEtaSec,
-                                    isRealtime = true,
-                                    vehicleId = vid,
-                                    headsign = arr.headsign.takeUnless { it.startsWith("Linea ", true) }
-                                        ?: dirTerminus
-                                        ?: arr.headsign,
-                                    sourceLabel = "GPS Live",
-                                ),
-                            )
-                        } else {
-                            out.add(arr)
-                        }
-                        continue
-                    }
-                } else {
-                    val knownBus = prefLineVehicles.firstOrNull {
-                        GttIdentifiers.canonicalFleetId(it.vehicleId) == vid
-                    } ?: allLiveById[vid]
-                    if (knownBus != null) {
-                        when (
-                            GttStopArrivalsMatching.classifyLinkedVehicleForStop(
-                                bus = knownBus,
-                                expectedLine = normPref,
-                                stop = GttStopArrivalsMatching.servedDirectionOf(knownBus, servedDirections, routePatterns)
-                                    ?.let { stop.copy(directionId = it) }
-                                    ?: stopForPref,
-                                patterns = routePatterns,
-                                originPoint = prefOriginPoint,
-                                nowMillis = nowMillis,
-                            )
-                        ) {
-                            GttStopArrivalsMatching.LinkedVehicleVerdict.DEFINITELY_INVALID -> {
-                                if (feedEtaSec <= 12L * 60L) {
-                                    continue
-                                } else {
-                                    out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                                    continue
-                                }
-                            }
-                            GttStopArrivalsMatching.LinkedVehicleVerdict.DETACH_VEHICLE_ONLY -> {
-                                val detached = arr.copy(vehicleId = null)
-                                detachedValidArrivals.add(detached)
-                                out.add(detached)
-                                continue
-                            }
-                            GttStopArrivalsMatching.LinkedVehicleVerdict.VALID -> Unit
-                        }
-                    }
-                }
-            } else if (!isPref) {
-                val otherCtx = otherLineContexts[lineKey]
-                if (vid != null) {
-                    val otherApproach = otherCtx?.approachByVehId?.get(vid)
-                    if (otherCtx != null && otherApproach != null) {
-                        if (otherApproach.alreadyPassed) {
-                            if (feedEtaSec <= 15L * 60L) {
-                                continue
-                            } else {
-                                out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                                continue
-                            }
-                        } else {
-                            val gpsEtaSec = otherApproach.estimatedEtaSeconds
-                            val maxToleranceSec = maxOf(300L, (gpsEtaSec * 0.65).toLong())
-                            val wildlyWrongFeed = abs(feedEtaSec - gpsEtaSec) > maxToleranceSec
-                            val nearStopButFeedHuge = otherApproach.remainingMeters <= 1_400.0 && feedEtaSec > gpsEtaSec + 240L
-                            coveredVehicleIds.add(vid)
-                            if (wildlyWrongFeed || nearStopButFeedHuge) {
-                                out.add(
-                                    arr.copy(
-                                        arrivalEpochSeconds = nowSec + gpsEtaSec,
-                                        isRealtime = true,
-                                        vehicleId = vid,
-                                        headsign = arr.headsign.takeUnless { it.startsWith("Linea ", true) }
-                                            ?: otherCtx.terminusName
-                                            ?: arr.headsign,
-                                        sourceLabel = "GPS Live",
-                                    ),
-                                )
-                            } else {
-                                out.add(arr)
-                            }
-                            continue
-                        }
-                    } else if (otherCtx != null) {
-                        val knownOther = allLiveById[vid]
-                        if (knownOther != null) {
-                            when (
-                                GttStopArrivalsMatching.classifyLinkedVehicleForStop(
-                                    bus = knownOther,
-                                    expectedLine = lineKey,
-                                    stop = GttStopArrivalsMatching
-                                        .servedDirectionOf(knownOther, otherCtx.servedDirections, otherCtx.patterns)
-                                        ?.let { stop.copy(directionId = it) }
-                                        ?: stop,
-                                    patterns = otherCtx.patterns,
-                                    originPoint = otherCtx.originPoint,
-                                    nowMillis = nowMillis,
-                                )
-                            ) {
-                                GttStopArrivalsMatching.LinkedVehicleVerdict.DEFINITELY_INVALID -> {
-                                    if (feedEtaSec <= 12L * 60L) {
-                                        continue
-                                    } else {
-                                        out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                                        continue
-                                    }
-                                }
-                                GttStopArrivalsMatching.LinkedVehicleVerdict.DETACH_VEHICLE_ONLY -> {
-                                    val detached = arr.copy(vehicleId = null)
-                                    detachedValidArrivals.add(detached)
-                                    out.add(detached)
-                                    continue
-                                }
-                                GttStopArrivalsMatching.LinkedVehicleVerdict.VALID -> Unit
-                            }
-                        }
-                    } else if (arr.isRealtime) {
-                        val otherBus = allLiveById[vid]
-                        if (otherBus != null) {
-                            val distM = haversineMeters(
-                                otherBus.latitude,
-                                otherBus.longitude,
-                                stop.lat,
-                                stop.lon,
-                            )
-                            val bearing = otherBus.bearing
-                            val toStop = initialBearingDeg(
-                                otherBus.latitude,
-                                otherBus.longitude,
-                                stop.lat,
-                                stop.lon,
-                            )
-                            val angleDiff = bearing?.let {
-                                GttFleetGeometry.angleDiffDeg(it.toDouble(), toStop)
-                            }
-                            if (distM <= 260.0 && (angleDiff == null || angleDiff <= 80.0) && feedEtaSec > 8L * 60L) {
-                                val fixedSec = ((distM / 4.8).toLong()).coerceIn(20L, 90L)
-                                out.add(arr.copy(arrivalEpochSeconds = nowSec + fixedSec, sourceLabel = "GPS Live"))
-                                continue
-                            }
-                            if (distM >= 450.0 && angleDiff != null && angleDiff >= 135.0 && feedEtaSec <= 120L) {
-                                continue
-                            }
-                        }
-                    }
-                } else if (arr.isRealtime && otherCtx != null && otherCtx.approachingUpstream.isNotEmpty()) {
-                    val bestMatch = otherCtx.approachingUpstream
-                        .filter {
-                            val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
-                            cid !in coveredVehicleIds
-                        }
-                        .minWithOrNull(closestTo(feedEtaSec))
-                    if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch)) {
-                        val cid = GttIdentifiers.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
-                        coveredVehicleIds.add(cid)
-                        out.add(
-                            arr.copy(
-                                vehicleId = bestMatch.bus.vehicleId,
-                                tripId = arr.tripId ?: bestMatch.bus.tripId,
-                            ),
-                        )
-                        continue
-                    }
-                }
-            }
-
-            if (isPref && vid == null && arr.isRealtime && approachingUpstream.isNotEmpty()) {
-                val bestMatch = approachingUpstream
-                    .filter {
-                        val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
-                        cid !in coveredVehicleIds
-                    }
-                    .minWithOrNull(closestTo(feedEtaSec))
-                if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch)) {
-                    val cid = GttIdentifiers.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
-                    coveredVehicleIds.add(cid)
-                    out.add(arr.copy(vehicleId = bestMatch.bus.vehicleId, tripId = arr.tripId ?: bestMatch.bus.tripId))
-                    continue
-                }
-            }
-
-            out.add(arr)
-        }
-
-        // Always ensure EVERY approaching reliable live bus on preferredLine is represented
-        for (approach in approachingUpstream) {
-            val cid = GttIdentifiers.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
-            if (cid in coveredVehicleIds) continue
-            val vehicleDirection = directionByVehicleId[cid] ?: resolvedPrefDir
-            if (isWaitingAtOrigin(approach, stop.copy(directionId = vehicleDirection), routePatterns, nowMillis)) continue
-            val vehicleTerminus = dirTerminus
-                ?: routePatterns.firstOrNull { it.directionId == vehicleDirection }?.terminusName()
-            val existingCloseIdx = out.withIndex()
-                .filter { (_, existing) ->
-                    if (!existing.lineCode.equals(normPref, ignoreCase = true) || existing.vehicleId != null) {
-                        return@filter false
-                    }
-                    val existingEta = existing.arrivalEpochSeconds - nowSec
-                    val delta = approach.estimatedEtaSeconds - existingEta
-                    if (existing.isRealtime) {
-                        GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(existingEta, approach)
-                    } else {
-                        delta in -240L..540L
-                    }
-                }
-                .minByOrNull { (_, existing) ->
-                    abs((existing.arrivalEpochSeconds - nowSec) - approach.estimatedEtaSeconds)
-                }
-                ?.index
-
-            // The board follows the same vehicle, so its time is kept and only the vehicle is added.
-            val ownPredictionIdx = if (existingCloseIdx == null) {
-                livePredictionOfOnlyVehicle(approach, normPref, reliableLiveByLine[normPref], out, nowSec)
+    private fun withHeadsignOfItsVehicle(
+        boardRow: StopArrival,
+        normPref: String,
+        routePatterns: List<RoutePattern>,
+        servedDirections: List<Int>,
+        directionByVehicleId: Map<String, Int>,
+        otherLineContexts: Map<String, GttStopArrivalsMatching.OtherLineContext>,
+    ): StopArrival {
+        val otherHeadsign = boardRow.otherPossibleHeadsign
+        val row = boardRow.copy(otherPossibleHeadsign = null)
+        val lineKey = row.lineCode.trim().uppercase()
+        val isPref = lineKey.equals(normPref, ignoreCase = true)
+        val otherCtx = otherLineContexts[lineKey]
+        val served = if (isPref) servedDirections else otherCtx?.servedDirections.orEmpty()
+        if (served.size < 2) return row
+        val vehicleId = GttIdentifiers.canonicalFleetId(row.vehicleId)
+        val patterns = if (isPref) routePatterns else otherCtx?.patterns.orEmpty()
+        val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId)
+            // No vehicle to follow. A live time GTT gives for both destinations keeps both: every way of choosing one
+            // was wrong too often (measured on real passages, see "Fermata servita nei due versi" in DATA_SOURCES.md)
+            ?: return if (otherHeadsign != null) {
+                row.copy(headsign = eitherDestination(row.headsign, otherHeadsign), otherPossibleHeadsign = otherHeadsign)
             } else {
-                null
-            }
-            val earlyPredictionIdx = if (existingCloseIdx == null && ownPredictionIdx == null) {
-                earlyPredictionOfNearestVehicle(approach, normPref, approachingUpstream, coveredVehicleIds, out, nowSec)
-            } else {
-                null
-            }
-            if (existingCloseIdx != null) {
-                val existing = out[existingCloseIdx]
-                val existingEta = existing.arrivalEpochSeconds - nowSec
-                val shouldUpdateEta = !existing.isRealtime || approach.gapSeconds(existingEta) > 180L
-                out[existingCloseIdx] = existing.copy(
-                    arrivalEpochSeconds = if (shouldUpdateEta) nowSec + approach.estimatedEtaSeconds else existing.arrivalEpochSeconds,
-                    isRealtime = true,
-                    vehicleId = approach.bus.vehicleId,
-                    tripId = existing.tripId ?: approach.bus.tripId,
-                    headsign = existing.headsign.takeUnless { it.startsWith("Linea ", true) }
-                        ?: vehicleTerminus
-                        ?: existing.headsign,
-                    sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
+                row.copy(
+                    directionAtSharedStop = GttStopArrivalsMatching.directionsNamedBy(row.headsign, patterns).singleOrNull(),
                 )
-                coveredVehicleIds.add(cid)
-            } else if (earlyPredictionIdx != null) {
-                val existing = out[earlyPredictionIdx]
-                out[earlyPredictionIdx] = existing.copy(
-                    arrivalEpochSeconds = halfway(existing.arrivalEpochSeconds, approach, nowSec),
-                    vehicleId = approach.bus.vehicleId,
-                    tripId = existing.tripId ?: approach.bus.tripId,
-                    sourceLabel = "GPS Live",
-                )
-                coveredVehicleIds.add(cid)
-            } else if (ownPredictionIdx != null) {
-                val existing = out[ownPredictionIdx]
-                out[ownPredictionIdx] = existing.copy(
-                    vehicleId = approach.bus.vehicleId,
-                    tripId = existing.tripId ?: approach.bus.tripId,
-                )
-                coveredVehicleIds.add(cid)
-            } else if (!approach.isTrafficPaused && approach.remainingMeters in GPS_INJECT_MIN_METERS..GPS_INJECT_MAX_METERS) {
-                out.add(
-                    StopArrival(
-                        lineCode = normPref,
-                        headsign = vehicleTerminus ?: "Linea $normPref",
-                        arrivalEpochSeconds = nowSec + approach.estimatedEtaSeconds,
-                        isRealtime = true,
-                        delaySeconds = approach.bus.delaySeconds,
-                        vehicleId = approach.bus.vehicleId,
-                        tripId = approach.bus.tripId,
-                        sourceLabel = "GPS Live",
-                    ),
-                )
-                coveredVehicleIds.add(cid)
             }
-        }
-
-        // For OTHER lines with resolved route geometry, apply the EXACT SAME absorption & approaching-bus
-        // live injection rules so switching active lines NEVER causes GPS icons or live arrivals to vanish.
-        val rawLinesPresent = rawArrivals.map { it.lineCode.trim().uppercase() }.toHashSet()
-        for ((lineKey, otherCtx) in otherLineContexts) {
-            val lineServedAtStop = lineKey in rawLinesPresent
-            for (approach in otherCtx.approachingUpstream) {
-                val cid = GttIdentifiers.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
-                if (cid in coveredVehicleIds) continue
-                val vehicleDirection = otherCtx.directionByVehId[cid] ?: continue
-                if (isWaitingAtOrigin(approach, stop.copy(directionId = vehicleDirection), otherCtx.patterns, nowMillis)) continue
-                val vehicleTerminus = otherCtx.terminusName
-                    ?: otherCtx.patterns.firstOrNull { it.directionId == vehicleDirection }?.terminusName()
-                val existingCloseIdx = out.withIndex()
-                    .filter { (_, existing) ->
-                        if (!existing.lineCode.equals(lineKey, ignoreCase = true) || existing.vehicleId != null) {
-                            return@filter false
-                        }
-                        val existingEta = existing.arrivalEpochSeconds - nowSec
-                        val delta = approach.estimatedEtaSeconds - existingEta
-                        if (existing.isRealtime) {
-                            GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(existingEta, approach)
-                        } else {
-                            delta in -240L..540L
-                        }
-                    }
-                    .minByOrNull { (_, existing) ->
-                        abs((existing.arrivalEpochSeconds - nowSec) - approach.estimatedEtaSeconds)
-                    }
-                    ?.index
-                // The board follows the same vehicle, so its time is kept and only the vehicle is added.
-                val ownPredictionIdx = if (existingCloseIdx == null) {
-                    livePredictionOfOnlyVehicle(approach, lineKey, reliableLiveByLine[lineKey], out, nowSec)
-                } else {
-                    null
-                }
-                val earlyPredictionIdx = if (existingCloseIdx == null && ownPredictionIdx == null) {
-                    earlyPredictionOfNearestVehicle(approach, lineKey, otherCtx.approachingUpstream, coveredVehicleIds, out, nowSec)
-                } else {
-                    null
-                }
-                if (existingCloseIdx != null) {
-                    val existing = out[existingCloseIdx]
-                    val existingEta = existing.arrivalEpochSeconds - nowSec
-                    val shouldUpdateEta = !existing.isRealtime || approach.gapSeconds(existingEta) > 180L
-                    out[existingCloseIdx] = existing.copy(
-                        arrivalEpochSeconds = if (shouldUpdateEta) nowSec + approach.estimatedEtaSeconds else existing.arrivalEpochSeconds,
-                        isRealtime = true,
-                        vehicleId = approach.bus.vehicleId,
-                        tripId = existing.tripId ?: approach.bus.tripId,
-                        headsign = existing.headsign.takeUnless { it.startsWith("Linea ", true) }
-                            ?: vehicleTerminus
-                            ?: existing.headsign,
-                        sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
-                    )
-                    coveredVehicleIds.add(cid)
-                } else if (earlyPredictionIdx != null) {
-                    val existing = out[earlyPredictionIdx]
-                    out[earlyPredictionIdx] = existing.copy(
-                        arrivalEpochSeconds = halfway(existing.arrivalEpochSeconds, approach, nowSec),
-                        vehicleId = approach.bus.vehicleId,
-                        tripId = existing.tripId ?: approach.bus.tripId,
-                        sourceLabel = "GPS Live",
-                    )
-                    coveredVehicleIds.add(cid)
-                } else if (ownPredictionIdx != null) {
-                    val existing = out[ownPredictionIdx]
-                    out[ownPredictionIdx] = existing.copy(
-                        vehicleId = approach.bus.vehicleId,
-                        tripId = existing.tripId ?: approach.bus.tripId,
-                    )
-                    coveredVehicleIds.add(cid)
-                } else if (lineServedAtStop && !approach.isTrafficPaused && approach.remainingMeters in GPS_INJECT_MIN_METERS..GPS_INJECT_MAX_METERS) {
-                    out.add(
-                        StopArrival(
-                            lineCode = lineKey,
-                            headsign = vehicleTerminus ?: "Linea $lineKey",
-                            arrivalEpochSeconds = nowSec + approach.estimatedEtaSeconds,
-                            isRealtime = true,
-                            delaySeconds = approach.bus.delaySeconds,
-                            vehicleId = approach.bus.vehicleId,
-                            tripId = approach.bus.tripId,
-                            sourceLabel = "GPS Live",
-                        ),
-                    )
-                    coveredVehicleIds.add(cid)
-                }
-            }
-        }
-
-        fun withHeadsignOfItsVehicle(boardRow: StopArrival): StopArrival {
-            val otherHeadsign = boardRow.otherPossibleHeadsign
-            val row = boardRow.copy(otherPossibleHeadsign = null)
-            val lineKey = row.lineCode.trim().uppercase()
-            val isPref = lineKey.equals(normPref, ignoreCase = true)
-            val otherCtx = otherLineContexts[lineKey]
-            val served = if (isPref) servedDirections else otherCtx?.servedDirections.orEmpty()
-            if (served.size < 2) return row
-            val vehicleId = GttIdentifiers.canonicalFleetId(row.vehicleId)
-            val patterns = if (isPref) routePatterns else otherCtx?.patterns.orEmpty()
-            val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId)
-                // No vehicle to follow. A live time GTT gives for both destinations keeps both: every way of choosing one
-                // was wrong too often (measured on real passages, see "Fermata servita nei due versi" in DATA_SOURCES.md)
-                ?: return if (otherHeadsign != null) {
-                    row.copy(headsign = eitherDestination(row.headsign, otherHeadsign), otherPossibleHeadsign = otherHeadsign)
-                } else {
-                    row.copy(
-                        directionAtSharedStop = GttStopArrivalsMatching.directionsNamedBy(row.headsign, patterns).singleOrNull(),
-                    )
-                }
-            // GTT's own name for that way when the board gives it ("Moncalieri"), as on the other rows of the line
-            val boardHeadsign = listOfNotNull(row.headsign, otherHeadsign)
-                .firstOrNull { direction in GttStopArrivalsMatching.directionsNamedBy(it, patterns) } ?: row.headsign
-            return row.copy(
-                headsign = GttStopArrivalsMatching.headsignOfVehicle(boardHeadsign, direction, patterns),
-                directionAtSharedStop = direction,
-            )
-        }
-
-        val hasPrefLiveTelemetry = prefLineVehicles.isNotEmpty() && terminusFloorSec != null
-        val dedupedAfterUnlinkedLive = GttStopArrivalsFiltering.filterAndDedupReconciledArrivals(
-            out = out,
-            normPref = normPref,
-            nowSec = nowSec,
-            stop = stop,
-            hasCityWideLiveFeed = hasCityWideLiveFeed,
-            detachedValidArrivals = detachedValidArrivals,
-            coveredVehicleIds = coveredVehicleIds,
-            prefLineVehicles = prefLineVehicles,
-            prefOriginPoint = prefOriginPoint,
-            terminusFloorSec = terminusFloorSec,
-            approachingUpstream = approachingUpstream,
-            prefRecentlyPassed = prefRecentlyPassed,
-            otherLineContexts = otherLineContexts,
-            reliableLiveByLine = reliableLiveByLine,
-            isLineTracked = isLineTracked,
+        // GTT's own name for that way when the board gives it ("Moncalieri"), as on the other rows of the line
+        val boardHeadsign = listOfNotNull(row.headsign, otherHeadsign)
+            .firstOrNull { direction in GttStopArrivalsMatching.directionsNamedBy(it, patterns) } ?: row.headsign
+        return row.copy(
+            headsign = GttStopArrivalsMatching.headsignOfVehicle(boardHeadsign, direction, patterns),
+            directionAtSharedStop = direction,
         )
+    }
 
-        return dedupedAfterUnlinkedLive.map { row ->
-            val arr = withHeadsignOfItsVehicle(row)
-            if (!isGenericDirectionLabel(arr.headsign)) {
-                arr
+    private fun resolveArrivalHeadsigns(
+        arrivals: List<StopArrival>,
+        normPref: String,
+        routePatterns: List<RoutePattern>,
+        dirTerminus: String?,
+        servedDirections: List<Int>,
+        directionByVehicleId: Map<String, Int>,
+        otherLineContexts: Map<String, GttStopArrivalsMatching.OtherLineContext>,
+    ): List<StopArrival> = arrivals.map { row ->
+        val arr = withHeadsignOfItsVehicle(
+            boardRow = row,
+            normPref = normPref,
+            routePatterns = routePatterns,
+            servedDirections = servedDirections,
+            directionByVehicleId = directionByVehicleId,
+            otherLineContexts = otherLineContexts,
+        )
+        if (!isGenericDirectionLabel(arr.headsign)) {
+            arr
+        } else {
+            val lineKey = arr.lineCode.trim().uppercase()
+            val exactTerminus = if (lineKey.equals(normPref, ignoreCase = true)) {
+                dirTerminus
             } else {
-                val lineKey = arr.lineCode.trim().uppercase()
-                val exactTerminus = if (lineKey.equals(normPref, ignoreCase = true)) {
-                    dirTerminus
-                } else {
-                    otherLineContexts[lineKey]?.terminusName
-                }
-                if (!exactTerminus.isNullOrBlank() && !isGenericDirectionLabel(exactTerminus)) {
-                    arr.copy(headsign = exactTerminus)
-                } else {
-                    arr
-                }
+                otherLineContexts[lineKey]?.terminusName
+            }
+            if (!exactTerminus.isNullOrBlank() && !isGenericDirectionLabel(exactTerminus)) {
+                arr.copy(headsign = exactTerminus)
+            } else {
+                arr
             }
         }
     }
