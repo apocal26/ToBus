@@ -1,10 +1,10 @@
 package com.tobus.data.model.transit
 
 import androidx.compose.runtime.Immutable
+import com.tobus.core.isTramFleetNumber
 import com.tobus.core.isTurinMetroLine
 import com.tobus.core.isTurinTramLine
 import com.tobus.core.tr
-import com.tobus.data.model.fleet.GttFleetAnalyzer
 
 @Immutable
 data class GeoPoint(
@@ -184,7 +184,7 @@ data class BusVehicle(
      * True when this vehicle operates on a Turin GTT tramway line or carries a tram fleet serial.
      */
     fun isTram(): Boolean =
-        isTurinTramLine(lineCode) || GttFleetAnalyzer.isTramFleetNumber(label)
+        isTurinTramLine(lineCode) || isTramFleetNumber(label)
 }
 
 @Immutable

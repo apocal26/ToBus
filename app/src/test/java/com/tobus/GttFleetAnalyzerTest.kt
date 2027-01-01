@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.core.isTramFleetNumber
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.servicealerts.AlertTimeRange
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
@@ -826,13 +827,13 @@ class GttFleetAnalyzerTest {
         assertEquals(TransitLineMode.METRO, transitLineMode("M1"))
         assertEquals(ToBusIcons.Subway, ToBusIcons.vehicleForLine("METRO"))
 
-        assertTrue(GttFleetAnalyzer.isTramFleetNumber("2815"))
-        assertTrue(GttFleetAnalyzer.isTramFleetNumber("2902"))
-        assertTrue(GttFleetAnalyzer.isTramFleetNumber("5012"))
-        assertTrue(GttFleetAnalyzer.isTramFleetNumber("6033"))
-        assertTrue(GttFleetAnalyzer.isTramFleetNumber("8040"))
-        assertFalse(GttFleetAnalyzer.isTramFleetNumber("2415"))
-        assertFalse(GttFleetAnalyzer.isTramFleetNumber("9065"))
+        assertTrue(isTramFleetNumber("2815"))
+        assertTrue(isTramFleetNumber("2902"))
+        assertTrue(isTramFleetNumber("5012"))
+        assertTrue(isTramFleetNumber("6033"))
+        assertTrue(isTramFleetNumber("8040"))
+        assertFalse(isTramFleetNumber("2415"))
+        assertFalse(isTramFleetNumber("9065"))
 
         val tramOnLine4 = sampleBus("6021", 45.063, 7.677, 1_700_000_000L).copy(lineCode = "4")
         assertTrue(tramOnLine4.isTram())
