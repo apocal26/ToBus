@@ -322,88 +322,14 @@ internal fun SelectedBusInspectorCard(
 
             // Optional inline accessibility note toggled by tapping the wheelchair badge
             if (wheelchairAccess != null) {
-                val isAccessible = wheelchairAccess == GttFleetAccessibility.VehicleWheelchairAccess.ACCESSIBLE
-                val isTramVehicle = bus.isTram()
-                val accessExplanation = if (isAccessible) {
-                    if (isTramVehicle) {
-                        tr(
-                            "Tram a pianale ribassato, accessibile in sedia a rotelle (soggetto a funzionalità pedana)",
-                            "Low-floor tram, wheelchair accessible (subject to ramp availability)",
-                        )
-                    } else {
-                        tr(
-                            "Bus a pianale ribassato, accessibile in sedia a rotelle (soggetto a funzionalità pedana)",
-                            "Low-floor bus, wheelchair accessible (subject to ramp availability)",
-                        )
-                    }
-                } else {
-                    tr(
-                        "Tram a pianale alto con gradini, non accessibile in sedia a rotelle",
-                        "High-floor tram with steps, not wheelchair accessible",
-                    )
-                }
-                val noteCaptionBg = when {
-                    isHistoricCard -> historicPillBg
-                    isExpressive -> colorScheme.surfaceContainerHigh
-                    else -> Color(0x14FFFFFF)
-                }
-                val noteCaptionBorder = when {
-                    isHistoricCard -> historicActionBorderActive.copy(alpha = 0.42f)
-                    isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    else -> Color.White.copy(alpha = 0.14f)
-                }
-                val noteCaptionTextColor = when {
-                    isHistoricCard -> historicSubtitleInk
-                    isExpressive -> colorScheme.onSurfaceVariant
-                    else -> TextSubtitle
-                }
-                AnimatedVisibility(
-                    visible = showWheelchairNote,
-                    enter = when {
-                        isReducedMotion -> fadeIn(tween(80))
-                        !drawContainerSurface -> fadeIn(tween(190, delayMillis = 55, easing = FastOutSlowInEasing)) +
-                            slideInVertically(
-                                animationSpec = if (isExpressive) {
-                                    ExpressiveMotion.fastSpatial()
-                                } else {
-                                    spring(dampingRatio = 0.84f, stiffness = 420f)
-                                },
-                                initialOffsetY = { -it / 4 },
-                            )
-                        else -> fadeIn(tween(180, delayMillis = 40, easing = FastOutSlowInEasing)) +
-                            expandVertically(
-                                animationSpec = if (isExpressive) {
-                                    ExpressiveMotion.fastSpatial()
-                                } else {
-                                    spring(dampingRatio = 0.84f, stiffness = 400f)
-                                },
-                            )
-                    },
-                    exit = when {
-                        isReducedMotion -> fadeOut(tween(80))
-                        !drawContainerSurface -> fadeOut(tween(95, easing = FastOutSlowInEasing))
-                        else -> fadeOut(tween(110, easing = FastOutSlowInEasing)) +
-                            shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing))
-                    },
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .background(noteCaptionBg, RoundedCornerShape(12.dp))
-                            .border(0.8.dp, noteCaptionBorder, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
-                    ) {
-                        Text(
-                            text = accessExplanation,
-                            style = MaterialTheme.typography.labelSmall.copy(lineHeight = 15.sp),
-                            color = noteCaptionTextColor,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("bus_wheelchair_detail_text"),
-                        )
-                    }
-                }
+                VehicleCardWheelchairNote(
+                    bus = bus,
+                    wheelchairAccess = wheelchairAccess,
+                    values = values,
+                    isReducedMotion = isReducedMotion,
+                    drawContainerSurface = drawContainerSurface,
+                    showWheelchairNote = showWheelchairNote,
+                )
             }
 
             // Vintage perforated paper ticket stub for historic Turin trams (ATTS/GTT & series 2800-2902)
