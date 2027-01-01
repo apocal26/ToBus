@@ -3,6 +3,7 @@ package com.tobus.data.arrivals
 import android.util.Log
 import com.tobus.core.MinimalJsonParser
 import com.tobus.core.awaitResponse
+import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.core.isTurinMetroLine
@@ -34,9 +35,6 @@ internal object GttStopArrivalsParser {
 
     private const val TAG = "GttStopArrivalsParser"
     const val STOP_ARRIVAL_HORIZON_SEC = 50L * 60L
-
-    /** Label of runs read from GTT's own timetable (stop board or static GTFS): always an estimate, never live. */
-    const val GTT_TIMETABLE_LABEL = "Orario GTT"
 
     // Limits of [timetableRunsAlreadyLive]; the lateness is the one deduplicateArrivals already used.
     private const val CLOSE_RUNS_SEC = 12L * 60L

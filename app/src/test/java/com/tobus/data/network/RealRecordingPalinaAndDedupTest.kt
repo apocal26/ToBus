@@ -1,6 +1,7 @@
 package com.tobus.data.network
 
 import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import java.util.Calendar
 import java.util.TimeZone
 import org.json.JSONObject
@@ -68,14 +69,14 @@ class RealRecordingPalinaAndDedupTest {
                 cal.get(Calendar.MINUTE) == 22
         }
         assertNotNull("Expected '09:22G' to parse as scheduled (Stimato) arrival at 09:22 Europe/Rome", sched0922)
-        assertEquals(GttStopArrivalsParser.GTT_TIMETABLE_LABEL, sched0922!!.sourceLabel)
+        assertEquals(GTT_TIMETABLE_LABEL, sched0922!!.sourceLabel)
 
         // 2. Extraurban stop 10469 (Bacino E, no GPS)
         val b10469 = fixture.getJSONObject("extraurban_10469")
         val parsed10469 = GttStopArrivalsParser.parseGttPalinaJson(b10469.getString("body"), b10469.getLong("t") * 1000L)
         assertTrue("Extraurban stop 10469 must emit scheduled rows without crashing", parsed10469.isNotEmpty())
         assertFalse("Extraurban stop 10469 without PassaggiRT must remain scheduled", parsed10469.any { it.isRealtime })
-        assertTrue(parsed10469.all { it.sourceLabel == GttStopArrivalsParser.GTT_TIMETABLE_LABEL })
+        assertTrue(parsed10469.all { it.sourceLabel == GTT_TIMETABLE_LABEL })
 
         // 3. Empty board 14732 (`[{"PassaggiRT":[],"PassaggiPR":[]}]`)
         val b14732 = fixture.getJSONObject("empty_14732")

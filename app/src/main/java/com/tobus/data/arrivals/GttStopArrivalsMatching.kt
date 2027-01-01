@@ -6,6 +6,7 @@ import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.ScheduledStopDeparture
+import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.shortTurinPlaceName
@@ -786,7 +787,7 @@ internal object GttStopArrivalsMatching {
                 // line that never publishes positions (see LiveTrackedLines). Only GTT's own timetable for
                 // today is trusted here; the arrival stays an estimate and is never shown as live.
                 val isRunOfUntrackedLine = !arr.isRealtime &&
-                    arr.sourceLabel == GttStopArrivalsParser.GTT_TIMETABLE_LABEL &&
+                    arr.sourceLabel == GTT_TIMETABLE_LABEL &&
                     !isLineTracked(lineKey)
                 if (!isRunOfUntrackedLine) return@filter false
             }

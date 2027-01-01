@@ -1,6 +1,6 @@
 package com.tobus.data.timetable
 
-import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TerminusDepartureInfo
@@ -350,7 +350,7 @@ object GtfsStaticScheduleAndSearch {
                         (if (upcoming.isFromYesterday) yesterdayBaseSec else todayBaseSec) + upcoming.call.secOfDay.toLong(),
                     isRealtime = false,
                     tripId = tid,
-                    sourceLabel = GttStopArrivalsParser.GTT_TIMETABLE_LABEL,
+                    sourceLabel = GTT_TIMETABLE_LABEL,
                 )
             }
             .distinctBy {

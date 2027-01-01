@@ -1,6 +1,6 @@
 package com.tobus.data.network
 
-import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import com.tobus.data.arrivals.GttStopArrivalsReconciler
 import com.tobus.data.arrivals.LiveTrackedLines
 import com.tobus.data.model.transit.BusVehicle
@@ -48,7 +48,7 @@ class LiveTrackedLinesTest {
     /** Enough vehicles for the app to consider the city-wide feed working; none of them is a line 40. */
     private val cityWithoutLine40 = (3001..3030).map { bus(it, "4") }
 
-    private fun run(minutes: Long, live: Boolean = false, label: String = GttStopArrivalsParser.GTT_TIMETABLE_LABEL) =
+    private fun run(minutes: Long, live: Boolean = false, label: String = GTT_TIMETABLE_LABEL) =
         StopArrival("40", "Caio Mario", nowSec + minutes * 60L, isRealtime = live, sourceLabel = label)
 
     private fun minutesShown(arrivals: List<StopArrival>, tracked: Boolean): List<Long> {

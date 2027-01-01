@@ -1,6 +1,6 @@
 package com.tobus.data.network
 
-import com.tobus.data.arrivals.GttStopArrivalsParser
+import com.tobus.data.model.transit.GTT_TIMETABLE_LABEL
 import com.tobus.data.arrivals.GttStopArrivalsReconciler
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.StopArrival
@@ -48,7 +48,7 @@ class OutdatedPositionsArePoorProofTest {
             rawArrivals = listOf(7L, 37L).map {
                 StopArrival(
                     "9", "D'Azeglio Cap", nowSec + it * 60L,
-                    isRealtime = false, sourceLabel = GttStopArrivalsParser.GTT_TIMETABLE_LABEL,
+                    isRealtime = false, sourceLabel = GTT_TIMETABLE_LABEL,
                 )
             },
             nowMillis = nowMillis,
