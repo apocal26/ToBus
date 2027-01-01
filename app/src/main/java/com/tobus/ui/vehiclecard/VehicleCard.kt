@@ -174,79 +174,49 @@ internal fun SelectedBusInspectorCard(
     drawContainerSurface: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isDarkSurface = ToBusThemeTokens.isDarkSurface
-    val colorScheme = MaterialTheme.colorScheme
-    val liveEmerald = ToBusThemeTokens.liveEmerald
-    val amberInk = ToBusThemeTokens.amberInk
-    val cyanInk = ToBusThemeTokens.cyanInk
-    val isItalian = AppLocale.isItalian()
-    val warningText = remember(health, isItalian) { health.warningMessage() }
-    val ageSeconds = bus.gpsAgeSeconds(nowMillis)
-    val isAltDir = colorByDirection && resolvedDirectionId == 1
-    val badgeAccent = when {
-        isExternal -> liveEmerald
-        isAltDir -> Color(routeColorPalette.secondaryArgb)
-        else -> Color(routeColorPalette.primaryArgb)
-    }
-    val shortTerminus = remember(terminusName) { terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName) }
-    val shortCurrentStop = remember(currentStopName) {
-        currentStopName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
-    }
-    val shortTerminusStop = remember(health.terminusStopName) {
-        health.terminusStopName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
-    }
-
-    val stationarySeconds = remember(bus.stationarySinceMillis, nowMillis) {
-        val since = bus.stationarySinceMillis ?: return@remember 0L
-        ((nowMillis - since) / 1000L).coerceAtLeast(0L)
-    }
-    val isActuallyStationary = stationarySeconds >= 25L
-
-    val historicTramInfo = remember(bus.lineCode, bus.label, isItalian) {
-        GttHistoricTrams.resolveHistoricTramInfo(bus.lineCode, bus.label)
-    }
-    val wheelchairAccess = remember(bus.lineCode, bus.label) {
-        GttFleetAccessibility.resolveWheelchairAccessibility(bus.lineCode, bus.label)
-    }
-    val isHistoricCard = historicTramInfo != null
-    val isLightHistoric = isHistoricCard && isExpressive && !isDarkSurface
-    val effectiveWarningRedInk = ToBusThemeTokens.redTextInk
-    val freshness = bus.freshness(nowMillis)
-    val freshnessColor = when {
-        health.showBlockedWarningOnMap -> effectiveWarningRedInk
-        health.isInDepot || health.isOffRoute -> amberInk
-        freshness == VehicleFreshness.LIVE -> liveEmerald
-        else -> amberInk
-    }
-    val historicAccent = if (isLightHistoric) HistoricTramPalette.LightBorderGold else HistoricTramPalette.AntiqueGold
-    val historicTitleInk = if (isLightHistoric) HistoricTramPalette.LightBurgundyInk else HistoricTramPalette.WarmIvory
-    val historicBodyInk = if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmCream
-    val historicSubtitleInk = if (isLightHistoric) HistoricTramPalette.TicketInkMuted else HistoricTramPalette.AntiqueGoldSoft.copy(alpha = 0.88f)
-    val historicPillBg = if (isLightHistoric) {
-        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.07f)
-    } else {
-        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.56f)
-    }
-    val historicPillBorder = Color.Transparent
-    val historicActionFillActive = if (isLightHistoric) {
-        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.14f)
-    } else {
-        HistoricTramPalette.BurgundyChassisLight.copy(alpha = 0.48f)
-    }
-    val historicActionBorderActive = if (isLightHistoric) {
-        HistoricTramPalette.LightBorderGold.copy(alpha = 0.50f)
-    } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.48f)
-    }
-    val historicActionFillIdle = if (isLightHistoric) {
-        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.06f)
-    } else {
-        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.52f)
-    }
-    val historicActionBorderIdle = Color.Transparent
-    val effectiveCardAccent = if (isHistoricCard) historicAccent else badgeAccent
-    val effectiveTitleColor = if (isHistoricCard) historicTitleInk else TextPrimary
+    val values = rememberVehicleCardValues(
+        bus = bus,
+        isExternal = isExternal,
+        resolvedDirectionId = resolvedDirectionId,
+        health = health,
+        terminusName = terminusName,
+        currentStopName = currentStopName,
+        nowMillis = nowMillis,
+        colorByDirection = colorByDirection,
+        routeColorPalette = routeColorPalette,
+    )
+    val isExpressive = values.isExpressive
+    val isDarkSurface = values.isDarkSurface
+    val colorScheme = values.colorScheme
+    val liveEmerald = values.liveEmerald
+    val amberInk = values.amberInk
+    val warningText = values.warningText
+    val ageSeconds = values.ageSeconds
+    val badgeAccent = values.badgeAccent
+    val shortTerminus = values.shortTerminus
+    val shortCurrentStop = values.shortCurrentStop
+    val shortTerminusStop = values.shortTerminusStop
+    val stationarySeconds = values.stationarySeconds
+    val isActuallyStationary = values.isActuallyStationary
+    val historicTramInfo = values.historicTramInfo
+    val wheelchairAccess = values.wheelchairAccess
+    val isHistoricCard = values.isHistoricCard
+    val isLightHistoric = values.isLightHistoric
+    val effectiveWarningRedInk = values.effectiveWarningRedInk
+    val freshness = values.freshness
+    val freshnessColor = values.freshnessColor
+    val historicAccent = values.historic.accent
+    val historicTitleInk = values.historic.titleInk
+    val historicBodyInk = values.historic.bodyInk
+    val historicSubtitleInk = values.historic.subtitleInk
+    val historicPillBg = values.historic.pillBg
+    val historicPillBorder = values.historic.pillBorder
+    val historicActionFillActive = values.historic.actionFillActive
+    val historicActionBorderActive = values.historic.actionBorderActive
+    val historicActionFillIdle = values.historic.actionFillIdle
+    val historicActionBorderIdle = values.historic.actionBorderIdle
+    val effectiveCardAccent = values.effectiveCardAccent
+    val effectiveTitleColor = values.effectiveTitleColor
 
     val busCardContent: @Composable () -> Unit = {
         val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
