@@ -32,7 +32,7 @@ import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
 import com.tobus.ui.linepicker.LinePickerSheet
-import com.tobus.ui.map.QuickOneShotAlertRequest
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 import com.tobus.ui.servicealerts.AlertItemCard
 import com.tobus.ui.servicealerts.LocalOpenAlerts
 import com.tobus.ui.servicealerts.rememberOpenAlerts

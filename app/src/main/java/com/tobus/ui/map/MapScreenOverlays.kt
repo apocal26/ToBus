@@ -1,5 +1,7 @@
 package com.tobus.ui.map
 
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition

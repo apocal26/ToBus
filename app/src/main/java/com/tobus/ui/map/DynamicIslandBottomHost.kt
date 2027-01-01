@@ -53,54 +53,13 @@ import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LocalIslandShellWidthPx
 import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.foundation.performLightHaptic
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 import com.tobus.ui.illustration.HistoricTramPalette
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.vehiclecard.SelectedBusInspectorCard
-
-data class QuickOneShotAlertRequest(
-    val stop: TransitStop,
-    val lineCode: String,
-    val headsign: String?,
-    val lineArrivals: List<StopArrival>,
-    val preselectedArrivalEpochSeconds: Long? = null,
-    val preselectedArrivalClockLabel: String? = null,
-)
-
-internal sealed interface MapInspectorTarget {
-    data object None : MapInspectorTarget
-    data class Bus(
-        val vehicle: BusVehicle,
-        val isExternal: Boolean,
-        val resolvedDirectionId: Int?,
-        val health: VehicleHealthAssessment,
-        val terminusName: String?,
-        val currentStopName: String?,
-        val terminusDeparture: TerminusDepartureInfo? = null,
-        val crowdingAlert: ServiceAlertInfo? = null,
-        val isCrowded: Boolean = crowdingAlert != null,
-    ) : MapInspectorTarget
-
-    data class Stop(
-        val stop: TransitStop,
-        val terminusName: String?,
-        val arrivals: List<StopArrival>,
-        val isLoading: Boolean,
-        val isFavorite: Boolean,
-        val isOnTrackedLine: Boolean = true,
-    ) : MapInspectorTarget
-
-    data class StopTimetable(
-        val stop: TransitStop,
-        val request: StopLineTimetableRequest,
-    ) : MapInspectorTarget
-
-    data class LinePicker(
-        val startsOnStops: Boolean,
-    ) : MapInspectorTarget
-}
 
 /**
  * Compact smartphone host unifying the contextual two-island bottom dock

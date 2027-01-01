@@ -4,7 +4,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import com.tobus.data.model.transit.StopLineTimetableRequest
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.ui.map.QuickOneShotAlertRequest
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 
 // Savers for what must outlive the activity: turning the phone or switching to the dark theme recreates it.
 

@@ -124,7 +124,7 @@ import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.ui.map.AppDestination
 import com.tobus.ui.map.NavGlassRimBrush
-import com.tobus.ui.map.QuickOneShotAlertRequest
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 import com.tobus.data.model.servicealerts.stopNotices
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.state.ToBusViewModel

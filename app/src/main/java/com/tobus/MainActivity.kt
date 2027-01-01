@@ -127,7 +127,7 @@ import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.rememberGlassQuality
 import com.tobus.ui.map.CompactDynamicIslandDockAndInspector
 import com.tobus.ui.map.MapScreen
-import com.tobus.ui.map.QuickOneShotAlertRequest
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 import com.tobus.ui.map.maplibre.LocalDrawnDetours
 import com.tobus.ui.map.maplibre.clearMapLibreSpriteCaches
 import com.tobus.ui.map.needsLoadingScreen

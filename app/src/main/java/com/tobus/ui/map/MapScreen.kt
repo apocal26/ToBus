@@ -1,5 +1,7 @@
 package com.tobus.ui.map
 
+import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
