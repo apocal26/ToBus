@@ -97,7 +97,7 @@ import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.linepicker.icon
-import com.tobus.ui.linepicker.isLineCatalogMissing
+import com.tobus.ui.state.isLineCatalogMissing
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill

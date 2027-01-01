@@ -1,5 +1,7 @@
 package com.tobus.ui.linepicker
 
+import com.tobus.ui.state.isLineCatalogMissing
+
 import com.tobus.ui.foundation.SheetGlassSink
 import com.tobus.ui.foundation.SheetGlassVeil
 import com.tobus.ui.foundation.shouldDismissLinePickerSheet
@@ -190,13 +192,6 @@ internal fun moveFavoriteLineByStep(
     updated.add(nextIdx, moved)
     return updated
 }
-
-/**
- * True while no line list could be loaded. The metro does not count: the app always adds it by itself, so without a
- * connection it was the only tile and the picker said "1 lines available" instead of explaining and offering a retry.
- */
-internal fun isLineCatalogMissing(lines: List<LineSummary>): Boolean =
-    lines.all { it.lineCode.equals(GttIdentifiers.LINE_CODE_METRO, ignoreCase = true) }
 
 /**
  * In-window Line & Stop Picker sheet designed for locked 90/120fps scrolling:
