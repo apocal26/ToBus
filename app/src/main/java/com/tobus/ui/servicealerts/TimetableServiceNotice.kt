@@ -109,6 +109,15 @@ internal fun timetableNotices(
         .sortedByDescending { it.classifyCategory().priority } + older.ofTheDay()
 }
 
+/** Kept as a forwarding stub for `SondaFermataTest` in ToBus-Tools (frozen `dove.json` predates Phase 5). */
+internal fun stopNotices(
+    alerts: List<ServiceAlertInfo>,
+    older: List<ServiceAlertInfo>,
+    stopNumber: String,
+    nowMillis: Long,
+): List<ServiceAlertInfo> =
+    com.tobus.data.model.servicealerts.stopNotices(alerts, older, stopNumber, nowMillis)
+
 /**
  * Small warning beside a line of the stop card: its arrivals, above all the estimated ones, come from times that ignore
  * suspensions and detours. A tap opens the timetable, where [TimetableServiceNotice] says what is going on.
