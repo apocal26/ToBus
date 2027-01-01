@@ -47,7 +47,7 @@ object GttFleetAnalyzer {
     private const val TERMINUS_OUTER_LOOP_STATIONARY_SECONDS = 40L
     private const val TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS = 30L
 
-    private const val DEPOT_POLYGON_EDGE_MARGIN_METERS = 0.0
+    internal const val DEPOT_POLYGON_EDGE_MARGIN_METERS = 0.0
     private const val DEPOT_BORDER_STREET_BUFFER_METERS = 28.0
     private const val DEPOT_BORDER_ROUTE_CORRIDOR_METERS = 45.0
     private const val DEPOT_BORDER_MAX_STATIONARY_SECONDS = 180L
@@ -122,7 +122,7 @@ object GttFleetAnalyzer {
         nowMillis: Long = maxOf(bus.fetchedAtMillis, bus.timestampSeconds * 1000L),
     ): VehicleSpatialStatus {
         val minRouteDist = if (routePatterns.isNotEmpty()) {
-            minDistanceToRouteMeters(bus.latitude, bus.longitude, routePatterns)
+            GttFleetGeometry.minDistanceToRouteMeters(bus.latitude, bus.longitude, routePatterns)
         } else {
             null
         }
@@ -361,7 +361,7 @@ object GttFleetAnalyzer {
                 val bearing = other.bearing
                 if (bearing != null) {
                     val maxAngle = if (otherDir == pattern.directionId) 105.0 else 65.0
-                    if (angleDiffDeg(bearing.toDouble(), proj.tangentBearingDeg) > maxAngle) continue
+                    if (GttFleetGeometry.angleDiffDeg(bearing.toDouble(), proj.tangentBearingDeg) > maxAngle) continue
                 } else if (otherDir != pattern.directionId) {
                     // Without confirmed direction OR outbound bearing, don't mistake an inbound bus on a 2-way road
                     continue
@@ -551,7 +551,7 @@ object GttFleetAnalyzer {
 
         // 3. Near the outer perimeter wall (urban GPS multipath while driving along the bordering street)
         val isNearDepotPerimeter = if (depot.hasVerifiedPolygon) {
-            minDistanceToPolygonEdgesMeters(bus.latitude, bus.longitude, depot.polygon) <= DEPOT_BORDER_STREET_BUFFER_METERS
+            GttFleetGeometry.minDistanceToPolygonEdgesMeters(bus.latitude, bus.longitude, depot.polygon) <= DEPOT_BORDER_STREET_BUFFER_METERS
         } else {
             haversineMeters(bus.latitude, bus.longitude, depot.lat, depot.lon) >= depot.radiusMeters * 0.55
         }
@@ -576,7 +576,7 @@ object GttFleetAnalyzer {
                 ) {
                     continue
                 }
-                if (isPointInOrNearPolygon(lat, lon, depot.polygon, DEPOT_POLYGON_EDGE_MARGIN_METERS)) {
+                if (GttFleetGeometry.isPointInOrNearPolygon(lat, lon, depot.polygon, DEPOT_POLYGON_EDGE_MARGIN_METERS)) {
                     return depot
                 }
             } else {
@@ -585,361 +585,6 @@ object GttFleetAnalyzer {
                 }
             }
         }
-        return null
-    }
-
-    /**
-     * Exact ray-casting Point-in-Polygon check plus tight metric fence margin (handles GPS jitter
-     * of buses parked right along a depot perimeter wall without bleeding into residential streets).
-     */
-    fun isPointInOrNearPolygon(
-        lat: Double,
-        lon: Double,
-        polygon: List<GeoPoint>,
-        marginMeters: Double = DEPOT_POLYGON_EDGE_MARGIN_METERS,
-    ): Boolean {
-        if (polygon.size < 4) return false
-        if (isPointInPolygon(lat, lon, polygon)) return true
-        if (marginMeters <= 0.0) return false
-        return minDistanceToPolygonEdgesMeters(lat, lon, polygon) <= marginMeters
-    }
-
-    internal fun isPointInPolygon(lat: Double, lon: Double, polygon: List<GeoPoint>): Boolean {
-        if (polygon.size < 4) return false
-        var inside = false
-        var j = polygon.lastIndex
-        for (i in polygon.indices) {
-            val yi = polygon[i].lat
-            val xi = polygon[i].lon
-            val yj = polygon[j].lat
-            val xj = polygon[j].lon
-            val intersects = ((yi > lat) != (yj > lat)) &&
-                (lon < (xj - xi) * (lat - yi) / ((yj - yi).takeIf { abs(it) > 1e-12 } ?: 1e-12) + xi)
-            if (intersects) inside = !inside
-            j = i
-        }
-        return inside
-    }
-
-    private fun minDistanceToPolygonEdgesMeters(
-        lat: Double,
-        lon: Double,
-        polygon: List<GeoPoint>,
-    ): Double {
-        val cosLat = cos(Math.toRadians(lat)).coerceAtLeast(0.2)
-        val metersPerDegLat = 110_540.0
-        val metersPerDegLon = 111_320.0 * cosLat
-        var best = Double.POSITIVE_INFINITY
-        for (i in 0 until polygon.size - 1) {
-            val a = polygon[i]
-            val b = polygon[i + 1]
-            val ax = (a.lon - lon) * metersPerDegLon
-            val ay = (a.lat - lat) * metersPerDegLat
-            val bx = (b.lon - lon) * metersPerDegLon
-            val by = (b.lat - lat) * metersPerDegLat
-            val dx = bx - ax
-            val dy = by - ay
-            val lenSq = dx * dx + dy * dy
-            val d = if (lenSq < 0.25) {
-                hypot(ax, ay)
-            } else {
-                val t = (-(ax * dx + ay * dy) / lenSq).coerceIn(0.0, 1.0)
-                hypot(ax + t * dx, ay + t * dy)
-            }
-            if (d < best) best = d
-        }
-        return best
-    }
-
-    /**
-     * Decodes common Turin GTT fleet serial numbers into recognizable vehicle categories.
-     */
-    fun decodeFleetModel(rawLabel: String): String? {
-        val num = rawLabel.trim().filter { it.isDigit() }.toIntOrNull() ?: return null
-        return when (num) {
-            in 100..199 -> tr("Elettrico BYD / E-Way", "Electric BYD / E-Way")
-            in 790..879 -> tr("Autosnodato 18m", "Articulated 18m")
-            in 1000..1199 -> "Mercedes Conecto 12m"
-            in 1200..1399 -> tr("Autosnodato 18m", "Articulated 18m")
-            in 2200..2499 -> tr("Bus elettrico BYD", "BYD Electric Bus")
-            in 2500..2699 -> "Iveco Urbanway"
-            in 2700..2799 -> tr("Bus urbano 12m", "City Bus 12m")
-            in 2800..2902 -> tr("Tram serie 2800", "2800-series Tram")
-            in 3000..3199 -> "Iveco Crossway / Citelis"
-            in 3200..3499 -> "Mercedes Citaro"
-            in 3500..3699 -> tr("Iveco E-Way Elettrico", "Iveco E-Way Electric")
-            in 5000..5053 -> tr("Tram serie 5000", "5000-series Tram")
-            in 6000..6054 -> tr("Tram Alstom Cityway", "Alstom Cityway Tram")
-            in 8001..8070 -> tr("Tram Hitachi", "Hitachi Tram")
-            in 9000..9199 -> tr("Bus elettrico GTT", "GTT Electric Bus")
-            else -> null
-        }
-    }
-
-    /** Verified wheelchair accessibility state from known GTT tram construction specs. */
-    enum class VehicleWheelchairAccess {
-        ACCESSIBLE,
-        NOT_ACCESSIBLE,
-    }
-
-    /**
-     * Returns wheelchair accessibility when reliably established by Turin GTT fleet construction:
-     *
-     * **Trams** (on tramway lines, or when `lineCode` is missing except ambiguous heritage IDs):
-     * - `NOT_ACCESSIBLE`: 2800-series articulated trams (`2800..2902`) and ATTS/GTT historic single
-     *   cars on tramway lines (all high-floor with steps).
-     * - `ACCESSIBLE`: 5000 (`5000..5053`, partially low-floor), 6000 Cityway (`6000..6054`), and
-     *   8000 Hitachi (`8001..8070`, fully low-floor).
-     *
-     * **Buses** (on non-tramway lines, or when `lineCode` is missing for unambiguous bus ranges):
-     * - `ACCESSIBLE`: verified GTT Classe I / Low-Entry urban & suburban fleets with ramp &
-     *   wheelchair bay (BYD `30E..57E`, `9000..9121`; Crossway LE `366..406`; Citelis `790..797`,
-     *   `800..874`, `1310..1313`, `3000..3099`, `3300..3380`; CityClass `1020..1089`, `1280..1306`,
-     *   `2300..2349`, `2500..2599`, `2600..2699`, `2700..2787`; Conecto `1350..1396`, `3400..3440`;
-     *   Citymood `9200..9261`; Urbanway `9300..9318`, `9320..9356`; Iveco E-Way `9400..9535`,
-     *   `9600..9661`, `9700..9727`).
-     *
-     * Returns `null` for unverified/ambiguous fleet IDs, private contractor series, or older
-     * Classe II interurban coaches (`751..782`, `320..365`, `651..692`, `4000..4099`). Note that
-     * live per-vehicle ramp faults or occupied wheelchair spaces are not provided by GTFS-RT.
-     */
-    fun resolveWheelchairAccessibility(
-        lineCode: String?,
-        rawLabel: String,
-    ): VehicleWheelchairAccess? {
-        val normalizedLabel = rawLabel.trim().removePrefix("#").trim().uppercase()
-        val num = normalizedLabel.filter { it.isDigit() }.toIntOrNull()
-        val normalizedLine = lineCode?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { GttIdentifiers.normalizeGttLineCode(it) }
-        val isOnTramLine = isTurinTramLine(normalizedLine)
-
-        // 1. Strict tram-line branch (handles tram series & ATTS heritage single cars;
-        //    falls through to verified low-floor bus series for tram-line replacement buses)
-        if (isOnTramLine) {
-            if (num != null) {
-                if (num in HISTORIC_SINGLE_CAR_IDS || (normalizedLine == "7" && num in LINE_7_EXTRA_HERITAGE_IDS)) {
-                    return VehicleWheelchairAccess.NOT_ACCESSIBLE
-                }
-                when (num) {
-                    in 2800..2902 -> return VehicleWheelchairAccess.NOT_ACCESSIBLE
-                    in 5000..5053,
-                    in 6000..6054,
-                    in 8001..8070 -> return VehicleWheelchairAccess.ACCESSIBLE
-                }
-            }
-            if (normalizedLine == "7") {
-                return VehicleWheelchairAccess.NOT_ACCESSIBLE
-            }
-        }
-
-        // 2. When line code is missing, avoid colliding with historic single-car IDs (e.g. 2592)
-        if (normalizedLine == null && num != null && num !in HISTORIC_SINGLE_CAR_IDS) {
-            when (num) {
-                in 2800..2902 -> return VehicleWheelchairAccess.NOT_ACCESSIBLE
-                in 5000..5053,
-                in 6000..6054,
-                in 8001..8070 -> return VehicleWheelchairAccess.ACCESSIBLE
-            }
-        }
-
-        // 3. Verified GTT urban/suburban low-floor & low-entry bus fleets
-        if (GTT_ELECTRIC_E_SERIES_REGEX.matches(normalizedLabel)) {
-            return VehicleWheelchairAccess.ACCESSIBLE
-        }
-        if (num == null) return null
-        if (normalizedLine == null && num in HISTORIC_SINGLE_CAR_IDS) {
-            return null
-        }
-
-        return when (num) {
-            in 366..406,     // Iveco Bus Crossway 12 LE (2019)
-            in 790..797,     // Irisbus Citelis 18m Diesel EEV (2010)
-            in 800..874,     // Irisbus Citelis 18m Diesel EEV (2011-2014)
-            in 1020..1089,   // Irisbus 491.18 CityClass CNG 18m (2002-2004)
-            in 1280..1306,   // Irisbus 491.18 CityClass CNG 18m (2005)
-            in 1310..1313,   // Irisbus Citelis 18m CNG Stop & Start (2011)
-            in 1350..1396,   // Mercedes-Benz O 345 Conecto G 18m (2019-2020)
-            in 2300..2349,   // Irisbus 491E.12 CityClass Cursor (2005)
-            in 2500..2599,   // Iveco 491E.12 CityClass 4P (1998-1999)
-            in 2600..2699,   // Iveco 491E.12 CityClass CNG (2001-2002)
-            in 2700..2787,   // Irisbus 491E.12 CityClass Cursor CNG (2006-2008)
-            in 3000..3099,   // Irisbus Citelis 12m Diesel EEV (2009-2010)
-            in 3300..3380,   // Irisbus Citelis 12m Diesel EEV (2012-2014)
-            in 3400..3440,   // Mercedes-Benz Conecto 12m (2019)
-            in 9000..9121,   // BYD K9UB-DW / K9UD 12m electric (2021-2024)
-            in 9200..9261,   // Menarinibus Citymood 12 CNG (2022-2024)
-            in 9300..9318,   // Iveco Bus Urbanway 18 CNG (2023-2024)
-            in 9320..9356,   // Iveco Bus Urbanway 18 CNG (2023-2024)
-            in 9400..9535,   // Iveco Bus Heuliez E-Way 12m electric (2024-2025)
-            in 9600..9661,   // Iveco Bus Heuliez E-Way 18m electric (2026)
-            in 9700..9727 -> // Iveco Bus Heuliez E-Way 18m BRT electric (2026)
-                VehicleWheelchairAccess.ACCESSIBLE
-            else -> null
-        }
-    }
-
-    private val GTT_ELECTRIC_E_SERIES_REGEX = Regex("^(3[0-9]|4[0-9]|5[0-7])E$")
-    private val HISTORIC_SINGLE_CAR_IDS = setOf(116, 502, 2592, 2595, 2598, 3104, 3203, 3279)
-    private val LINE_7_EXTRA_HERITAGE_IDS = setOf(201, 401, 2759, 3501)
-
-    /** Verified metadata for Turin's historic trams and heritage Line 7. */
-    data class HistoricTramInfo(
-        val badgeLabel: String,
-        val ticketTitle: String,
-        val ticketSubtitle: String,
-        val stampText: String,
-        val detailText: String,
-    )
-
-    /**
-     * Resolves verified historical metadata for Turin trams:
-     * - Dedicated heritage fleet IDs (116, 502, 2592, 2595, 2598, 3104, 3203, 3279) are ONLY
-     *   matched on tramway lines so they never collide with modern bus numbering ranges.
-     * - Series 2800 (2800..2902) is split accurately into 1st subseries (`2800..2857`, 1958-1960)
-     *   and 2nd subseries (`2858..2902`, 1982-1983), with specific notes for restored cars 2847/2848.
-     * - Heritage Line 7 (inaugurated 2011) is accurately tagged without attributing "1958" to it.
-     */
-    fun resolveHistoricTramInfo(lineCode: String?, rawLabel: String): HistoricTramInfo? {
-        val num = rawLabel.trim().filter { it.isDigit() }.toIntOrNull()
-        val normalizedLine = lineCode?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { GttIdentifiers.normalizeGttLineCode(it) }
-        val isLine7 = normalizedLine == "7"
-        val isOnTramLine = isTurinTramLine(normalizedLine)
-        val ticketTitle = if (isLine7) {
-            tr("TORINO · LINEA 7 STORICA", "TURIN · HISTORIC LINE 7")
-        } else {
-            tr("TORINO · TRAM STORICO", "TURIN · VINTAGE TRAM")
-        }
-        val line7PrefixIt = if (isLine7) "Linea 7 (dal 2011) · " else ""
-        val line7PrefixEn = if (isLine7) "Line 7 (since 2011) · " else ""
-        fun capIfStandalone(text: String): String =
-            if (isLine7) text else text.replaceFirstChar { it.uppercaseChar() }
-
-        // Verified ATTS/GTT heritage single cars — gated strictly to tramway lines to avoid bus ID collisions
-        if (isOnTramLine && num != null) {
-            when (num) {
-                116 -> return HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Diatto Due Assi · 1911", "Diatto Two-Axle · 1911"),
-                    stampText = "1911",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}vettura 116 del 1911, la più antica circolante a Torino"),
-                        capIfStandalone("${line7PrefixEn}car 116 from 1911, Turin's oldest operating tram"),
-                    ),
-                )
-                502 -> return HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Storica Due Assi · 1924", "Historic Two-Axle · 1924"),
-                    stampText = "1924",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}motrice storica a due assi costruita nel 1924"),
-                        capIfStandalone("${line7PrefixEn}historic two-axle tram built in 1924"),
-                    ),
-                )
-                2592, 2595, 2598 -> return HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Serie 2500 · 1933", "2500-Series · 1933"),
-                    stampText = "1933",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}motrice a carrelli serie 2500 del 1933"),
-                        capIfStandalone("${line7PrefixEn}2500-series bogie tram built in 1933"),
-                    ),
-                )
-                3104 -> return HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Motrice 3104 · 1949", "Car 3104 · 1949"),
-                    stampText = "1949",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}motrice storica del 1949 restaurata da ATTS e GTT"),
-                        capIfStandalone("${line7PrefixEn}1949 historic tram restored by ATTS and GTT"),
-                    ),
-                )
-                3203, 3279 -> return HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Elettromotrice · Anni '50", "Bogie Tram · 1950s"),
-                    stampText = "1950s",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}elettromotrice storica a carrelli degli anni '50"),
-                        capIfStandalone("${line7PrefixEn}1950s historic bogie tramcar"),
-                    ),
-                )
-            }
-        }
-
-        // Real GTT 2800 series (2800..2902) — split accurately between 1st (1958-60) and 2nd (1982-83) subseries
-        if (num != null && num in 2800..2902) {
-            return when {
-                num == 2847 -> HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Serie 2800 · Restauro ATTS", "2800-Series · ATTS Restored"),
-                    stampText = "1960",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}motrice 2847 (1960), restaurata allo stato d'origine del 1959"),
-                        capIfStandalone("${line7PrefixEn}car 2847 (1960), restored to 1959 original livery"),
-                    ),
-                )
-                num == 2848 -> HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Serie 2800 · 1ª Sottoserie", "2800-Series · 1st Subseries"),
-                    stampText = "1959",
-                    detailText = tr(
-                        if (isLine7) {
-                            "Linea 7 · motrice 2848 (1959–60, Off. Moncenisio) · livrea storica dal 2011"
-                        } else {
-                            "Motrice 2848 (1959–60, Off. Moncenisio) · livrea storica dal 2011"
-                        },
-                        if (isLine7) {
-                            "Line 7 · car 2848 (1959–60, Off. Moncenisio) · heritage livery since 2011"
-                        } else {
-                            "Car 2848 (1959–60, Off. Moncenisio) · heritage livery since 2011"
-                        },
-                    ),
-                )
-                num in 2800..2857 -> HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Serie 2800 · 1ª Sottoserie", "2800-Series · 1st Subseries"),
-                    stampText = "58-60",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}articolata serie 2800 (1ª sottoserie, 1958–1960)"),
-                        capIfStandalone("${line7PrefixEn}articulated 2800-series (1st subseries, 1958–1960)"),
-                    ),
-                )
-                else -> HistoricTramInfo(
-                    badgeLabel = tr("Storico", "Vintage"),
-                    ticketTitle = ticketTitle,
-                    ticketSubtitle = tr("Serie 2800 · 2ª Sottoserie", "2800-Series · 2nd Subseries"),
-                    stampText = "82-83",
-                    detailText = tr(
-                        capIfStandalone("${line7PrefixIt}articolata serie 2800 (2ª sottoserie, 1982–1983)"),
-                        capIfStandalone("${line7PrefixEn}articulated 2800-series (2nd subseries, 1982–1983)"),
-                    ),
-                )
-            }
-        }
-
-        if (isLine7) {
-            return HistoricTramInfo(
-                badgeLabel = tr("Storico", "Vintage"),
-                ticketTitle = ticketTitle,
-                ticketSubtitle = tr("Circolare Storica · GTT/ATTS", "Heritage Circle · GTT/ATTS"),
-                stampText = "2011",
-                detailText = tr(
-                    "Linea 7 storica inaugurata nel 2011 · capolinea Piazza Castello",
-                    "Historic Line 7 launched in 2011 · Piazza Castello terminus",
-                ),
-            )
-        }
-
         return null
     }
 
@@ -1073,7 +718,7 @@ object GttFleetAnalyzer {
             val dirId = bus.directionId
             if (hasCanonicalBothDirections && (dirId == 0 || dirId == 1) && (isMoving || hasTrip)) {
                 val ownDirPatterns = if (dirId == 0) dir0Patterns else dir1Patterns
-                val distOwnDir = minDistanceToRouteMeters(bus.latitude, bus.longitude, ownDirPatterns)
+                val distOwnDir = GttFleetGeometry.minDistanceToRouteMeters(bus.latitude, bus.longitude, ownDirPatterns)
                 if (distOwnDir != null && distOwnDir >= ROUTE_MISMATCH_OWN_DIR_METERS) {
                     val distAny = spatial.distToRouteMeters?.toInt() ?: -1
                     return "dir_mismatch:#${bus.vehicleId}(dir=$dirId,dOwn=${distOwnDir.toInt()}m,dAny=${distAny}m)"
@@ -1092,51 +737,4 @@ object GttFleetAnalyzer {
 
     private const val ROUTE_MISMATCH_OWN_DIR_METERS = 180.0
     private const val ROUTE_MISMATCH_ANY_DIR_METERS = 220.0
-
-    private fun minDistanceToRouteMeters(
-        lat: Double,
-        lon: Double,
-        patterns: List<RoutePattern>,
-    ): Double? {
-        val cosLat = cos(Math.toRadians(lat))
-        val metersPerDegLat = 110_540.0
-        val metersPerDegLon = 111_320.0 * cosLat
-        var best = Double.POSITIVE_INFINITY
-        var any = false
-        for (pattern in patterns) {
-            for (segment in pattern.segments) {
-                if (segment.isEmpty()) continue
-                if (segment.size == 1) {
-                    val d = haversineMeters(lat, lon, segment[0].lat, segment[0].lon)
-                    if (d < best) best = d
-                    any = true
-                    continue
-                }
-                for (i in 0 until segment.size - 1) {
-                    val a = segment[i]
-                    val b = segment[i + 1]
-                    val ax = (a.lon - lon) * metersPerDegLon
-                    val ay = (a.lat - lat) * metersPerDegLat
-                    val bx = (b.lon - lon) * metersPerDegLon
-                    val by = (b.lat - lat) * metersPerDegLat
-                    val dx = bx - ax
-                    val dy = by - ay
-                    val lenSq = dx * dx + dy * dy
-                    val d = if (lenSq < 0.25) {
-                        hypot(ax, ay)
-                    } else {
-                        val t = (-(ax * dx + ay * dy) / lenSq).coerceIn(0.0, 1.0)
-                        hypot(ax + t * dx, ay + t * dy)
-                    }
-                    if (d < best) best = d
-                    any = true
-                }
-            }
-        }
-        return if (any) best else null
-    }
-
-    fun angleDiffDeg(a: Double, b: Double): Double =
-        abs(((a - b + 540.0) % 360.0) - 180.0)
-
 }

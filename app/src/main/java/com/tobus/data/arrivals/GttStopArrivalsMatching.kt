@@ -1,6 +1,7 @@
 // Stop-direction resolution and vehicle-to-arrival matching helpers for stop boards.
 package com.tobus.data.arrivals
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -376,7 +377,7 @@ internal object GttStopArrivalsMatching {
             // Strict opposite heading (>= 135 deg) rejects wrong-way buses while tolerating sharp
             // 105-134 deg Turin intersections, roundabouts, and short roadworks detours (<500m).
             val b = bus.bearing
-            if (b != null && GttFleetAnalyzer.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) >= 135.0) {
+            if (b != null && GttFleetGeometry.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) >= 135.0) {
                 return LinkedVehicleVerdict.DEFINITELY_INVALID
             }
         } else {
@@ -384,7 +385,7 @@ internal object GttStopArrivalsMatching {
             val dist = haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
             if (b != null && dist > 180.0) {
                 val toStop = initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
-                if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) >= 135.0) {
+                if (GttFleetGeometry.angleDiffDeg(b.toDouble(), toStop) >= 135.0) {
                     return LinkedVehicleVerdict.DEFINITELY_INVALID
                 }
             }

@@ -1,5 +1,6 @@
 package com.tobus.ui.map.maplibre
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.haversineMeters
 import android.content.Context
 import android.os.SystemClock
@@ -883,7 +884,7 @@ internal fun MapLayerAndBusMotionEffects(
                     nextPose.lon,
                 )
                 val bearingChanged = currentPose.bearing != null && nextPose.bearing != null &&
-                    GttFleetAnalyzer.angleDiffDeg(currentPose.bearing.toDouble(), nextPose.bearing.toDouble()) > 3.0
+                    GttFleetGeometry.angleDiffDeg(currentPose.bearing.toDouble(), nextPose.bearing.toDouble()) > 3.0
                 if (distM in 2.0..650.0 || (distM < 650.0 && bearingChanged)) {
                     fromPoseById[id] = currentPose
                     toPoseById[id] = nextPose

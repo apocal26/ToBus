@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
@@ -110,7 +111,7 @@ class RouteUsingSameStreetTwiceTest {
             routePatterns = listOf(pattern),
             resolvedDirectionId = 0,
         )!!
-        assertTrue("$arrow", GttFleetAnalyzer.angleDiffDeg(arrow.toDouble(), 215.0) <= 45.0)
+        assertTrue("$arrow", GttFleetGeometry.angleDiffDeg(arrow.toDouble(), 215.0) <= 45.0)
     }
 
     @Test

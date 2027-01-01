@@ -1,5 +1,6 @@
 package com.tobus.notifications
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.model.arrivalalerts.LiveBusMatchResult
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
@@ -1309,7 +1310,7 @@ class StopArrivalAlertEngineTest {
                 t0 + 25_000L,
             ).first()
             assertNotNull(northMoved.bearing)
-            assertTrue("Expected northbound inferred bearing (~7°), got ${northMoved.bearing}", GttFleetAnalyzer.angleDiffDeg(northMoved.bearing!!.toDouble(), 7.0) < 15.0)
+            assertTrue("Expected northbound inferred bearing (~7°), got ${northMoved.bearing}", GttFleetGeometry.angleDiffDeg(northMoved.bearing!!.toDouble(), 7.0) < 15.0)
 
             // 2. #9049 switches to new southbound trip with bearing=null -> MUST NOT carry old northbound bearing!
             val newSouthTripFirst = northStart.copy(
@@ -1340,7 +1341,7 @@ class StopArrivalAlertEngineTest {
                 t0 + 240_000L,
             ).first()
             assertNotNull(overridden.bearing)
-            assertTrue("Expected contradicted 0f bearing overridden to ~187° south, got ${overridden.bearing}", GttFleetAnalyzer.angleDiffDeg(overridden.bearing!!.toDouble(), 187.0) < 15.0)
+            assertTrue("Expected contradicted 0f bearing overridden to ~187° south, got ${overridden.bearing}", GttFleetGeometry.angleDiffDeg(overridden.bearing!!.toDouble(), 187.0) < 15.0)
         } finally {
             tmpDir.deleteRecursively()
         }

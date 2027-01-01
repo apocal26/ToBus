@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.merge
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.depots.GttDepotGeometryService
@@ -152,18 +153,18 @@ internal class GttMovementTracker(
             // on the same trip clearly disagrees (> 65° away from Due North).
             val zeroBearingContradicted = bus.bearing != null && bus.bearing == 0f && (
                 (displacementBearing != null &&
-                    GttFleetAnalyzer.angleDiffDeg(0.0, displacementBearing.toDouble()) > 65.0) ||
+                    GttFleetGeometry.angleDiffDeg(0.0, displacementBearing.toDouble()) > 65.0) ||
                     ((bus.speedKmh == null || bus.speedKmh < 3f) &&
                         !staleMovementHistory &&
                         prev?.inferredBearing != null &&
-                        GttFleetAnalyzer.angleDiffDeg(0.0, prev.inferredBearing.toDouble()) > 65.0)
+                        GttFleetGeometry.angleDiffDeg(0.0, prev.inferredBearing.toDouble()) > 65.0)
                 )
 
             // Also override any non-zero raw GPS bearing that strongly contradicts confirmed physical travel
             // (e.g. stuck/sideways 270° transponder heading while physically moving 25m North).
             val moveContradictsRawBearing = bus.bearing != null &&
                 freshMoveBearing != null &&
-                GttFleetAnalyzer.angleDiffDeg(bus.bearing.toDouble(), freshMoveBearing.toDouble()) > 65.0
+                GttFleetGeometry.angleDiffDeg(bus.bearing.toDouble(), freshMoveBearing.toDouble()) > 65.0
 
             // A vehicle that has not moved cannot have turned: the heading it had in motion is worth more than the compass at rest.
             // Measured on 25/12/2026 on the 1,457 readings where the two disagree: right way 22% -> 72%, opposite way 44% -> 12%.
@@ -174,7 +175,7 @@ internal class GttMovementTracker(
                 !confirmedPhysicalMove &&
                 stepDistMeters < 8.0 &&
                 (bus.speedKmh == null || bus.speedKmh < 3f) &&
-                GttFleetAnalyzer.angleDiffDeg(bus.bearing.toDouble(), prev.inferredBearing.toDouble()) > 65.0
+                GttFleetGeometry.angleDiffDeg(bus.bearing.toDouble(), prev.inferredBearing.toDouble()) > 65.0
 
             val rawBearingContradicted = zeroBearingContradicted || moveContradictsRawBearing || restingBearingContradicted
 

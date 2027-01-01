@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.initialBearingDeg
 import com.tobus.core.haversineMeters
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -486,7 +487,7 @@ internal object GttStopArrivalsReconciler {
                                 stop.lon,
                             )
                             val angleDiff = bearing?.let {
-                                GttFleetAnalyzer.angleDiffDeg(it.toDouble(), toStop)
+                                GttFleetGeometry.angleDiffDeg(it.toDouble(), toStop)
                             }
                             if (distM <= 260.0 && (angleDiff == null || angleDiff <= 80.0) && feedEtaSec > 8L * 60L) {
                                 val fixedSec = ((distM / 4.8).toLong()).coerceIn(20L, 90L)

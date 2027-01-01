@@ -1,5 +1,6 @@
 package com.tobus.ui.onboarding
 
+import com.tobus.data.model.fleet.GttHistoricTrams
 import com.tobus.core.haversineMeters
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
@@ -112,7 +113,7 @@ private fun yourHabit(stats: ToBusPreferences.CommuterStats): PassCuriosity? {
 
 private fun spottedTram(stats: ToBusPreferences.CommuterStats, day: Int): PassCuriosity? {
     val known = stats.historicTramLabels.mapNotNull { label ->
-        GttFleetAnalyzer.resolveHistoricTramInfo(ANY_TRAM_LINE, label)?.let { label to it }
+        GttHistoricTrams.resolveHistoricTramInfo(ANY_TRAM_LINE, label)?.let { label to it }
     }
     if (known.isEmpty()) return null
     val (label, info) = known[Math.floorMod(day, known.size)]
@@ -124,7 +125,7 @@ private fun tramToSpot(stats: ToBusPreferences.CommuterStats, day: Int): PassCur
     val missing = HISTORIC_CARS.filter { it !in spotted }
     if (missing.isEmpty()) return null
     val label = missing[Math.floorMod(day, missing.size)]
-    val info = GttFleetAnalyzer.resolveHistoricTramInfo(ANY_TRAM_LINE, label) ?: return null
+    val info = GttHistoricTrams.resolveHistoricTramInfo(ANY_TRAM_LINE, label) ?: return null
     return PassCuriosity(
         tr("DA AVVISTARE: $label", "TO SPOT: $label"),
         info.detailText + tr(". Se passa sulla mappa, toccalo: finisce sul retro.", ". If it shows on the map, tap it: it goes on the back."),

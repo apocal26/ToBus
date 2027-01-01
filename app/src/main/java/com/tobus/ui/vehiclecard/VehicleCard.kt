@@ -1,5 +1,7 @@
 package com.tobus.ui.vehiclecard
 
+import com.tobus.data.model.fleet.GttHistoricTrams
+import com.tobus.data.model.fleet.GttFleetAccessibility
 import com.tobus.data.timetable.GtfsStaticTerminusDepartures
 import com.tobus.core.GttIdentifiers
 import androidx.compose.animation.AnimatedContent
@@ -201,10 +203,10 @@ internal fun SelectedBusInspectorCard(
     val isActuallyStationary = stationarySeconds >= 25L
 
     val historicTramInfo = remember(bus.lineCode, bus.label, isItalian) {
-        GttFleetAnalyzer.resolveHistoricTramInfo(bus.lineCode, bus.label)
+        GttHistoricTrams.resolveHistoricTramInfo(bus.lineCode, bus.label)
     }
     val wheelchairAccess = remember(bus.lineCode, bus.label) {
-        GttFleetAnalyzer.resolveWheelchairAccessibility(bus.lineCode, bus.label)
+        GttFleetAccessibility.resolveWheelchairAccessibility(bus.lineCode, bus.label)
     }
     val isHistoricCard = historicTramInfo != null
     val isLightHistoric = isHistoricCard && isExpressive && !isDarkSurface
@@ -1195,7 +1197,7 @@ internal fun SelectedBusInspectorCard(
 
                 // Discreet icon-only wheelchair indicator for verified Turin tram & GTT low-floor bus series
                 if (wheelchairAccess != null) {
-                    val isAccessible = wheelchairAccess == GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE
+                    val isAccessible = wheelchairAccess == GttFleetAccessibility.VehicleWheelchairAccess.ACCESSIBLE
                     val isTramVehicle = bus.isTram()
                     val accessCd = if (isAccessible) {
                         if (isTramVehicle) {
@@ -1380,7 +1382,7 @@ internal fun SelectedBusInspectorCard(
 
             // Optional inline accessibility note toggled by tapping the wheelchair badge
             if (wheelchairAccess != null) {
-                val isAccessible = wheelchairAccess == GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE
+                val isAccessible = wheelchairAccess == GttFleetAccessibility.VehicleWheelchairAccess.ACCESSIBLE
                 val isTramVehicle = bus.isTram()
                 val accessExplanation = if (isAccessible) {
                     if (isTramVehicle) {

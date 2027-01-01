@@ -1,5 +1,6 @@
 package com.tobus.ui.state
 
+import com.tobus.data.model.fleet.GttHistoricTrams
 import com.tobus.core.GttIdentifiers
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
@@ -91,7 +92,7 @@ internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
     }
     if (vehicle != null) {
         stopFocusCoordinator.cancelSelectionJobs()
-        if (GttFleetAnalyzer.resolveHistoricTramInfo(vehicle.lineCode, vehicle.label) != null) {
+        if (GttHistoricTrams.resolveHistoricTramInfo(vehicle.lineCode, vehicle.label) != null) {
             preferences.recordCommuterHistoricTramSpot(vehicle.label.ifBlank { vehicle.vehicleId })
         }
     }

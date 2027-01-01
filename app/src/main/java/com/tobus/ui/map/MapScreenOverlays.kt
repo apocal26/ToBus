@@ -149,7 +149,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
 
     val isWideHistoricBus = remember(wideRenderedTarget) {
         val busTarget = wideRenderedTarget as? MapInspectorTarget.Bus ?: return@remember false
-        com.tobus.data.model.fleet.GttFleetAnalyzer.resolveHistoricTramInfo(
+        com.tobus.data.model.fleet.GttHistoricTrams.resolveHistoricTramInfo(
             busTarget.vehicle.lineCode,
             busTarget.vehicle.label,
         ) != null

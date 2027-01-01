@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.data.realtime.merge.GttTripDelayEnricher
 import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -117,7 +118,7 @@ class BearingAndDirectionStabilityTest {
         assertNotNull(displayBearing)
         assertTrue(
             "Expected NNE tangent (~20°), got $displayBearing",
-            GttFleetAnalyzer.angleDiffDeg(displayBearing!!.toDouble(), 20.0) < 6.0,
+            GttFleetGeometry.angleDiffDeg(displayBearing!!.toDouble(), 20.0) < 6.0,
         )
     }
 
@@ -130,7 +131,7 @@ class BearingAndDirectionStabilityTest {
         assertNotNull(snappedNorth)
         assertTrue(
             "Expected ~20° tangent for dir 0, got $snappedNorth",
-            GttFleetAnalyzer.angleDiffDeg(snappedNorth!!.toDouble(), 20.0) < 6.0,
+            GttFleetGeometry.angleDiffDeg(snappedNorth!!.toDouble(), 20.0) < 6.0,
         )
 
         val missingSouth = sampleBus(bearing = null, directionId = 1)
@@ -138,7 +139,7 @@ class BearingAndDirectionStabilityTest {
         assertNotNull(snappedSouth)
         assertTrue(
             "Expected ~200° tangent for dir 1, got $snappedSouth",
-            GttFleetAnalyzer.angleDiffDeg(snappedSouth!!.toDouble(), 200.0) < 6.0,
+            GttFleetGeometry.angleDiffDeg(snappedSouth!!.toDouble(), 200.0) < 6.0,
         )
     }
 
@@ -273,7 +274,7 @@ class BearingAndDirectionStabilityTest {
         assertNotNull(corrected)
         assertTrue(
             "Expected physical North displacement (~0°) to override stuck 270°, got $corrected",
-            GttFleetAnalyzer.angleDiffDeg(corrected!!.toDouble(), 0.0) < 10.0,
+            GttFleetGeometry.angleDiffDeg(corrected!!.toDouble(), 0.0) < 10.0,
         )
     }
 

@@ -1,6 +1,7 @@
 // Post-reconciliation filtering and deduplication of live and scheduled stop arrivals.
 package com.tobus.data.arrivals
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.GttIdentifiers
 import com.tobus.core.haversineMeters
 import com.tobus.core.initialBearingDeg
@@ -272,7 +273,7 @@ internal object GttStopArrivalsFiltering {
                         stop.lat,
                         stop.lon,
                     )
-                    GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) <= 130.0
+                    GttFleetGeometry.angleDiffDeg(b.toDouble(), toStop) <= 130.0
                 }
                 if (!anyReachable) return@filter false
             } else if (otherBuses.isEmpty() && hasCityWideLiveFeed && feedEtaSec <= 15L * 60L) {

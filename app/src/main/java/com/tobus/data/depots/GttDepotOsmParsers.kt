@@ -1,5 +1,6 @@
 package com.tobus.data.depots
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.haversineMeters
 import com.tobus.core.MinimalJsonParser
 import com.tobus.core.MinimalJsonParser.optArray
@@ -245,7 +246,7 @@ internal object GttDepotOsmParsers {
 
             if (depotPoiNodes.isNotEmpty() && isPlausiblePoiContainerPolygon(tags)) {
                 val matchingNode = depotPoiNodes.firstOrNull { node ->
-                    GttFleetAnalyzer.isPointInOrNearPolygon(
+                    GttFleetGeometry.isPointInOrNearPolygon(
                         lat = node.lat,
                         lon = node.lon,
                         polygon = ring,
@@ -469,7 +470,7 @@ internal object GttDepotOsmParsers {
         }
 
         // Only accept an unnamed reverse-geocoded industrial/parking yard if it literally encloses our verified seed point.
-        val enclosesSeed = GttFleetAnalyzer.isPointInOrNearPolygon(
+        val enclosesSeed = GttFleetGeometry.isPointInOrNearPolygon(
             lat = expectedSeed.lat,
             lon = expectedSeed.lon,
             polygon = ring,
@@ -519,7 +520,7 @@ internal object GttDepotOsmParsers {
             if (selectedByCanonical.containsKey(key)) continue
             val nestedInsideExisting = selectedByCanonical.values.any { larger ->
                 larger.areaSqm >= cand.areaSqm &&
-                    GttFleetAnalyzer.isPointInOrNearPolygon(
+                    GttFleetGeometry.isPointInOrNearPolygon(
                         lat = cand.depot.lat,
                         lon = cand.depot.lon,
                         polygon = larger.depot.polygon,

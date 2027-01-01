@@ -1,5 +1,6 @@
 package com.tobus.ui.map
 
+import com.tobus.data.model.fleet.GttHistoricTrams
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -237,7 +238,7 @@ internal fun CompactDynamicIslandDockAndInspector(
     val colorByDir = uiState.settings.colorByDirection
     val isHistoricBusSelected = remember(renderedTarget) {
         val busTarget = renderedTarget as? MapInspectorTarget.Bus ?: return@remember false
-        GttFleetAnalyzer.resolveHistoricTramInfo(
+        GttHistoricTrams.resolveHistoricTramInfo(
             busTarget.vehicle.lineCode,
             busTarget.vehicle.label,
         ) != null

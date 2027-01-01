@@ -46,7 +46,7 @@ internal object RoutePassMatcher {
         val nearest = GttFleetAnalyzer.projectAlongPolyline(bus.latitude, bus.longitude, points) ?: return null
         val heading = bus.bearing?.toDouble() ?: return nearest
         fun headingError(p: GttFleetAnalyzer.PolylineProjection) =
-            GttFleetAnalyzer.angleDiffDeg(heading, p.tangentBearingDeg)
+            GttFleetGeometry.angleDiffDeg(heading, p.tangentBearingDeg)
         if (headingError(nearest) <= OPPOSITE_HEADING_DEG) return nearest
 
         val radius = nearest.perpMeters + MAX_EXTRA_VEHICLE_DISTANCE_METERS

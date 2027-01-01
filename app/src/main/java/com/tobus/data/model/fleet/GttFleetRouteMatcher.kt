@@ -544,7 +544,7 @@ internal object GttFleetRouteMatcher {
                     }
                     val movingOutbound = (bus.speedKmh ?: 0f) >= 12f
                     val alignedOutbound = bus.bearing != null &&
-                        GttFleetAnalyzer.angleDiffDeg(bus.bearing.toDouble(), busProj.tangentBearingDeg) <= 70.0
+                        GttFleetGeometry.angleDiffDeg(bus.bearing.toDouble(), busProj.tangentBearingDeg) <= 70.0
                     val explicitSameDirection = bus.directionId == null || bus.directionId == stop.directionId
                     val clearlyDeparting = movingOutbound &&
                         alignedOutbound &&
@@ -584,7 +584,7 @@ internal object GttFleetRouteMatcher {
             // (locked buses tolerate sharp 90-130° city-block turns and roundabouts)
             val maxTangentAngleDiff = if (isLockedTrack) 135.0 else 105.0
             bus.bearing?.let { b ->
-                if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) > maxTangentAngleDiff) return null
+                if (GttFleetGeometry.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) > maxTangentAngleDiff) return null
             }
 
             val remaining = stopProj.alongMeters - busProj.alongMeters
@@ -644,7 +644,7 @@ internal object GttFleetRouteMatcher {
         val maxFallbackAngleDiff = if (isLockedTrack) 130.0 else 95.0
         if (bearing != null && distMeters > 120.0) {
             val toStop = initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
-            val diff = GttFleetAnalyzer.angleDiffDeg(bearing.toDouble(), toStop)
+            val diff = GttFleetGeometry.angleDiffDeg(bearing.toDouble(), toStop)
             if (diff > maxFallbackAngleDiff) {
                 return GttFleetAnalyzer.BusStopApproach(
                     bus = bus,
@@ -740,7 +740,7 @@ internal object GttFleetRouteMatcher {
                         initialBearingDeg(pStart.lat, pStart.lon, pEnd.lat, pEnd.lon)
                     }
 
-                    val angleDiff = busBearing?.let { GttFleetAnalyzer.angleDiffDeg(it, segBearing) }
+                    val angleDiff = busBearing?.let { GttFleetGeometry.angleDiffDeg(it, segBearing) }
                     val score = dist + (angleDiff?.let { it * 1.6 } ?: 0.0)
                     if (best == null || score < best.score) {
                         best = DirectionGeoMatch(
@@ -811,7 +811,7 @@ internal object GttFleetRouteMatcher {
             if (cleanRaw == null) {
                 return tangent
             }
-            val diff = GttFleetAnalyzer.angleDiffDeg(cleanRaw.toDouble(), dirProj.tangentBearingDeg)
+            val diff = GttFleetGeometry.angleDiffDeg(cleanRaw.toDouble(), dirProj.tangentBearingDeg)
             if (diff <= 25.0) return cleanRaw
             if (diff >= 135.0 && (bus.speedKmh ?: 0f) >= 12f) return cleanRaw
             return tangent
@@ -827,7 +827,7 @@ internal object GttFleetRouteMatcher {
         var bestAlignedProj: GttFleetAnalyzer.PolylineProjection? = null
         var minAngleDiff = Double.POSITIVE_INFINITY
         for (proj in candidateProjs) {
-            val d = GttFleetAnalyzer.angleDiffDeg(cleanRaw.toDouble(), proj.tangentBearingDeg)
+            val d = GttFleetGeometry.angleDiffDeg(cleanRaw.toDouble(), proj.tangentBearingDeg)
             if (d < minAngleDiff) {
                 minAngleDiff = d
                 bestAlignedProj = proj

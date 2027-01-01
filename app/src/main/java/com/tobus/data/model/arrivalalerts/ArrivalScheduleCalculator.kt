@@ -1,5 +1,6 @@
 package com.tobus.data.model.arrivalalerts
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.TurinTimeZone
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -663,7 +664,7 @@ object ArrivalScheduleCalculator {
             previousDirectionId = null,
         )
         val tangentDiff = lockedBus.bearing?.let {
-            GttFleetAnalyzer.angleDiffDeg(it.toDouble(), busProj.tangentBearingDeg)
+            GttFleetGeometry.angleDiffDeg(it.toDouble(), busProj.tangentBearingDeg)
         }
         val strictOppositeHeading = tangentDiff != null && tangentDiff >= 145.0
         val movingSpeed = (lockedBus.speedKmh ?: 0f) >= 8f

@@ -1,5 +1,6 @@
 package com.tobus.data.realtime.merge
 
+import com.tobus.data.model.fleet.GttFleetGeometry
 import com.tobus.core.haversineMeters
 import com.tobus.data.diagnostics.PipelineBusDecision
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
@@ -498,7 +499,7 @@ internal object GttVehicleMergeEngine {
                 !(vIsRealGps && !vFrozen && existingIsSoloBusOne && existingStuck)
 
             val rawBearingsOppose = v.bearing != null && existing.bearing != null &&
-                GttFleetAnalyzer.angleDiffDeg(v.bearing.toDouble(), existing.bearing.toDouble()) >= 110.0
+                GttFleetGeometry.angleDiffDeg(v.bearing.toDouble(), existing.bearing.toDouble()) >= 110.0
 
             fun isRealGpsFreshAgainstBusOne(real: BusVehicle, busOne: BusVehicle): Boolean {
                 if (real.timestampSeconds <= 0L) return true
