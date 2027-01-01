@@ -14,9 +14,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -25,29 +32,227 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.R
+import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
+import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.transit.StopArrival
+import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.servicealerts.timetableNotices
+import com.tobus.ui.theme.ToBusThemeTokens
+import java.text.SimpleDateFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+@Composable
+@NonRestartableComposable
+internal fun StopArrivalsListBody(
+    stop: TransitStop,
+    selectedLine: String,
+    shortTerminus: String?,
+    groupedLines: List<Pair<String, List<StopArrival>>>,
+    serviceAlerts: List<ServiceAlertInfo>,
+    badgeAccent: Color,
+    onBadgeAccent: Color,
+    bodyMaxHeight: Dp,
+    nowMillis: Long,
+    clockFormat: SimpleDateFormat,
+    oneShotRules: List<StopArrivalAlertRule>,
+    activeLiveRuleIds: Set<String>,
+    isBodyReducedMotion: Boolean,
+    highlightQuickAlertBell: Boolean,
+    playHeaderButtonHaptics: Boolean,
+    onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit,
+    onOpenLineTimetableClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit,
+    onArrivalTap: (StopArrival, Int) -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    val scrollScope = rememberCoroutineScope()
+    LaunchedEffect(stop.displayCode) {
+        scrollState.scrollTo(0)
+    }
+    val canScrollDown by remember(scrollState) {
+        derivedStateOf { scrollState.canScrollForward }
+    }
+    val canScrollUp by remember(scrollState) {
+        derivedStateOf { scrollState.canScrollBackward }
+    }
+
+    val isExpressiveScroll = ToBusThemeTokens.isExpressive
+    val scrollTrackColor = if (isExpressiveScroll) {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
+    val scrollThumbColor = if (isExpressiveScroll) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+    } else {
+        badgeAccent.copy(alpha = 0.72f)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = bodyMaxHeight)
+            .drawWithContent {
+                drawContent()
+                val maxScroll = scrollState.maxValue
+                if (maxScroll > 0 && size.height > 24f) {
+                    val barWidth = 2.75.dp.toPx()
+                    val vPad = 6.dp.toPx()
+                    val trackHeight = (size.height - vPad * 2f).coerceAtLeast(16f)
+                    val totalContentHeight = size.height + maxScroll.toFloat()
+                    val thumbFraction = (size.height / totalContentHeight).coerceIn(0.18f, 0.82f)
+                    val thumbHeight = (trackHeight * thumbFraction)
+                        .coerceAtLeast(24.dp.toPx())
+                        .coerceAtMost(trackHeight)
+                    val progress = (scrollState.value.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f)
+                    val thumbY = vPad + (trackHeight - thumbHeight) * progress
+                    val barX = size.width - barWidth
+                    val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    drawRoundRect(
+                        color = scrollTrackColor,
+                        topLeft = Offset(barX, vPad),
+                        size = Size(barWidth, trackHeight),
+                        cornerRadius = radius,
+                    )
+                    drawRoundRect(
+                        color = scrollThumbColor,
+                        topLeft = Offset(barX, thumbY),
+                        size = Size(barWidth, thumbHeight),
+                        cornerRadius = radius,
+                    )
+                }
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithCache {
+                    val topFadePx = 18.dp.toPx().coerceAtMost(size.height * 0.25f)
+                    val bottomFadePx = 38.dp.toPx().coerceAtMost(size.height * 0.35f)
+                    val topFadeBrush = if (topFadePx > 0f) {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            startY = 0f,
+                            endY = topFadePx,
+                        )
+                    } else {
+                        null
+                    }
+                    val bottomFadeBrush = if (bottomFadePx > 0f) {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startY = size.height - bottomFadePx,
+                            endY = size.height,
+                        )
+                    } else {
+                        null
+                    }
+                    onDrawWithContent {
+                        drawContent()
+                        if (canScrollUp && topFadeBrush != null) {
+                            drawRect(
+                                brush = topFadeBrush,
+                                topLeft = Offset.Zero,
+                                size = Size(size.width, topFadePx),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                        if (canScrollDown && bottomFadeBrush != null) {
+                            drawRect(
+                                brush = bottomFadeBrush,
+                                topLeft = Offset(0f, size.height - bottomFadePx),
+                                size = Size(size.width, bottomFadePx),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                }
+                .verticalScroll(scrollState)
+                .padding(
+                    end = 6.dp,
+                    bottom = when {
+                        canScrollDown -> 36.dp
+                        groupedLines.size >= 2 -> 22.dp
+                        else -> 0.dp
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 6.dp else 8.dp),
+        ) {
+            groupedLines.forEachIndexed { lineIdx, (lineCode, lineArrivals) ->
+                // A line has two rows where it calls both ways
+                key(lineCode, groupedLines.take(lineIdx).count { it.first == lineCode }) {
+                    val notice = remember(serviceAlerts, lineCode, nowMillis / 60_000L) {
+                        timetableNotices(serviceAlerts, lineCode, dayOffset = 0, nowMillis).firstOrNull()
+                    }
+                    StopArrivalLineCard(
+                        notice = notice,
+                        stop = stop,
+                        lineCode = lineCode,
+                        lineArrivals = lineArrivals,
+                        selectedLine = selectedLine,
+                        shortTerminus = shortTerminus,
+                        badgeAccent = badgeAccent,
+                        onBadgeAccent = onBadgeAccent,
+                        nowMillis = nowMillis,
+                        clockFormat = clockFormat,
+                        oneShotRules = oneShotRules,
+                        activeLiveRuleIds = activeLiveRuleIds,
+                        onQuickAlertLineClick = onQuickAlertLineClick,
+                        onOpenTimetableClick = onOpenLineTimetableClick,
+                        onArrivalTap = onArrivalTap,
+                        indexInList = lineIdx,
+                        totalLineCount = groupedLines.size,
+                        highlightQuickAlertBell = highlightQuickAlertBell,
+                        playHaptics = playHeaderButtonHaptics,
+                    )
+                }
+            }
+        }
+
+        StopArrivalsScrollMoreHint(
+            canScrollDown = canScrollDown,
+            isBodyReducedMotion = isBodyReducedMotion,
+            isExpressiveScroll = isExpressiveScroll,
+            badgeAccent = badgeAccent,
+            scrollState = scrollState,
+            scrollScope = scrollScope,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
 
 @Composable
 @NonRestartableComposable
