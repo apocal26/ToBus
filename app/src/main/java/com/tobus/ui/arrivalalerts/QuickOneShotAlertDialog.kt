@@ -1,8 +1,5 @@
 package com.tobus.ui.arrivalalerts
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,35 +50,24 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.ui.expressive.expressiveDefaultEffects
-import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
-import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.stopcard.StopArrivalHapticGuard
-import com.tobus.ui.theme.GlassPillBorder
-import com.tobus.ui.theme.GlassPillFill
-import com.tobus.ui.theme.GlassRowBorder
-import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.util.Calendar
-
-private val QUICK_ALERT_LEAD_OPTIONS = listOf(5, 8, 10, 15)
 
 /**
  * Ultra-fast modal for creating (or cancelling) a one-shot ("una tantum")
@@ -385,110 +371,28 @@ internal fun QuickOneShotAlertDialog(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Section 2: Lead minutes selector
-            Text(
-                text = if (isTramLine) {
-                    tr("Avvisami quando manca", "Alert me when tram is within")
-                } else {
-                    tr("Avvisami quando manca", "Alert me when bus is within")
-                },
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = TextSubtitle,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                QUICK_ALERT_LEAD_OPTIONS.forEach { mins ->
-                    val isSelected = selectedLeadMinutes == mins
-                    val chipInt = remember(mins) { MutableInteractionSource() }
-                    val chipCorner by animateDpAsState(
-                        targetValue = if (isExpressive) (if (isSelected) 22.dp else 14.dp) else 14.dp,
-                        animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
-                        label = "qa_lead_corner_$mins",
-                    )
-                    val chipBg by animateColorAsState(
-                        targetValue = if (isExpressive) {
-                            if (isSelected) cs.primaryContainer else cs.surfaceContainerLow
-                        } else {
-                            if (isSelected) primaryAccent.copy(alpha = 0.24f) else GlassRowFill
-                        },
-                        animationSpec = when {
-                            isReducedMotion -> snap()
-                            isExpressive -> expressiveDefaultEffects()
-                            else -> LiquidGlassMotion.silkyEffects(200)
-                        },
-                        label = "qa_lead_bg_$mins",
-                    )
-                    val chipTextColor by animateColorAsState(
-                        targetValue = if (isExpressive) {
-                            if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant
-                        } else {
-                            if (isSelected) TextPrimary else TextSubtitle
-                        },
-                        animationSpec = when {
-                            isReducedMotion -> snap()
-                            isExpressive -> expressiveDefaultEffects()
-                            else -> liquidGlassEffectsSpec(190)
-                        },
-                        label = "qa_lead_text_$mins",
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP) {
-                                selectedLeadMinutes = mins
-                                if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
-                                    val nextSuggested = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
-                                        targetArrivalEpochSeconds = preselectedArrivalEpochSeconds,
-                                        leadMinutes = mins,
-                                        nowMillis = nowMillis,
-                                    )
-                                    if (nextSuggested == null) {
-                                        startNow = true
-                                    }
-                                }
-                            }
-                            .selectedForAccessibility(isSelected)
-                            .testTag("quick_alert_lead_$mins"),
-                        shape = RoundedCornerShape(chipCorner),
-                        color = chipBg,
-                        border = if (isExpressive) {
-                            null
-                        } else {
-                            BorderStroke(
-                                width = if (isSelected) 1.2.dp else 0.95.dp,
-                                brush = if (isSelected) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
-                            )
-                        },
-                    ) {
-                        Box(
-                            modifier = Modifier.then(
-                                if (isExpressive) {
-                                    Modifier
-                                } else {
-                                    Modifier
-                                        .then(if (isSelected) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
-                                        .liquidGlassSpecularPress(chipInt, tint = primaryAccent)
-                                },
-                            ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "$mins min",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = chipTextColor,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+            QuickOneShotLeadMinutesSection(
+                isTramLine = isTramLine,
+                selectedLeadMinutes = selectedLeadMinutes,
+                isExpressive = isExpressive,
+                isReducedMotion = isReducedMotion,
+                cs = cs,
+                primaryAccent = primaryAccent,
+                primaryRimBrush = primaryRimBrush,
+                onSelectLeadMinutes = { mins ->
+                    selectedLeadMinutes = mins
+                    if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
+                        val nextSuggested = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+                            targetArrivalEpochSeconds = preselectedArrivalEpochSeconds,
+                            leadMinutes = mins,
+                            nowMillis = nowMillis,
+                        )
+                        if (nextSuggested == null) {
+                            startNow = true
                         }
                     }
-                }
-            }
+                },
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
