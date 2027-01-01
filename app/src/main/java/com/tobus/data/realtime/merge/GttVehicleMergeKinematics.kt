@@ -1,30 +1,19 @@
 package com.tobus.data.realtime.merge
 
+import com.tobus.core.GttIdentifiers
 import com.tobus.core.haversineMeters
 import com.tobus.data.diagnostics.PipelineBusDecision
-import com.tobus.data.diagnostics.ToBusDiagnosticsLog
-import com.tobus.data.diagnostics.compactSourceTag
-import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.core.GttIdentifiers
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 internal object GttVehicleMergeKinematics {
 
     private const val KINEMATIC_MAX_URBAN_SPEED_KMH = 135.0
-    private const val KINEMATIC_EXTREME_WARP_KMH = 350.0
-    private const val KINEMATIC_QUARANTINE_MS = 75_000L
     private const val KINEMATIC_POSE_TTL_MS = 20 * 60_000L
     private const val KINEMATIC_FALLBACK_MAX_LAG_SECONDS = 25L
-    private const val BUSONE_WRONG_METERS = 300.0
-    private const val BUSONE_SNAPBACK_MAX_DIST_TO_LAST_REAL_METERS = 150.0
-    private const val BUSONE_REGRESSIVE_TS_DROP_SECONDS = 60L
+    internal const val BUSONE_WRONG_METERS = 300.0
     private const val BUSONE_DISTRUST_MS = 60 * 60_000L
 
-    private fun effectiveKinematicDtSeconds(
+    internal fun effectiveKinematicDtSeconds(
         prev: GttVehicleMergeEngine.VehicleKinematicPose,
         next: BusVehicle,
         nowMillis: Long,
@@ -163,417 +152,55 @@ internal object GttVehicleMergeKinematics {
         for (bus in vehicles) {
             val vid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             if (vid.isEmpty()) continue
-            busOneGaps[vid] = busOneGapAfter(kinematicPoses[vid], bus, nowMillis)
-
-            val gpsSources = bus.gpsSourceNames()
-            val gpsFeedCount = gpsSources.size.coerceAtLeast(1)
-            val hasIndependentCorroboration = gpsFeedCount >= 2 && (
-                gpsSources.any { it.equals("MaTO Live", ignoreCase = true) } ||
-                    (gpsSources.any { it.equals("GTT Ufficiale", ignoreCase = true) } &&
-                        gpsSources.any { it.equals("BusOne Proxy", ignoreCase = true) })
-                )
-
             val prev = kinematicPoses[vid]
+            busOneGaps[vid] = busOneGapAfter(prev, bus, nowMillis)
+
+            val hasIndependentCorroboration = hasIndependentGpsCorroboration(bus)
             if (prev == null || !prev.lineCode.equals(bus.lineCode, ignoreCase = true)) {
-                kinematicPoses[vid] = GttVehicleMergeEngine.VehicleKinematicPose(
-                    lineCode = bus.lineCode,
-                    lat = bus.latitude,
-                    lon = bus.longitude,
-                    timestampSeconds = bus.timestampSeconds,
-                    observedAtMillis = nowMillis,
-                    sourceName = bus.sourceName,
-                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                )
-                surviving.add(bus)
+                acceptFirstSightingOrLineChange(vid, bus, nowMillis, kinematicPoses, surviving)
                 continue
             }
 
-            // If previously quarantined (or awaiting calm recovery after quarantine expiry), evaluate continuous
-            // step speed against the latest quarantined observation so a runaway looping vehicle (e.g. #9715 L.2)
-            // never returns to the map while it is still sprinting or via an unchanged cached packet!
-            if (prev.quarantinedUntilMillis > 0L) {
-                if (hasIndependentCorroboration) {
-                    onDecision?.invoke(
-                        PipelineBusDecision(
-                            vehicleId = vid,
-                            lineCode = bus.lineCode,
-                            stage = "KINEMATIC",
-                            action = "QUARANTINE_LIFT",
-                            reason = "multi_source_corroborated",
-                            detail = "src=${compactSourceTag(bus.sourceName)}",
-                        ),
-                    )
-                    kinematicPoses[vid] = GttVehicleMergeEngine.VehicleKinematicPose(
-                        lineCode = bus.lineCode,
-                        lat = bus.latitude,
-                        lon = bus.longitude,
-                        timestampSeconds = bus.timestampSeconds,
-                        observedAtMillis = nowMillis,
-                        sourceName = bus.sourceName,
-                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                    )
-                    surviving.add(bus)
-                    continue
-                }
-
-                val lastRefLat = prev.lastOutlierLat ?: prev.lat
-                val lastRefLon = prev.lastOutlierLon ?: prev.lon
-                val lastRefMillis = prev.lastOutlierAtMillis.takeIf { it > 0L } ?: prev.observedAtMillis
-                val lastRefTs = if (prev.lastOutlierAtMillis > 0L) prev.lastOutlierTimestampSeconds else prev.timestampSeconds
-                val stepDistM = haversineMeters(lastRefLat, lastRefLon, bus.latitude, bus.longitude)
-                val isUnchangedCachedPacket = stepDistM < 1.5 &&
-                    (
-                        (prev.lastPacketFetchedAtMillis > 0L && bus.fetchedAtMillis == prev.lastPacketFetchedAtMillis) ||
-                            (bus.timestampSeconds > 0L && bus.timestampSeconds == lastRefTs && (nowMillis - lastRefMillis) < 25_000L)
-                    )
-                if (isUnchangedCachedPacket) {
-                    val remSec = ((prev.quarantinedUntilMillis - nowMillis) / 1000L).coerceAtLeast(0L)
-                    onDecision?.invoke(
-                        PipelineBusDecision(
-                            vehicleId = vid,
-                            lineCode = bus.lineCode,
-                            stage = "KINEMATIC",
-                            action = "QUARANTINE",
-                            reason = "quarantine_active(${remSec}s_left)",
-                            detail = "src=${compactSourceTag(bus.sourceName)} strikes=${prev.strikeCount}",
-                        ),
-                    )
-                    continue
-                }
-
-                val wallStepSec = ((nowMillis - lastRefMillis) / 1000L).coerceAtLeast(1L)
-                val tsStepSec = if (lastRefTs > 0L && bus.timestampSeconds > lastRefTs) {
-                    bus.timestampSeconds - lastRefTs
-                } else {
-                    wallStepSec
-                }
-                val stepDtSec = maxOf(wallStepSec, tsStepSec).coerceAtLeast(1L)
-                val stepKmh = (stepDistM / stepDtSec.toDouble()) * 3.6
-                val minRunawayDistM = (85.0 + stepDtSec * 15.0).coerceAtMost(350.0)
-                val isStepRunaway = stepDistM > minRunawayDistM && stepKmh > 110.0
-
-                if (isStepRunaway) {
-                    val nextStrikes = (prev.strikeCount + 1).coerceAtMost(20)
-                    val backoffFactor = (nextStrikes - 1).coerceIn(1, 4)
-                    val newQuarantineUntil = maxOf(
-                        prev.quarantinedUntilMillis,
-                        nowMillis + KINEMATIC_QUARANTINE_MS * backoffFactor,
-                    )
-                    val remSec = ((newQuarantineUntil - nowMillis) / 1000L).coerceAtLeast(0L)
-                    onDecision?.invoke(
-                        PipelineBusDecision(
-                            vehicleId = vid,
-                            lineCode = bus.lineCode,
-                            stage = "KINEMATIC",
-                            action = "QUARANTINE",
-                            reason = "quarantine_active(${remSec}s_left)",
-                            detail = "src=${compactSourceTag(bus.sourceName)} strikes=$nextStrikes step=${stepDistM.toInt()}m/${stepDtSec}s(${stepKmh.toInt()}kmh)",
-                        ),
-                    )
-                    kinematicPoses[vid] = prev.copy(
-                        strikeCount = nextStrikes,
-                        lastOutlierAtMillis = nowMillis,
-                        lastOutlierLat = bus.latitude,
-                        lastOutlierLon = bus.longitude,
-                        lastOutlierTimestampSeconds = bus.timestampSeconds,
-                        lastOutlierSourceName = bus.sourceName,
-                        quarantinedUntilMillis = newQuarantineUntil,
-                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                        calmConfirmCount = 0,
-                    )
-                    continue
-                }
-
-                val isCalmStep = (nowMillis - lastRefMillis) >= 2_500L && stepKmh <= 95.0
-                val nextCalmCount = if (isCalmStep) prev.calmConfirmCount + 1 else prev.calmConfirmCount
-                val timerExpired = nowMillis >= prev.quarantinedUntilMillis
-                val canLiftNow = when {
-                    prev.strikeCount >= 3 -> timerExpired && nextCalmCount >= 2
-                    else -> (timerExpired && nextCalmCount >= 1) || (nextCalmCount >= 2 && stepDistM <= 90.0)
-                }
-
-                if (canLiftNow) {
-                    val liftWhy = if (timerExpired) "quarantine_expired_calm" else "coherent_with_outlier"
-                    onDecision?.invoke(
-                        PipelineBusDecision(
-                            vehicleId = vid,
-                            lineCode = bus.lineCode,
-                            stage = "KINEMATIC",
-                            action = "QUARANTINE_LIFT",
-                            reason = liftWhy,
-                            detail = "src=${compactSourceTag(bus.sourceName)} calm=$nextCalmCount",
-                        ),
-                    )
-                    // Keep 1 probation strike for 90s so any resume of runaway sprinting re-quarantines on frame 1!
-                    kinematicPoses[vid] = GttVehicleMergeEngine.VehicleKinematicPose(
-                        lineCode = bus.lineCode,
-                        lat = bus.latitude,
-                        lon = bus.longitude,
-                        timestampSeconds = bus.timestampSeconds,
-                        observedAtMillis = nowMillis,
-                        sourceName = bus.sourceName,
-                        strikeCount = 1,
-                        lastOutlierAtMillis = nowMillis,
-                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                        calmConfirmCount = 0,
-                    )
-                    surviving.add(bus)
-                } else {
-                    val remSec = ((prev.quarantinedUntilMillis - nowMillis) / 1000L).coerceAtLeast(0L)
-                    onDecision?.invoke(
-                        PipelineBusDecision(
-                            vehicleId = vid,
-                            lineCode = bus.lineCode,
-                            stage = "KINEMATIC",
-                            action = "QUARANTINE",
-                            reason = "quarantine_active(${remSec}s_left)",
-                            detail = "src=${compactSourceTag(bus.sourceName)} strikes=${prev.strikeCount} calm=$nextCalmCount",
-                        ),
-                    )
-                    kinematicPoses[vid] = prev.copy(
-                        lastOutlierAtMillis = nowMillis,
-                        lastOutlierLat = bus.latitude,
-                        lastOutlierLon = bus.longitude,
-                        lastOutlierTimestampSeconds = bus.timestampSeconds,
-                        lastOutlierSourceName = bus.sourceName,
-                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                        calmConfirmCount = nextCalmCount,
-                    )
-                }
-                continue
-            }
-
-            val distM = haversineMeters(prev.lat, prev.lon, bus.latitude, bus.longitude)
-            val nowSec = nowMillis / 1000L
-            // A stuck BusOne sitting motionless >300 m behind the last real GPS fix must not yank
-            // the vehicle backwards once MaTO's 120 s MQTT cache expires while GTT is absent
-            // (line 4 #8020, 31/12/2026: BusOne frozen at Autostrade Nord 805 m behind Stazione Stura).
-            val prevIsRealGps = prev.sourceName == "MaTO Live" || prev.sourceName == "GTT Ufficiale"
-            if (bus.sourceName == "BusOne Proxy" &&
-                !hasIndependentCorroboration &&
-                prevIsRealGps &&
-                vid in stuckBusOneIds &&
-                prev.timestampSeconds > 0L &&
-                (nowSec - prev.timestampSeconds) <= GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS &&
-                distM > BUSONE_WRONG_METERS
-            ) {
-                busOneGaps[vid] = prev.busOneGap
-                surviving.add(
-                    bus.copy(
-                        latitude = prev.lat,
-                        longitude = prev.lon,
-                        timestampSeconds = prev.timestampSeconds,
-                    ),
-                )
-                continue
-            }
-
-            // After 2-5 min of GPS silence BusOne's extrapolation expires and snaps back 800-2400 m to the
-            // pre-gap real fix — either with the ancient pre-gap timestamp (#8051: -261 s, -1606 m) or with
-            // a fresh synthetic timestamp (#8033: -1275 m; #9472: -874 m, even when a stale >75 s GTT fix
-            // is merged into contributingSources). Hold the extrapolated pose until real GPS returns (a fresh
-            // real GPS fix wins as MaTO Live or GTT Ufficiale, never BusOne Proxy), bounded by 6 minutes.
-            if (bus.sourceName == "BusOne Proxy" &&
-                prev.sourceName == "BusOne Proxy" &&
-                distM > BUSONE_WRONG_METERS
-            ) {
-                val gap = prev.busOneGap
-                val gapWithinZombieWindow = gap.lastRealTimestampSeconds > 0L &&
-                    (nowSec - gap.lastRealTimestampSeconds) <= GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS
-                val snappedBackToLastReal = gapWithinZombieWindow &&
-                    gap.lastRealLat != null && gap.lastRealLon != null &&
-                    haversineMeters(prev.lat, prev.lon, gap.lastRealLat, gap.lastRealLon) > BUSONE_WRONG_METERS &&
-                    haversineMeters(bus.latitude, bus.longitude, gap.lastRealLat, gap.lastRealLon) <= BUSONE_SNAPBACK_MAX_DIST_TO_LAST_REAL_METERS
-                val staleTimestampRegression = bus.timestampSeconds > 0L &&
-                    prev.timestampSeconds > 0L &&
-                    bus.timestampSeconds < prev.timestampSeconds - BUSONE_REGRESSIVE_TS_DROP_SECONDS &&
-                    (nowSec - bus.timestampSeconds) > GttVehicleMergeEngine.REAL_GPS_SILENT_AFTER_SECONDS &&
-                    (nowSec - bus.timestampSeconds) <= GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS
-                if (snappedBackToLastReal || staleTimestampRegression) {
-                    busOneGaps[vid] = gap
-                    surviving.add(
-                        bus.copy(
-                            latitude = prev.lat,
-                            longitude = prev.lon,
-                            timestampSeconds = minOf(prev.timestampSeconds, bus.timestampSeconds).takeIf { it > 0L } ?: prev.timestampSeconds,
-                        ),
-                    )
-                    continue
-                }
-            }
-
-            val isUnchangedNormalPacket = distM < 1.5 &&
-                prev.strikeCount == 0 &&
-                prev.sourceName.equals(bus.sourceName, ignoreCase = true) &&
-                prev.lastPacketFetchedAtMillis > 0L &&
-                bus.fetchedAtMillis == prev.lastPacketFetchedAtMillis
-            if (isUnchangedNormalPacket) {
-                surviving.add(bus)
-                continue
-            }
-
-            val dtSec = effectiveKinematicDtSeconds(prev, bus, nowMillis)
-            val impliedKmh = (distM / dtSec.toDouble()) * 3.6
-            val isJumpImpossible = isKinematicJumpImpossible(prev, bus, nowMillis)
-
-            if (!isJumpImpossible) {
-                val decayedStrikes = if (nowMillis - prev.lastOutlierAtMillis > 90_000L) 0 else prev.strikeCount
-                kinematicPoses[vid] = GttVehicleMergeEngine.VehicleKinematicPose(
-                    lineCode = bus.lineCode,
-                    lat = bus.latitude,
-                    lon = bus.longitude,
-                    timestampSeconds = bus.timestampSeconds,
-                    observedAtMillis = nowMillis,
-                    sourceName = bus.sourceName,
-                    strikeCount = decayedStrikes,
-                    lastOutlierAtMillis = prev.lastOutlierAtMillis,
-                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                )
-                surviving.add(bus)
-                continue
-            }
-
-            // Never double-strike the exact same unchanged cached packet (e.g. an MQTT overlay tick 1s later
-            // re-evaluating the identical HTTP BusOne/GTT record that was just held on strike 1).
-            val isDuplicateCachedOutlier = prev.strikeCount >= 1 &&
-                prev.lastOutlierLat != null && prev.lastOutlierLon != null &&
-                haversineMeters(prev.lastOutlierLat, prev.lastOutlierLon, bus.latitude, bus.longitude) < 5.0 &&
-                prev.lastOutlierSourceName.equals(bus.sourceName, ignoreCase = true) &&
-                (
-                    (prev.lastPacketFetchedAtMillis > 0L && bus.fetchedAtMillis == prev.lastPacketFetchedAtMillis) ||
-                        (bus.timestampSeconds > 0L && bus.timestampSeconds == prev.lastOutlierTimestampSeconds) ||
-                        (nowMillis - prev.lastOutlierAtMillis) < 4_000L
-                )
-            if (isDuplicateCachedOutlier) {
-                surviving.add(
-                    bus.copy(
-                        latitude = prev.lat,
-                        longitude = prev.lon,
-                        timestampSeconds = maxOf(prev.timestampSeconds, bus.timestampSeconds),
-                    ),
-                )
-                continue
-            }
-
-            // Check if a held 1-tick jump is actually corroborated by a second coherent frame near that new position
-            val outlierStepDistM = if (prev.lastOutlierLat != null && prev.lastOutlierLon != null) {
-                haversineMeters(prev.lastOutlierLat, prev.lastOutlierLon, bus.latitude, bus.longitude)
-            } else {
-                Double.MAX_VALUE
-            }
-            val outlierElapsedMs = (nowMillis - prev.lastOutlierAtMillis).coerceAtLeast(1L)
-            val outlierStepKmh = (outlierStepDistM / (outlierElapsedMs / 1000.0).coerceAtLeast(1.0)) * 3.6
-            val nearPrevOutlier = outlierStepDistM <= 120.0 &&
-                outlierElapsedMs in 4_000L..65_000L &&
-                outlierStepKmh <= 95.0
-
-            if (hasIndependentCorroboration && impliedKmh <= KINEMATIC_EXTREME_WARP_KMH) {
-                kinematicPoses[vid] = GttVehicleMergeEngine.VehicleKinematicPose(
-                    lineCode = bus.lineCode,
-                    lat = bus.latitude,
-                    lon = bus.longitude,
-                    timestampSeconds = bus.timestampSeconds,
-                    observedAtMillis = nowMillis,
-                    sourceName = bus.sourceName,
-                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                )
-                surviving.add(bus)
-                continue
-            }
-
-            val sourceChanged = prev.sourceName.isNotEmpty() &&
-                !prev.sourceName.equals(bus.sourceName, ignoreCase = true)
-            val recentWindow = (nowMillis - prev.lastOutlierAtMillis) <= 90_000L
-            val nextStrikes = if (recentWindow) prev.strikeCount + 1 else 1
-            // Only instant-quarantine on a truly extreme single-source multi-km teleport (never on a
-            // cross-source handoff or tunnel catch-up!)
-            val isExtremeSoloWarp = !hasIndependentCorroboration &&
-                !sourceChanged &&
-                distM > 1_800.0 &&
-                dtSec in 1L..15L &&
-                impliedKmh > KINEMATIC_EXTREME_WARP_KMH
-
-            if (nearPrevOutlier && !isExtremeSoloWarp && prev.strikeCount == 1) {
-                // Coherent catch-up from temporary GPS blackhole -> accept smoothly
-                kinematicPoses[vid] = GttVehicleMergeEngine.VehicleKinematicPose(
-                    lineCode = bus.lineCode,
-                    lat = bus.latitude,
-                    lon = bus.longitude,
-                    timestampSeconds = bus.timestampSeconds,
-                    observedAtMillis = nowMillis,
-                    sourceName = bus.sourceName,
-                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                )
-                surviving.add(bus)
-                continue
-            }
-
-            if (nextStrikes >= 2 || isExtremeSoloWarp) {
-                val reason = "${distM.toInt()}m in ${dtSec}s (${impliedKmh.toInt()} km/h, strikes=$nextStrikes)"
-                val backoffFactor = (nextStrikes - 1).coerceIn(1, 4)
-                kinematicPoses[vid] = prev.copy(
-                    strikeCount = nextStrikes,
-                    lastOutlierAtMillis = nowMillis,
-                    lastOutlierLat = bus.latitude,
-                    lastOutlierLon = bus.longitude,
-                    lastOutlierTimestampSeconds = bus.timestampSeconds,
-                    lastOutlierSourceName = bus.sourceName,
-                    quarantinedUntilMillis = nowMillis + KINEMATIC_QUARANTINE_MS * backoffFactor,
-                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                    calmConfirmCount = 0,
-                )
-                onDecision?.invoke(
-                    PipelineBusDecision(
-                        vehicleId = vid,
-                        lineCode = bus.lineCode,
-                        stage = "KINEMATIC",
-                        action = "QUARANTINE",
-                        reason = if (isExtremeSoloWarp) "extreme_solo_warp" else "kinematic_2_strikes",
-                        detail = "$reason src=${compactSourceTag(bus.sourceName)} prevSrc=${compactSourceTag(prev.sourceName)}",
-                    ),
-                )
-                onQuarantine?.invoke(bus, reason)
-            } else {
-                // First uncertain outlier: hold stable pose for 1 poll instead of teleporting or hiding prematurely
-                onDecision?.invoke(
-                    PipelineBusDecision(
-                        vehicleId = vid,
-                        lineCode = bus.lineCode,
-                        stage = "KINEMATIC",
-                        action = "HOLD",
-                        reason = "hold_1tick_jump(${distM.toInt()}m/${dtSec}s=${impliedKmh.toInt()}kmh)",
-                        detail = "src=${compactSourceTag(bus.sourceName)} prevSrc=${compactSourceTag(prev.sourceName)}",
-                    ),
-                )
-                kinematicPoses[vid] = prev.copy(
-                    strikeCount = nextStrikes,
-                    lastOutlierAtMillis = nowMillis,
-                    lastOutlierLat = bus.latitude,
-                    lastOutlierLon = bus.longitude,
-                    lastOutlierTimestampSeconds = bus.timestampSeconds,
-                    lastOutlierSourceName = bus.sourceName,
-                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
-                )
-                surviving.add(
-                    bus.copy(
-                        latitude = prev.lat,
-                        longitude = prev.lon,
-                        timestampSeconds = maxOf(prev.timestampSeconds, bus.timestampSeconds),
-                    ),
-                )
-            }
+            evaluateVehicleKinematicRules(
+                KinematicVehicleEval(
+                    vid = vid,
+                    bus = bus,
+                    prev = prev,
+                    nowMillis = nowMillis,
+                    hasIndependentCorroboration = hasIndependentCorroboration,
+                    stuckBusOneIds = stuckBusOneIds,
+                    kinematicPoses = kinematicPoses,
+                    busOneGaps = busOneGaps,
+                    surviving = surviving,
+                    onDecision = onDecision,
+                    onQuarantine = onQuarantine,
+                ),
+            )
         }
 
         // Every branch above may rebuild the pose: what is known about BusOne outlives them all
+        applyBusOneGaps(kinematicPoses, busOneGaps)
+        pruneExpiredPoses(kinematicPoses, nowMillis)
+        return surviving
+    }
+
+    private fun applyBusOneGaps(
+        kinematicPoses: MutableMap<String, GttVehicleMergeEngine.VehicleKinematicPose>,
+        busOneGaps: Map<String, GttVehicleMergeEngine.BusOneGap>,
+    ) {
         for ((vid, gap) in busOneGaps) {
             val pose = kinematicPoses[vid] ?: continue
             if (pose.busOneGap != gap) kinematicPoses[vid] = pose.copy(busOneGap = gap)
         }
+    }
 
+    private fun pruneExpiredPoses(
+        kinematicPoses: MutableMap<String, GttVehicleMergeEngine.VehicleKinematicPose>,
+        nowMillis: Long,
+    ) {
         if (kinematicPoses.size > 900) {
             val cutoff = nowMillis - KINEMATIC_POSE_TTL_MS
             kinematicPoses.entries.removeIf { it.value.observedAtMillis < cutoff }
         }
-        return surviving
     }
 }
