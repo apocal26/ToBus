@@ -4,7 +4,7 @@ import com.tobus.data.diagnostics.DiagCategory
 import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import com.tobus.data.remote.RemoteSource
 import com.tobus.data.remote.SourceSwitch
@@ -178,7 +178,7 @@ class MatoMqttLiveClient(
     }
 
     fun forceReconnect(lineCode: String? = null) {
-        val target = lineCode?.let { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+        val target = lineCode?.let { GttIdentifiers.normalizeGttLineCode(it) }
             ?.takeIf { it.isNotEmpty() && it != "?" }
         if (target != null) {
             focusedLine = target
@@ -211,7 +211,7 @@ class MatoMqttLiveClient(
     }
 
     fun start(lineCode: String, onFocusedUpdate: () -> Unit) {
-        val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val norm = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (norm.isEmpty() || norm == "?") return
         val prevLine = focusedLine
         val lineChanged = norm != prevLine
@@ -261,7 +261,7 @@ class MatoMqttLiveClient(
     }
 
     fun setFocusedLine(lineCode: String) {
-        val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val norm = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (norm.isEmpty() || norm == "?" || norm == focusedLine) return
         val prevLine = focusedLine
         focusedLine = norm
@@ -352,7 +352,7 @@ class MatoMqttLiveClient(
         if (nowMillis - lastNudgeMillis < 30_000L) return
         lastNudgeMillis = nowMillis
 
-        val targetLine = lineCode?.let { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+        val targetLine = lineCode?.let { GttIdentifiers.normalizeGttLineCode(it) }
             ?.takeIf { it.isNotEmpty() && it != "?" }
             ?: focusedLine
         focusedLine = targetLine
@@ -528,10 +528,10 @@ class MatoMqttLiveClient(
         bus: BusVehicle,
         isRetained: Boolean = bus.isMqttRetained,
     ) {
-        val normTrip = GtfsRtProtobufParser.normalizeTripId(bus.tripId)
-        val canonId = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
+        val normTrip = GttIdentifiers.normalizeTripId(bus.tripId)
+        val canonId = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
         if (canonId.isEmpty()) return
-        val canonLabel = GtfsRtProtobufParser.canonicalFleetId(bus.label).ifBlank { canonId }
+        val canonLabel = GttIdentifiers.canonicalFleetId(bus.label).ifBlank { canonId }
         val normalizedBus = bus.copy(
             vehicleId = canonId,
             label = canonLabel,
@@ -644,20 +644,20 @@ class MatoMqttLiveClient(
         }
 
         if (normTrip != null) {
-            val isIncomingPhysical = GtfsRtProtobufParser.isPhysicalFleetId(canonId)
+            val isIncomingPhysical = GttIdentifiers.isPhysicalFleetId(canonId)
             retainedCandidatesById.entries.removeIf { (key, staged) ->
                 key != canonId &&
-                    !GtfsRtProtobufParser.isPhysicalFleetId(key) &&
+                    !GttIdentifiers.isPhysicalFleetId(key) &&
                     staged.lineCode.equals(normalizedBus.lineCode, ignoreCase = true) &&
-                    GtfsRtProtobufParser.normalizeTripId(staged.tripId)?.equals(normTrip, ignoreCase = true) == true
+                    GttIdentifiers.normalizeTripId(staged.tripId)?.equals(normTrip, ignoreCase = true) == true
             }
             val matching = vehiclesById.entries.filter { (key, existing) ->
                 key != canonId &&
                     existing.lineCode.equals(normalizedBus.lineCode, ignoreCase = true) &&
-                    GtfsRtProtobufParser.normalizeTripId(existing.tripId)?.equals(normTrip, ignoreCase = true) == true
+                    GttIdentifiers.normalizeTripId(existing.tripId)?.equals(normTrip, ignoreCase = true) == true
             }
             for ((oldKey, existing) in matching) {
-                val isExistingPhysical = GtfsRtProtobufParser.isPhysicalFleetId(oldKey)
+                val isExistingPhysical = GttIdentifiers.isPhysicalFleetId(oldKey)
                 if (isIncomingPhysical && !isExistingPhysical) {
                     vehiclesById.remove(oldKey)
                     pendingTeleportById.remove(oldKey)

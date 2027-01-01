@@ -1,6 +1,7 @@
 // Horizontal active vehicle chips bar, empty-map status note, and chip visibility/shadow helpers.
 package com.tobus.ui.map
 
+import com.tobus.core.GttIdentifiers
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -237,7 +238,7 @@ if (sortedVehicles.isNotEmpty()) {
     }
 } else if (emptyMapNeedsNote(uiState, focusedDirectionFilter)) {
     val isFilteredDirectionEmpty = focusedDirectionFilter != null && uiState.lineVehicles.isNotEmpty()
-    val isNonLiveLine = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine(
+    val isNonLiveLine = GttIdentifiers.isNonLiveTrackedLine(
         uiState.settings.selectedLine,
     )
     val isFixedMato = !isFilteredDirectionEmpty && !isNonLiveLine && uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE

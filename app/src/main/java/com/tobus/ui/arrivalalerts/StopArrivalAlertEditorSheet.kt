@@ -88,7 +88,7 @@ import com.tobus.data.model.transit.foldForSearch
 import com.tobus.data.model.transit.mergeStopSequences
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.model.transit.stopNameLabel
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveDefaultEffects
@@ -128,7 +128,7 @@ private val STEP_GAP = 16.dp
 internal fun isMetroLineSearchQuery(rawQuery: String): Boolean {
     val q = rawQuery.trim().uppercase()
     if (q.isEmpty()) return false
-    if (GtfsRtProtobufParser.isNonLiveTrackedLine(q)) return true
+    if (GttIdentifiers.isNonLiveTrackedLine(q)) return true
     if (q == "M1" || q == "M1U" || q == "M1F" || q == "M1UF") return true
     if (q.contains("METRO")) return true
     if (q.length >= 3 && "METROPOLITANA".startsWith(q)) return true
@@ -168,12 +168,12 @@ internal fun StopArrivalAlertEditorSheet(
     // What the user has entered outlives the activity: turning the phone or switching to the dark theme recreates it
     var selectedLine by rememberSaveable(initialRule) {
         val initCode = initialRule?.lineCode.orEmpty()
-        mutableStateOf(if (GtfsRtProtobufParser.isNonLiveTrackedLine(initCode)) "" else initCode)
+        mutableStateOf(if (GttIdentifiers.isNonLiveTrackedLine(initCode)) "" else initCode)
     }
     var selectedDirectionId by rememberSaveable(initialRule) { mutableIntStateOf(initialRule?.directionId ?: 0) }
     var selectedStop by rememberSaveable(initialRule, stateSaver = TransitStopSaver) {
         mutableStateOf(
-            initialRule?.takeUnless { GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) }?.let {
+            initialRule?.takeUnless { GttIdentifiers.isNonLiveTrackedLine(it.lineCode) }?.let {
                 TransitStop(
                     stopId = it.stopId,
                     stopCode = it.stopCode,
@@ -230,7 +230,7 @@ internal fun StopArrivalAlertEditorSheet(
     }
 
     LaunchedEffect(selectedLine, patternsReloadNonce) {
-        if (selectedLine.isBlank() || GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
+        if (selectedLine.isBlank() || GttIdentifiers.isNonLiveTrackedLine(selectedLine)) {
             loadedPatterns = emptyList()
             patternsLoadError = false
             isLoadingPatterns = false
@@ -292,12 +292,12 @@ internal fun StopArrivalAlertEditorSheet(
     val nonMetroFavoriteLines = remember(favoriteLines) {
         favoriteLines
             .map { it.trim().uppercase() }
-            .filter { it.isNotEmpty() && !GtfsRtProtobufParser.isNonLiveTrackedLine(it) }
+            .filter { it.isNotEmpty() && !GttIdentifiers.isNonLiveTrackedLine(it) }
             .distinct()
     }
 
     val nonMetroFavoriteStops = remember(favoriteStops) {
-        favoriteStops.filterNot { GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) }
+        favoriteStops.filterNot { GttIdentifiers.isNonLiveTrackedLine(it.lineCode) }
     }
 
     val trimmedLineQuery = lineSearchQuery.trim()
@@ -310,7 +310,7 @@ internal fun StopArrivalAlertEditorSheet(
             val catalogMatches = allLines
                 .asSequence()
                 .map { it.lineCode.trim().uppercase() }
-                .filter { it.isNotEmpty() && !GtfsRtProtobufParser.isNonLiveTrackedLine(it) }
+                .filter { it.isNotEmpty() && !GttIdentifiers.isNonLiveTrackedLine(it) }
                 .filter { lineNameContains(it, trimmedLineQuery) }
                 .toList()
             val favMatches = nonMetroFavoriteLines.filter {
@@ -321,7 +321,7 @@ internal fun StopArrivalAlertEditorSheet(
                 .sortedWith(
                     compareBy<String> { !it.equals(trimmedLineQuery, ignoreCase = true) }
                         .thenBy { !it.startsWith(trimmedLineQuery, ignoreCase = true) }
-                        .thenComparator(GtfsRtProtobufParser::compareLineCodes),
+                        .thenComparator(GttIdentifiers::compareLineCodes),
                 )
                 .take(24)
         }
@@ -1069,7 +1069,7 @@ internal fun StopArrivalAlertEditorSheet(
                         .fillMaxWidth()
                         .height(52.dp)
                         .glassInteractive(saveInt, hapticKind = null) {
-                            if (GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
+                            if (GttIdentifiers.isNonLiveTrackedLine(selectedLine)) {
                                 showError(
                                     tr(
                                         "La linea Metro non è tracciata in tempo reale da GTT e non può essere usata per gli avvisi Live.",

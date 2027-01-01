@@ -5,7 +5,7 @@ import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.diagnostics.compactSourceTag
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -160,7 +160,7 @@ internal object GttVehicleMergeKinematics {
         val busOneGaps = HashMap<String, GttVehicleMergeEngine.BusOneGap>(vehicles.size)
 
         for (bus in vehicles) {
-            val vid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
+            val vid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             if (vid.isEmpty()) continue
             busOneGaps[vid] = busOneGapAfter(kinematicPoses[vid], bus, nowMillis)
 
@@ -598,7 +598,7 @@ internal object GttVehicleMergeKinematics {
         val presentIds = HashSet<String>(freshVehicles.size * 2)
 
         for (bus in freshVehicles) {
-            val cid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
+            val cid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             if (cid.isEmpty()) continue
             presentIds.add(cid)
 

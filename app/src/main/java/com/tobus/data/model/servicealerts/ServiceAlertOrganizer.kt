@@ -1,5 +1,6 @@
 package com.tobus.data.model.servicealerts
 
+import com.tobus.core.GttIdentifiers
 import com.tobus.core.TextMemo
 import com.tobus.data.model.transit.BusVehicle
 import java.text.Normalizer
@@ -378,8 +379,8 @@ object ServiceAlertOrganizer {
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
     ): ServiceAlertInfo? {
         if (crowdedByFleetId.isEmpty()) return null
-        val idKey = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId)
-        val labelKey = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.canonicalFleetId(bus.label)
+        val idKey = GttIdentifiers.canonicalFleetId(bus.vehicleId)
+        val labelKey = GttIdentifiers.canonicalFleetId(bus.label)
         val candidate = idKey.takeIf { it.isNotEmpty() }?.let { crowdedByFleetId[it] }
             ?: labelKey.takeIf { it.isNotEmpty() }?.let { crowdedByFleetId[it] }
             ?: return null

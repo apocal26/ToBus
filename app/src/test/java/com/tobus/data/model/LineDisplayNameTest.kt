@@ -2,7 +2,7 @@ package com.tobus.data.model
 
 import com.tobus.core.lineDisplayName
 import com.tobus.core.lineNameContains
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,9 +22,9 @@ class LineDisplayNameTest {
     fun barrateAreWrittenAsOnTheBusAndAtTheStop() {
         val names = "13+ 17/ 45/ 58/ 59/ 5/ 63/ 68+ 72/ 79/ 86/ 89/ 93/ 95/".split(" ")
         for (name in names) {
-            val code = GtfsRtProtobufParser.normalizeGttLineCode(name)
+            val code = GttIdentifiers.normalizeGttLineCode(name)
             assertEquals(name, lineDisplayName(code))
-            assertEquals("the name leads back to the same line", code, GtfsRtProtobufParser.normalizeGttLineCode(lineDisplayName(code)))
+            assertEquals("the name leads back to the same line", code, GttIdentifiers.normalizeGttLineCode(lineDisplayName(code)))
         }
     }
 

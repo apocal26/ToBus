@@ -9,7 +9,7 @@ import com.tobus.data.model.transit.ScheduledStopDeparture
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import kotlin.math.abs
 
 internal object GttStopArrivalsMatching {
@@ -161,7 +161,7 @@ internal object GttStopArrivalsMatching {
         tripDirections: Map<String, Int>,
     ): Int? = arrivals
         .filter { it.lineCode.trim().equals(line, ignoreCase = true) }
-        .mapNotNull { arrival -> GtfsRtProtobufParser.normalizeTripId(arrival.tripId)?.let(tripDirections::get) }
+        .mapNotNull { arrival -> GttIdentifiers.normalizeTripId(arrival.tripId)?.let(tripDirections::get) }
         .distinct()
         .singleOrNull()
 
@@ -177,7 +177,7 @@ internal object GttStopArrivalsMatching {
         fun destination(raw: String?) = shortTurinPlaceName(raw.orEmpty()).uppercase()
         val sameHeadsign = departures.filter { destination(it.headsign) == destination(headsign) }
         return sameHeadsign.ifEmpty { departures }
-            .mapNotNull { GtfsRtProtobufParser.normalizeTripId(it.tripId)?.let(tripDirections::get) }
+            .mapNotNull { GttIdentifiers.normalizeTripId(it.tripId)?.let(tripDirections::get) }
             .distinct()
             .singleOrNull()
     }
@@ -252,25 +252,25 @@ internal object GttStopArrivalsMatching {
         }
 
         // 1. Canonical vehicleId match
-        val vid = GtfsRtProtobufParser.canonicalFleetId(arrival.vehicleId).ifBlank { null }
+        val vid = GttIdentifiers.canonicalFleetId(arrival.vehicleId).ifBlank { null }
         if (vid != null) {
             val exactVeh = allLivePool.firstOrNull {
-                (GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).equals(vid, ignoreCase = true) ||
-                    GtfsRtProtobufParser.canonicalFleetId(it.label).equals(vid, ignoreCase = true)) &&
+                (GttIdentifiers.canonicalFleetId(it.vehicleId).equals(vid, ignoreCase = true) ||
+                    GttIdentifiers.canonicalFleetId(it.label).equals(vid, ignoreCase = true)) &&
                     (it.lineCode.equals(targetLine, ignoreCase = true) ||
-                        GtfsRtProtobufParser.normalizeGttLineCode(it.rawRouteId).equals(targetLine, ignoreCase = true))
+                        GttIdentifiers.normalizeGttLineCode(it.rawRouteId).equals(targetLine, ignoreCase = true))
             }
             if (exactVeh != null && isValidMatchedBus(exactVeh)) return exactVeh
         }
 
         // 2. Normalized tripId match
-        val cleanTrip = GtfsRtProtobufParser.normalizeTripId(arrival.tripId)
+        val cleanTrip = GttIdentifiers.normalizeTripId(arrival.tripId)
         if (cleanTrip != null) {
             val exactTripBus = allLivePool.firstOrNull { bus ->
-                val busTrip = GtfsRtProtobufParser.normalizeTripId(bus.tripId)
+                val busTrip = GttIdentifiers.normalizeTripId(bus.tripId)
                 busTrip != null && busTrip.equals(cleanTrip, ignoreCase = true) &&
                     (bus.lineCode.equals(targetLine, ignoreCase = true) ||
-                        GtfsRtProtobufParser.normalizeGttLineCode(bus.rawRouteId).equals(targetLine, ignoreCase = true))
+                        GttIdentifiers.normalizeGttLineCode(bus.rawRouteId).equals(targetLine, ignoreCase = true))
             }
             if (exactTripBus != null && isValidMatchedBus(exactTripBus)) return exactTripBus
         }
@@ -283,16 +283,16 @@ internal object GttStopArrivalsMatching {
         val targetEtaSec = (arrival.arrivalEpochSeconds - nowSec).coerceAtLeast(0L)
 
         val canonicalClaimedIds = claimedVehicleIds
-            .map { GtfsRtProtobufParser.canonicalFleetId(it).ifBlank { it.trim() } }
+            .map { GttIdentifiers.canonicalFleetId(it).ifBlank { it.trim() } }
             .toSet()
 
         val candidates = allLivePool.mapNotNull { bus ->
             if (!bus.lineCode.equals(targetLine, ignoreCase = true) &&
-                !GtfsRtProtobufParser.normalizeGttLineCode(bus.rawRouteId).equals(targetLine, ignoreCase = true)
+                !GttIdentifiers.normalizeGttLineCode(bus.rawRouteId).equals(targetLine, ignoreCase = true)
             ) {
                 return@mapNotNull null
             }
-            val canonBusId = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val canonBusId = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             if (canonBusId in canonicalClaimedIds || bus.vehicleId in claimedVehicleIds) return@mapNotNull null
             val candidateHealth = GttFleetAnalyzer.assess(bus, targetLinePatterns, nowMillis)
             if (candidateHealth.isInDepot ||
@@ -331,7 +331,7 @@ internal object GttStopArrivalsMatching {
         nowMillis: Long,
     ): LinkedVehicleVerdict {
         val matchesExpectedLine = bus.lineCode.equals(expectedLine, ignoreCase = true) ||
-            GtfsRtProtobufParser.normalizeGttLineCode(bus.rawRouteId).equals(expectedLine, ignoreCase = true)
+            GttIdentifiers.normalizeGttLineCode(bus.rawRouteId).equals(expectedLine, ignoreCase = true)
         if (!matchesExpectedLine) return LinkedVehicleVerdict.DEFINITELY_INVALID
 
         val spatial = GttFleetAnalyzer.assessSpatial(bus, patterns)
@@ -495,7 +495,7 @@ internal object GttStopArrivalsMatching {
         val directionByVehId = HashMap<String, Int>()
         for (bus in otherBuses) {
             val (direction, app) = approachInServedDirection(bus, stop, servedDirections, patterns, nowMillis) ?: continue
-            val canonBusId = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val canonBusId = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             appMap[canonBusId] = app
             directionByVehId[canonBusId] = direction
         }
@@ -547,7 +547,7 @@ internal object GttStopArrivalsMatching {
     ): Int {
         if (originPoint == null || lineBuses.isEmpty()) return 0
         return lineBuses.count { bus ->
-            val cid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val cid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             if (cid in coveredVehicleIds) return@count false
             GttFleetAnalyzer.haversineMeters(
                 bus.latitude,
@@ -575,7 +575,7 @@ internal object GttStopArrivalsMatching {
     }
 
     val prefUnclaimedUpstream = approachingUpstream.filter {
-        val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
+        val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
         cid !in coveredVehicleIds
     }
     val prefOriginTerminusCount = countOriginTerminusBuses(prefLineVehicles, prefOriginPoint)
@@ -685,7 +685,7 @@ internal object GttStopArrivalsMatching {
             lineFloorSec = otherCtx?.terminusFloorSec
             lineHasLiveAndGeo = otherCtx != null && otherCtx.activeBuses.isNotEmpty() && lineFloorSec != null
             lineUnclaimedUpstream = otherCtx?.approachingUpstream.orEmpty().filter {
-                val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
+                val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
                 cid !in coveredVehicleIds
             }
             lineRecentlyPassed = otherCtx?.recentlyPassedDownstream.orEmpty()
@@ -826,7 +826,7 @@ internal object GttStopArrivalsMatching {
             lineFloorSec = otherCtx?.terminusFloorSec
             lineHasLiveAndGeo = otherCtx != null && otherCtx.activeBuses.isNotEmpty() && lineFloorSec != null
             lineUnclaimedUpstream = otherCtx?.approachingUpstream.orEmpty().filter {
-                val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
+                val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
                 cid !in coveredVehicleIds
             }
             lineOriginCount = if (otherCtx != null) {
@@ -839,7 +839,7 @@ internal object GttStopArrivalsMatching {
 
         val sameLineLive = survivingLiveByLine[lineKey].orEmpty()
         val sameLineSched = survivingSchedByLine[lineKey].orEmpty()
-        val arrTrip = GtfsRtProtobufParser.normalizeTripId(arr.tripId)
+        val arrTrip = GttIdentifiers.normalizeTripId(arr.tripId)
         val feedEtaSec = arr.arrivalEpochSeconds - nowSec
 
         // Guard 1: If scheduled entries themselves run on a high-frequency (<= 8 min) cadence, preserve.
@@ -866,7 +866,7 @@ internal object GttStopArrivalsMatching {
             if (gapAfterLive !in 1L..360L) return@any false
 
             // Guard 3: Never collapse distinct known trips or an explicitly late live bus swallowing the next slot.
-            val liveTrip = GtfsRtProtobufParser.normalizeTripId(live.tripId)
+            val liveTrip = GttIdentifiers.normalizeTripId(live.tripId)
             if (arrTrip != null && liveTrip != null && !arrTrip.equals(liveTrip, ignoreCase = true)) {
                 return@any false
             }

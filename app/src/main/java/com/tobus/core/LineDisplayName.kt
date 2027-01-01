@@ -1,6 +1,5 @@
 package com.tobus.core
 
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 
 /**
  * Line name to show to people. Everything else (feeds, favorites, widgets, alerts, backups) keeps using the code.
@@ -12,7 +11,7 @@ import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
  */
 fun lineDisplayName(lineCode: String): String {
     if (lineCode.length >= 2 && (lineCode.last() == 'B' || lineCode.last() == 'b') && lineCode[lineCode.length - 2].isDigit()) {
-        return lineCode.dropLast(1) + if (lineCode.uppercase() in GtfsRtProtobufParser.PLUS_NAMED_LINES) "+" else "/"
+        return lineCode.dropLast(1) + if (lineCode.uppercase() in GttIdentifiers.PLUS_NAMED_LINES) "+" else "/"
     }
     if (!lineCode.startsWith("ST", ignoreCase = true)) return lineCode // all other lines: no work, same text
     return when (lineCode.trim().uppercase()) {
@@ -28,7 +27,7 @@ fun lineDisplayName(lineCode: String): String {
  */
 fun lineNameContains(lineCode: String, query: String): Boolean {
     if (lineCode.contains(query, ignoreCase = true)) return true
-    if (query.isNotBlank() && GtfsRtProtobufParser.normalizeGttLineCode(query) == lineCode) return true
+    if (query.isNotBlank() && GttIdentifiers.normalizeGttLineCode(query) == lineCode) return true
     val name = lineDisplayName(lineCode)
     return name != lineCode &&
         name.replace(" ", "").contains(query.filterNot { it.isWhitespace() }, ignoreCase = true)

@@ -5,6 +5,7 @@ import com.tobus.core.awaitResponse
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import kotlinx.coroutines.CancellationException
@@ -50,11 +51,11 @@ internal class GttMatoGraphQlClient(
         lineCode: String,
         nowMillis: Long,
     ): List<BusVehicle> {
-        val cleanLine = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val cleanLine = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (cleanLine.isEmpty() || cleanLine == "?") return emptyList()
         if (nowMillis < vpUnavailableUntilMillis) return emptyList()
         // OTP indexes two-name and barred GTT routes under route_short_name (13+, STAR 1, 17/, ...)
-        val queryNames = (GtfsRtProtobufParser.alternateFeedQueryCodes(cleanLine) + cleanLine).distinct()
+        val queryNames = (GttIdentifiers.alternateFeedQueryCodes(cleanLine) + cleanLine).distinct()
 
         fun buildQueries(safeLine: String) = listOf(
             """
@@ -160,7 +161,7 @@ internal class GttMatoGraphQlClient(
                                 val routeObj = routes.optJSONObject(r) ?: continue
                                 val shortName = routeObj.optString("shortName").trim()
                                 val rawRouteId = routeObj.optString("gtfsId").substringAfterLast(":").ifBlank { shortName }
-                                val normRoute = GtfsRtProtobufParser.normalizeGttLineCode(shortName.ifBlank { rawRouteId })
+                                val normRoute = GttIdentifiers.normalizeGttLineCode(shortName.ifBlank { rawRouteId })
                                 if (!normRoute.equals(cleanLine, ignoreCase = true) &&
                                     !shortName.equals(cleanLine, ignoreCase = true)
                                 ) {
@@ -181,9 +182,9 @@ internal class GttMatoGraphQlClient(
 
                                         val rawVeh = vp.optString("vehicleId").substringAfterLast(":").trim()
                                             .ifBlank { vp.optString("label").trim() }
-                                        val cleanVeh = GtfsRtProtobufParser.canonicalFleetId(rawVeh)
+                                        val cleanVeh = GttIdentifiers.canonicalFleetId(rawVeh)
                                         if (cleanVeh.isEmpty()) continue
-                                        val cleanLabel = GtfsRtProtobufParser.canonicalFleetId(vp.optString("label"))
+                                        val cleanLabel = GttIdentifiers.canonicalFleetId(vp.optString("label"))
                                             .ifBlank { cleanVeh }
 
                                         val heading = if (vp.isNull("heading")) null else {
@@ -206,7 +207,7 @@ internal class GttMatoGraphQlClient(
                                         if (hasExplicitTs && (nowSec - tsSec) > GttVehicleMergeEngine.MAX_VEHICLE_ZOMBIE_AGE_SECONDS) {
                                             continue
                                         }
-                                        val tripId = GtfsRtProtobufParser.normalizeTripId(
+                                        val tripId = GttIdentifiers.normalizeTripId(
                                             vp.optJSONObject("trip")?.optString("gtfsId"),
                                         )
                                         val stopRel = vp.optJSONObject("stopRelationship")
@@ -332,7 +333,7 @@ internal class GttMatoGraphQlClient(
                             val shortName = obj.optString("shortName", "").trim()
                             val candidate = shortName.ifBlank { rawId }
                             if (candidate.isEmpty()) continue
-                            val normalized = GtfsRtProtobufParser.normalizeGttLineCode(candidate)
+                            val normalized = GttIdentifiers.normalizeGttLineCode(candidate)
                             if (normalized.isNotBlank() && normalized != "?") {
                                 val set = rawIdsByLine.getOrPut(normalized) { LinkedHashSet(2) }
                                 if (rawId.isNotEmpty()) set.add(rawId)

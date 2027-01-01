@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.model.servicealerts.AlertTimeRange
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.transit.LineSummary
@@ -56,25 +57,25 @@ class FavoriteAlertNotifierAndCatalogTest {
 
     @Test
     fun normalizeGttLineCode_unifiesM1ToMetroAndPreservesM1S() {
-        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1"))
-        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M 1"))
-        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M01"))
-        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1U"))
-        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("gtt:M1U"))
-        assertEquals("METRO", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("METRO"))
-        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1S"))
-        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1 S"))
-        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1SU"))
-        assertEquals("M1S", com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode("M1SF"))
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("METRO"))
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("M1"))
-        assertTrue(!com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("M1S"))
-        assertTrue(!com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine("4"))
+        assertEquals("METRO", GttIdentifiers.normalizeGttLineCode("M1"))
+        assertEquals("METRO", GttIdentifiers.normalizeGttLineCode("M 1"))
+        assertEquals("METRO", GttIdentifiers.normalizeGttLineCode("M01"))
+        assertEquals("METRO", GttIdentifiers.normalizeGttLineCode("M1U"))
+        assertEquals("METRO", GttIdentifiers.normalizeGttLineCode("gtt:M1U"))
+        assertEquals("METRO", GttIdentifiers.normalizeGttLineCode("METRO"))
+        assertEquals("M1S", GttIdentifiers.normalizeGttLineCode("M1S"))
+        assertEquals("M1S", GttIdentifiers.normalizeGttLineCode("M1 S"))
+        assertEquals("M1S", GttIdentifiers.normalizeGttLineCode("M1SU"))
+        assertEquals("M1S", GttIdentifiers.normalizeGttLineCode("M1SF"))
+        assertTrue(GttIdentifiers.isNonLiveTrackedLine("METRO"))
+        assertTrue(GttIdentifiers.isNonLiveTrackedLine("M1"))
+        assertTrue(!GttIdentifiers.isNonLiveTrackedLine("M1S"))
+        assertTrue(!GttIdentifiers.isNonLiveTrackedLine("4"))
     }
 
     @Test
     fun normalizeGttLineCode_unifiesBarratePlusSpacingSuffixesAndLeadingZerosWithoutFalseMerges() {
-        val norm = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser::normalizeGttLineCode
+        val norm = GttIdentifiers::normalizeGttLineCode
 
         // Barrate: slash, spaces, U/F/UF/E suffixes, BARRATO -> canonical B
         for (variant in listOf("17/", "17 /", "17/U", "17/F", "17/UF", "17/E", "17B", "17BU", "17BF", "17BUF", "17BE", "17 BARRATO", "17 BARR", "gtt:17BU", "1:17/")) {
@@ -122,11 +123,11 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertEquals("N4", norm("N04U"))
 
         // Alternate feed query codes for GraphQL / Overpass / MQTT fallback
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("17B").contains("17/"))
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("METRO").contains("M1"))
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("STAR1").contains("STAR 1"))
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("16CS").contains("16 CS"))
-        assertTrue(com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.alternateFeedQueryCodes("W1").contains("W01"))
+        assertTrue(GttIdentifiers.alternateFeedQueryCodes("17B").contains("17/"))
+        assertTrue(GttIdentifiers.alternateFeedQueryCodes("METRO").contains("M1"))
+        assertTrue(GttIdentifiers.alternateFeedQueryCodes("STAR1").contains("STAR 1"))
+        assertTrue(GttIdentifiers.alternateFeedQueryCodes("16CS").contains("16 CS"))
+        assertTrue(GttIdentifiers.alternateFeedQueryCodes("W1").contains("W01"))
     }
 
     @Test

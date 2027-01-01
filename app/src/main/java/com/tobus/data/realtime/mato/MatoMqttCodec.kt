@@ -1,7 +1,7 @@
 package com.tobus.data.realtime.mato
 
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.merge.GttVehicleMergeEngine
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
@@ -46,18 +46,18 @@ internal object MatoMqttCodec {
      * bus/tram lines keep normal staged escalation.
      */
     fun shouldAllowBroadFallbackForLine(lineCode: String): Boolean {
-        val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val norm = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (norm.isEmpty() || norm == "?") return false
-        return !GtfsRtProtobufParser.isNonLiveTrackedLine(norm)
+        return !GttIdentifiers.isNonLiveTrackedLine(norm)
     }
 
     fun buildLineSubscriptionGroups(lineCode: String): List<List<String>> {
-        val base = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val base = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (base.isEmpty() || base == "?") return emptyList()
         val primaryVariants = linkedSetOf<String>().apply {
             if (!base.endsWith("U")) add("${base}U")
             add(base)
-            for (alt in GtfsRtProtobufParser.alternateFeedQueryCodes(base)) {
+            for (alt in GttIdentifiers.alternateFeedQueryCodes(base)) {
                 if (!alt.contains(' ') && !alt.contains('+')) { // "+" is a wildcard in MQTT topics
                     if (!alt.endsWith("U") && !alt.endsWith("/")) add("${alt}U")
                     add(alt)

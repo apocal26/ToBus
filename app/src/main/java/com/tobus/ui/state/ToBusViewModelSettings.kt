@@ -1,5 +1,6 @@
 package com.tobus.ui.state
 
+import com.tobus.core.GttIdentifiers
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.tobus.core.runSuspendCatching
@@ -418,7 +419,7 @@ internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String?
         ?.takeIf { it.isNotEmpty() }
         ?: favs.firstOrNull { line ->
             val cleaned = line.trim().uppercase()
-            cleaned.isNotEmpty() && !com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine(cleaned)
+            cleaned.isNotEmpty() && !GttIdentifiers.isNonLiveTrackedLine(cleaned)
         }?.trim()?.uppercase()
         ?: favs.firstOrNull()?.trim()?.uppercase()
             ?.takeIf { it.isNotEmpty() }

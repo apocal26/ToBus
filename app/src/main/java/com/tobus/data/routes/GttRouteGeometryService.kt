@@ -9,7 +9,7 @@ import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.timetable.GtfsStaticCsvAndCalendar
 import com.tobus.data.timetable.GttStaticRouteStore
 import java.io.File
@@ -134,7 +134,7 @@ internal class GttRouteGeometryService(
         val todayYyyyMmDd = formatRomeYyyyMmDd(System.currentTimeMillis())
         val out = HashMap<String, List<RoutePattern>>(lineCodes.size)
         for (raw in lineCodes) {
-            val norm = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            val norm = GttIdentifiers.normalizeGttLineCode(raw)
             if (norm.isEmpty() || norm == "?") continue
             val cached = routeMemoryCache["${norm}_$todayYyyyMmDd"]?.takeIf { it.isNotEmpty() }
                 ?: routeMemoryCache[norm]?.takeIf { it.isNotEmpty() }
@@ -153,7 +153,7 @@ internal class GttRouteGeometryService(
     ) {
         val todayYyyyMmDd = formatRomeYyyyMmDd(System.currentTimeMillis())
         val pending = lineCodes
-            .map { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+            .map { GttIdentifiers.normalizeGttLineCode(it) }
             .filter { it.isNotEmpty() && it != "?" }
             .distinct()
             .mapNotNull { norm -> inFlightRouteFetches["${norm}_$todayYyyyMmDd"] }
@@ -192,7 +192,7 @@ internal class GttRouteGeometryService(
         activeTripIds: Set<String> = emptySet(),
         forceRefresh: Boolean = false,
     ): List<RoutePattern> = withContext(Dispatchers.IO) {
-        val normalized = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val normalized = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (normalized.isEmpty() || normalized == "?") return@withContext emptyList()
 
         val nowMillis = System.currentTimeMillis()
@@ -254,7 +254,7 @@ internal class GttRouteGeometryService(
                 if (fetched.isNotEmpty()) {
                     routeSourceTag = "OSM Overpass ($normalized)"
                 } else {
-                    for (altQuery in GtfsRtProtobufParser.alternateFeedQueryCodes(normalized)) {
+                    for (altQuery in GttIdentifiers.alternateFeedQueryCodes(normalized)) {
                         fetched = queryOverpassTurinRoute(altQuery)
                         if (fetched.isNotEmpty()) {
                             routeSourceTag = "OSM Overpass (alt:$altQuery)"
@@ -300,7 +300,7 @@ internal class GttRouteGeometryService(
         lineCode: String,
         activeTripIds: Set<String> = emptySet(),
     ): List<RoutePattern> = withContext(Dispatchers.IO) {
-        val normalized = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+        val normalized = GttIdentifiers.normalizeGttLineCode(lineCode)
         if (normalized.isEmpty() || normalized == "?") return@withContext emptyList()
 
         val nowMillis = System.currentTimeMillis()
@@ -347,7 +347,7 @@ internal class GttRouteGeometryService(
         activeTripIdsByLine: Map<String, Set<String>> = emptyMap(),
     ): Map<String, List<RoutePattern>> = withContext(Dispatchers.IO) {
         val normalizedLines = lineCodes
-            .map { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+            .map { GttIdentifiers.normalizeGttLineCode(it) }
             .filter { it.isNotEmpty() && it != "?" }
             .distinct()
         if (normalizedLines.isEmpty()) return@withContext emptyMap()

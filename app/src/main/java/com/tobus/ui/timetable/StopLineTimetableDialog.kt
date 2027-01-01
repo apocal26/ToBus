@@ -93,7 +93,7 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.StopLineDayTimetable
 import com.tobus.data.model.transit.StopLineTimetableRequest
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.foundation.LocalClosesFromHandle
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassBottomSheetDialog
@@ -261,7 +261,7 @@ internal fun StopLineTimetableContent(
 
     val stopShort = remember(request.stop.name) { shortTurinPlaceName(request.stop.name) }
     val supportsQuickAlert = remember(request.lineCode) {
-        !GtfsRtProtobufParser.isNonLiveTrackedLine(request.lineCode)
+        !GttIdentifiers.isNonLiveTrackedLine(request.lineCode)
     }
 
     var selectedDay by rememberSaveable(request.stop.stopId, request.lineCode) {

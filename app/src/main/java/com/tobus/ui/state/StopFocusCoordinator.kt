@@ -12,7 +12,7 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.isGenericDirectionLabel
 import com.tobus.data.model.transit.linesCallingAt
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import com.tobus.data.timetable.GttStaticRouteStore
 import java.util.concurrent.atomic.AtomicLong
@@ -172,12 +172,12 @@ internal class StopFocusCoordinator(
                 } else {
                     val byCanon = LinkedHashMap<String, BusVehicle>(snapshotAll.size + state.lineVehicles.size)
                     for (v in snapshotAll) {
-                        val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+                        val key = GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
                         val prev = byCanon[key]
                         if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) byCanon[key] = v
                     }
                     for (v in state.lineVehicles) {
-                        val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+                        val key = GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
                         val prev = byCanon[key]
                         if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) byCanon[key] = v
                     }
@@ -258,9 +258,9 @@ internal class StopFocusCoordinator(
 
             stopArrivalsJob?.cancel()
             val currentState = uiState.value
-            val matchedCanonId = GtfsRtProtobufParser.canonicalFleetId(matched.vehicleId).ifBlank { matched.vehicleId }
+            val matchedCanonId = GttIdentifiers.canonicalFleetId(matched.vehicleId).ifBlank { matched.vehicleId }
             val matchedTrackedBus = currentState.lineVehicles.firstOrNull {
-                val cid = GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
+                val cid = GttIdentifiers.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
                 cid.equals(matchedCanonId, ignoreCase = true)
             }
             val isExternal = matchedTrackedBus == null

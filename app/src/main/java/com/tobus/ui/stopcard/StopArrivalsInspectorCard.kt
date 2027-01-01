@@ -94,7 +94,7 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.boardRows
 import com.tobus.data.model.transit.isTurinMetroLine
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
@@ -125,7 +125,7 @@ internal fun timetableLinesForEmptyStop(trackedLine: String, stopLines: List<Str
     (listOf(trackedLine) + stopLines)
         .map { it.trim().uppercase() }
         .filter { it.isNotEmpty() }
-        .distinctBy { if (isTurinMetroLine(it)) GtfsRtProtobufParser.LINE_CODE_METRO else it }
+        .distinctBy { if (isTurinMetroLine(it)) GttIdentifiers.LINE_CODE_METRO else it }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -523,7 +523,7 @@ internal fun SelectedStopArrivalsCard(
                                 )
                             }
                             val fallbackLine = when {
-                                isMetroStop -> GtfsRtProtobufParser.LINE_CODE_METRO
+                                isMetroStop -> GttIdentifiers.LINE_CODE_METRO
                                 isStopOnTrackedLine -> selectedLine.trim().uppercase()
                                 else -> ""
                             }

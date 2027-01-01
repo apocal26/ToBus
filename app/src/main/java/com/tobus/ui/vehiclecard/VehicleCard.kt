@@ -1,5 +1,6 @@
 package com.tobus.ui.vehiclecard
 
+import com.tobus.core.GttIdentifiers
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -1465,7 +1466,7 @@ internal fun SelectedBusInspectorCard(
             // Vintage perforated paper ticket stub for historic Turin trams (ATTS/GTT & series 2800-2902)
             if (historicTramInfo != null) {
                 val fleetDigits = bus.label.trim().filter { it.isDigit() }
-                val normalizedLine = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(bus.lineCode)
+                val normalizedLine = GttIdentifiers.normalizeGttLineCode(bus.lineCode)
                 val stubCode = if (fleetDigits.isNotEmpty()) fleetDigits else "L.${normalizedLine.ifBlank { "7" }}"
 
                 Column(

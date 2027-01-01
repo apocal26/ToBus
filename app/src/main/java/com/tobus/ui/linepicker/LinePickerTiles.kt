@@ -76,7 +76,7 @@ import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.rememberExpressivePressedShape
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish
@@ -118,7 +118,7 @@ internal data class LineTileUi(
 }
 
 internal fun lineTileUi(summary: LineSummary, areCountsUnavailable: Boolean): LineTileUi {
-    val isScheduleOnly = summary.activeVehicleCount == 0 && GtfsRtProtobufParser.isNonLiveTrackedLine(summary.lineCode)
+    val isScheduleOnly = summary.activeVehicleCount == 0 && GttIdentifiers.isNonLiveTrackedLine(summary.lineCode)
     return LineTileUi(
         lineCode = summary.lineCode,
         category = lineCategory(summary.lineCode),

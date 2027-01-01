@@ -1,5 +1,6 @@
 package com.tobus.data.preferences
 
+import com.tobus.core.GttIdentifiers
 import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
@@ -382,7 +383,7 @@ class ToBusPreferences private constructor(context: Context) {
     fun toggleFavoriteLine(lineCode: String, atEnd: Boolean = false): Pair<List<String>, Boolean> {
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return _favoriteLines.value to false
-        val cleaned = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val cleaned = GttIdentifiers.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         synchronized(settingsLock) {
             val current = _favoriteLines.value.toMutableList()
@@ -411,7 +412,7 @@ class ToBusPreferences private constructor(context: Context) {
                 val cleaned = raw.trim().uppercase()
                     .takeIf { it.isNotEmpty() }
                     ?.let {
-                        com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(it)
+                        GttIdentifiers.normalizeGttLineCode(it)
                             .takeIf { c -> c.isNotBlank() && c != "?" } ?: it
                     }
                     ?: continue
@@ -922,7 +923,7 @@ class ToBusPreferences private constructor(context: Context) {
         val raw = deviceLocalPrefs.getString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", null)?.trim()?.uppercase()
             ?: return null
         if (raw.isEmpty()) return null
-        return com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        return GttIdentifiers.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
     }
 
@@ -934,7 +935,7 @@ class ToBusPreferences private constructor(context: Context) {
         if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return
-        val clean = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val clean = GttIdentifiers.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         deviceLocalPrefs.edit()
             .putString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", clean)

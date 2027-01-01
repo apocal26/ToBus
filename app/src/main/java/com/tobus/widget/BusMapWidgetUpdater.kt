@@ -35,7 +35,7 @@ import com.tobus.data.model.transit.officialFeedsUnreachable
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
 import java.util.Date
@@ -271,7 +271,7 @@ internal object BusMapWidgetUpdater {
         val prefs = ToBusPreferences.getInstance(context)
         if (!isMapOutdated(prefs.getMapWidgetShownDataMillis(appWidgetId), nowMillis)) return null
         // The metro shows timetable data, which does not age like positions do
-        if (GtfsRtProtobufParser.isNonLiveTrackedLine(prefs.getMapWidgetRenderedLine(appWidgetId))) return null
+        if (GttIdentifiers.isNonLiveTrackedLine(prefs.getMapWidgetRenderedLine(appWidgetId))) return null
         val (widthDp, _, compactVisual) = resolveWidgetTargetDpAndCompact(
             options = manager.getAppWidgetOptions(appWidgetId),
             isSquare = isSquare,
@@ -798,7 +798,7 @@ internal object BusMapWidgetUpdater {
             )
         }
 
-        val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+        val isNonLiveLine = GttIdentifiers.isNonLiveTrackedLine(lineCode)
         val isTramLine = isTurinTramLine(lineCode)
         val terminusCharBudget = when {
             compactVisual || targetDpW < 235 -> 0

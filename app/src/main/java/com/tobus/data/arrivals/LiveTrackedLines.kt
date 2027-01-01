@@ -1,7 +1,7 @@
 package com.tobus.data.arrivals
 
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -67,7 +67,7 @@ internal class LiveTrackedLines(private val file: File) {
 
     /** normalizeGttLineCode already joins the two names GTT gives to 13B/"13+", 68B/"68+" and ST1/"STAR 1". */
     private fun canonical(lineCode: String): String =
-        GtfsRtProtobufParser.normalizeGttLineCode(lineCode).trim().uppercase()
+        GttIdentifiers.normalizeGttLineCode(lineCode).trim().uppercase()
 
     private fun load(): ConcurrentHashMap<String, Long> {
         val out = ConcurrentHashMap<String, Long>()

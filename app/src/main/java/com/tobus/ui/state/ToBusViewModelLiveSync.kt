@@ -14,7 +14,7 @@ import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.data.realtime.cache.GttRepositoryDiskCache
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.vehiclesOnMap
 import com.tobus.data.routes.GttRouteGeometryService
 import com.tobus.notifications.FavoriteAlertNotifier
@@ -446,7 +446,7 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
 
 internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     val raw = lineCode.trim().uppercase().ifBlank { return }
-    val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+    val cleaned = GttIdentifiers.normalizeGttLineCode(raw)
         .takeIf { it.isNotBlank() && it != "?" } ?: raw
     val updated = preferences.updateSettings { it.copy(selectedLine = cleaned) }
     preferences.recordCommuterLineView(cleaned)

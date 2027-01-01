@@ -1,6 +1,7 @@
 // Map overlay banners for GTT data outages, transient feed errors, and empty-map note gating.
 package com.tobus.ui.map
 
+import com.tobus.core.GttIdentifiers
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -573,6 +574,6 @@ internal fun emptyMapNeedsNote(uiState: ToBusUiState, focusedDirectionFilter: In
     if (!uiState.settings.hasSelectedLine || uiState.isLoadingFeed || uiState.mapErrorMessage != null) return false
     return uiState.isVehicleDataMissing ||
         (uiState.lineVehicles.isNotEmpty() && (focusedDirectionFilter != null || uiState.settings.hideInactiveOnMap)) ||
-        com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine) ||
+        GttIdentifiers.isNonLiveTrackedLine(uiState.settings.selectedLine) ||
         uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE
 }

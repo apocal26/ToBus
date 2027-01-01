@@ -6,7 +6,7 @@ import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.health.SourceHealthTracker
 import com.tobus.data.realtime.health.SourceMotionStatus
 import com.tobus.data.realtime.mato.MatoMqttLiveClient
@@ -279,14 +279,14 @@ class MatoLiveAndMergeTest {
 
     @Test
     fun normalizeGttLineCodeStripsFestivoAndUrbanSuffixesWithoutBreakingNamedLines() {
-        assertEquals("12", GtfsRtProtobufParser.normalizeGttLineCode("gtt:12U"))
-        assertEquals("12", GtfsRtProtobufParser.normalizeGttLineCode("12F"))
-        assertEquals("12", GtfsRtProtobufParser.normalizeGttLineCode("12UF"))
-        assertEquals("12", GtfsRtProtobufParser.normalizeGttLineCode("gtt:12F"))
-        assertEquals("BLU", GtfsRtProtobufParser.normalizeGttLineCode("BLU"))
-        assertEquals("5B", GtfsRtProtobufParser.normalizeGttLineCode("5B"))
-        assertEquals("10N", GtfsRtProtobufParser.normalizeGttLineCode("10N"))
-        assertEquals("16CS", GtfsRtProtobufParser.normalizeGttLineCode("16CS"))
+        assertEquals("12", GttIdentifiers.normalizeGttLineCode("gtt:12U"))
+        assertEquals("12", GttIdentifiers.normalizeGttLineCode("12F"))
+        assertEquals("12", GttIdentifiers.normalizeGttLineCode("12UF"))
+        assertEquals("12", GttIdentifiers.normalizeGttLineCode("gtt:12F"))
+        assertEquals("BLU", GttIdentifiers.normalizeGttLineCode("BLU"))
+        assertEquals("5B", GttIdentifiers.normalizeGttLineCode("5B"))
+        assertEquals("10N", GttIdentifiers.normalizeGttLineCode("10N"))
+        assertEquals("16CS", GttIdentifiers.normalizeGttLineCode("16CS"))
     }
 
     @Test
@@ -799,25 +799,25 @@ class MatoLiveAndMergeTest {
 
     @Test
     fun canonicalFleetIdStripsGttPrefixesAndSuffixesSafely() {
-        assertEquals("9320", GtfsRtProtobufParser.canonicalFleetId("9320U"))
-        assertEquals("9320", GtfsRtProtobufParser.canonicalFleetId("gtt:9320U"))
-        assertEquals("9320", GtfsRtProtobufParser.canonicalFleetId("9320F"))
-        assertEquals("9320", GtfsRtProtobufParser.canonicalFleetId("9320E"))
-        assertEquals("9320", GtfsRtProtobufParser.canonicalFleetId("9320UF"))
-        assertEquals("30E", GtfsRtProtobufParser.canonicalFleetId("30E"))
-        assertEquals("42E", GtfsRtProtobufParser.canonicalFleetId("42E"))
-        assertEquals("57E", GtfsRtProtobufParser.canonicalFleetId("57E"))
-        assertEquals("42E", GtfsRtProtobufParser.canonicalFleetId("gtt:42E"))
-        assertEquals("805", GtfsRtProtobufParser.canonicalFleetId("0805U"))
-        assertEquals("T88421", GtfsRtProtobufParser.canonicalFleetId("gtt:T88421"))
-        assertTrue(GtfsRtProtobufParser.isPhysicalFleetId("9320U"))
-        assertTrue(GtfsRtProtobufParser.isPhysicalFleetId("30E"))
-        assertTrue(GtfsRtProtobufParser.isPhysicalFleetId("42E"))
-        assertTrue(GtfsRtProtobufParser.isPhysicalFleetId("57E"))
-        assertTrue(GtfsRtProtobufParser.isPhysicalFleetId("gtt:42E"))
-        assertTrue(GtfsRtProtobufParser.isPhysicalFleetId("790"))
-        assertFalse(GtfsRtProtobufParser.isPhysicalFleetId("T88421"))
-        assertFalse(GtfsRtProtobufParser.isPhysicalFleetId("TR1234"))
+        assertEquals("9320", GttIdentifiers.canonicalFleetId("9320U"))
+        assertEquals("9320", GttIdentifiers.canonicalFleetId("gtt:9320U"))
+        assertEquals("9320", GttIdentifiers.canonicalFleetId("9320F"))
+        assertEquals("9320", GttIdentifiers.canonicalFleetId("9320E"))
+        assertEquals("9320", GttIdentifiers.canonicalFleetId("9320UF"))
+        assertEquals("30E", GttIdentifiers.canonicalFleetId("30E"))
+        assertEquals("42E", GttIdentifiers.canonicalFleetId("42E"))
+        assertEquals("57E", GttIdentifiers.canonicalFleetId("57E"))
+        assertEquals("42E", GttIdentifiers.canonicalFleetId("gtt:42E"))
+        assertEquals("805", GttIdentifiers.canonicalFleetId("0805U"))
+        assertEquals("T88421", GttIdentifiers.canonicalFleetId("gtt:T88421"))
+        assertTrue(GttIdentifiers.isPhysicalFleetId("9320U"))
+        assertTrue(GttIdentifiers.isPhysicalFleetId("30E"))
+        assertTrue(GttIdentifiers.isPhysicalFleetId("42E"))
+        assertTrue(GttIdentifiers.isPhysicalFleetId("57E"))
+        assertTrue(GttIdentifiers.isPhysicalFleetId("gtt:42E"))
+        assertTrue(GttIdentifiers.isPhysicalFleetId("790"))
+        assertFalse(GttIdentifiers.isPhysicalFleetId("T88421"))
+        assertFalse(GttIdentifiers.isPhysicalFleetId("TR1234"))
     }
 
     @Test

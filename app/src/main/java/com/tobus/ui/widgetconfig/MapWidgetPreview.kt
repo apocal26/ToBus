@@ -42,7 +42,7 @@ import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.isTurinTramLine
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.rememberGlassShimmerBrush
@@ -208,7 +208,7 @@ internal fun MapLiveWidgetPreviewCard(
                 )
             }
             Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
-            val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+            val isPreviewNonLive = GttIdentifiers.isNonLiveTrackedLine(lineCode)
             val isPreviewTram = isTurinTramLine(lineCode)
             val previewDotColor = if (isPreviewNonLive && displayedCount == 0) {
                 ToBusThemeTokens.secondaryAccent

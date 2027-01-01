@@ -7,7 +7,7 @@ import com.tobus.core.runSuspendCatching
 import com.tobus.data.model.detours.DrawnDetour
 import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +68,7 @@ object DetourFeed {
             val key = file.lastModified() + nowMillis / RETRY_MS
             if (key != parsedFrom) {
                 parsed = runCatching {
-                    DrawnDetours.parse(file.readText(), GtfsRtProtobufParser::normalizeGttLineCode, nowMillis / 1000L)
+                    DrawnDetours.parse(file.readText(), GttIdentifiers::normalizeGttLineCode, nowMillis / 1000L)
                 }.getOrDefault(emptyList())
                 parsedFrom = key
             }

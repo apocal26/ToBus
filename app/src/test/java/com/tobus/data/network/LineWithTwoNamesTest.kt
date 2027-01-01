@@ -2,7 +2,7 @@ package com.tobus.data.network
 
 import com.tobus.core.lineNameContains
 import com.tobus.data.model.transit.isTurinTramLine
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.mato.MatoMqttCodec
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import java.io.File
@@ -25,8 +25,8 @@ class LineWithTwoNamesTest {
     fun liveFeedAndTimetableNamesAreTheSameLine() {
         for ((routeId, shortName) in names) {
             assertEquals(
-                GtfsRtProtobufParser.normalizeGttLineCode(routeId),
-                GtfsRtProtobufParser.normalizeGttLineCode(shortName),
+                GttIdentifiers.normalizeGttLineCode(routeId),
+                GttIdentifiers.normalizeGttLineCode(shortName),
             )
         }
     }
@@ -34,7 +34,7 @@ class LineWithTwoNamesTest {
     @Test
     fun matoIsStillAskedWithTheNameItKnows() {
         for ((routeId, shortName) in names) {
-            assertTrue(routeId, shortName in GtfsRtProtobufParser.alternateFeedQueryCodes(routeId))
+            assertTrue(routeId, shortName in GttIdentifiers.alternateFeedQueryCodes(routeId))
         }
         // In MQTT "+" may only be a whole level ("/13B/+"): "/13+U" is invalid and the broker may drop the connection.
         for (line in listOf("13+", "68B")) {

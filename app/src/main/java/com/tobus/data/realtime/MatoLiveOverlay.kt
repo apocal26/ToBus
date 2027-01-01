@@ -10,6 +10,7 @@ import com.tobus.data.model.settings.DataSourceMode
 import com.tobus.data.model.settings.LiveFeedSnapshot
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.DataSourceStatus
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.data.realtime.health.SourceHealthReport
 import com.tobus.data.realtime.health.SourceHealthTracker
@@ -38,11 +39,11 @@ internal fun GttRealtimeRepository.mergeForegroundWithServiceMatoLive(
     if (foregroundMato.isEmpty()) return relevantSvc
     val byId = LinkedHashMap<String, BusVehicle>(foregroundMato.size + relevantSvc.size)
     for (v in foregroundMato) {
-        val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
+        val cid = GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
         if (cid.isNotEmpty()) byId[cid] = v
     }
     for (v in relevantSvc) {
-        val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
+        val cid = GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
         if (cid.isEmpty()) continue
         val existing = byId[cid]
         if (existing == null || v.timestampSeconds > existing.timestampSeconds || v.fetchedAtMillis > existing.fetchedAtMillis + 3_000L) {
@@ -209,11 +210,11 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
         val matoTouchedIds = if (useScopedOverlay) {
             HashSet<String>(matoCombined.size + matoRetained.size).apply {
                 for (v in matoCombined) {
-                    val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+                    val cid = GttIdentifiers.canonicalFleetId(v.vehicleId)
                     if (cid.isNotEmpty()) add(cid)
                 }
                 for (v in matoRetained) {
-                    val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+                    val cid = GttIdentifiers.canonicalFleetId(v.vehicleId)
                     if (cid.isNotEmpty()) add(cid)
                 }
             }
@@ -227,7 +228,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
             ) {
                 return true
             }
-            val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+            val cid = GttIdentifiers.canonicalFleetId(v.vehicleId)
             return cid.isNotEmpty() && cid in matoTouchedIds
         }
 
@@ -264,7 +265,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
             stuckBusOneIds = sourceReports["BusOne Proxy"]?.stuckVehicleIds.orEmpty(),
             onDecision = decisionSink,
         ) { bus, reason ->
-            quarantinedIds.add(GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() })
+            quarantinedIds.add(GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() })
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.VEHICLE,
                 message = "#${bus.label} L.${bus.lineCode} QUARANTENA CINEMATICA: $reason",
@@ -305,7 +306,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
                 addAll(matoTouchedIds)
                 addAll(quarantinedIds)
                 for (v in enrichedScope) {
-                    val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+                    val cid = GttIdentifiers.canonicalFleetId(v.vehicleId)
                     if (cid.isNotEmpty()) add(cid)
                 }
             }
@@ -314,7 +315,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
                 val isFocus = existing.lineCode.equals(activeFocus, ignoreCase = true) ||
                     existing.rawRouteId.equals(activeFocus, ignoreCase = true)
                 if (isFocus) continue
-                val cid = GtfsRtProtobufParser.canonicalFleetId(existing.vehicleId)
+                val cid = GttIdentifiers.canonicalFleetId(existing.vehicleId)
                 if (cid.isNotEmpty() && cid in replacedIds) continue
                 combined.add(existing)
             }

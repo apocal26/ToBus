@@ -1,5 +1,6 @@
 package com.tobus.data.model.servicealerts
 
+import com.tobus.core.GttIdentifiers
 import androidx.compose.runtime.Immutable
 import com.tobus.core.AppLocale
 import com.tobus.core.TurinTimeZone
@@ -422,7 +423,7 @@ data class ServiceAlertInfo(
         for (regex in listOf(SINGLE_VEHICLE_FLEET_NOUN_REGEX, SINGLE_TRANSIT_VEHICLE_REF_REGEX)) {
             for (match in regex.findAll(text)) {
                 val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
-                val canonical = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.canonicalFleetId(rawId)
+                val canonical = GttIdentifiers.canonicalFleetId(rawId)
                 val numericVal = canonical.toIntOrNull()
                 if (canonical.isNotEmpty() &&
                     canonical != "?" &&
@@ -437,7 +438,7 @@ data class ServiceAlertInfo(
             // Fallback for capacity alerts that mention a bare 3..5 digit fleet number without "mezzo"
             for (match in STANDALONE_FLEET_ID_REGEX.findAll(text)) {
                 val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
-                val canonical = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.canonicalFleetId(rawId)
+                val canonical = GttIdentifiers.canonicalFleetId(rawId)
                 val numericVal = canonical.toIntOrNull()
                 if (canonical.length in 3..5 &&
                     canonical.all { it.isDigit() } &&

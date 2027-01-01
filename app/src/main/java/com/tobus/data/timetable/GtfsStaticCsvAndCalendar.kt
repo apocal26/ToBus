@@ -1,7 +1,7 @@
 package com.tobus.data.timetable
 
 import com.tobus.data.model.transit.GeoPoint
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -110,14 +110,14 @@ internal object GtfsStaticCsvAndCalendar {
     fun matchesTargetLine(routeId: String, shortName: String, normalizedTarget: String): Boolean {
         val normShort = normalizeLineKey(shortName)
         if (normShort == normalizedTarget) return true
-        val normShortGtt = normalizeLineKey(GtfsRtProtobufParser.normalizeGttLineCode(shortName))
+        val normShortGtt = normalizeLineKey(GttIdentifiers.normalizeGttLineCode(shortName))
         if (normShortGtt == normalizedTarget) return true
-        val normRouteId = normalizeLineKey(GtfsRtProtobufParser.normalizeGttLineCode(routeId))
+        val normRouteId = normalizeLineKey(GttIdentifiers.normalizeGttLineCode(routeId))
         return normRouteId == normalizedTarget
     }
 
     fun normalizeLineKey(raw: String): String {
-        val norm = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val norm = GttIdentifiers.normalizeGttLineCode(raw)
         val base = if (norm.isNotBlank() && norm != "?") norm else raw.trim().uppercase()
         return base.replace(" ", "")
     }

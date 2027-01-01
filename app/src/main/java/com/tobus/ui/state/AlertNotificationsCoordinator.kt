@@ -19,7 +19,7 @@ import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.launcher.AppShortcutsManager
 import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.notifications.FavoriteAlertNotifier
@@ -229,7 +229,7 @@ internal class AlertNotificationsCoordinator(
             val topArrival = currentArrivals.firstOrNull()
             resolvedLineCode = when {
                 topArrival != null && topArrival.lineCode.isNotBlank() -> topArrival.lineCode.trim().uppercase()
-                isMetroStop -> GtfsRtProtobufParser.LINE_CODE_METRO
+                isMetroStop -> GttIdentifiers.LINE_CODE_METRO
                 else -> ""
             }
             resolvedDirId = stop.directionId
@@ -319,7 +319,7 @@ internal class AlertNotificationsCoordinator(
 
     fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true, atEnd: Boolean = false) {
         val raw = lineCode.trim().uppercase().ifBlank { return }
-        val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val cleaned = GttIdentifiers.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         val wasFavorite = preferences.currentFavoriteLines().any { it.equals(cleaned, ignoreCase = true) }
         val (updated, added) = preferences.toggleFavoriteLine(cleaned, atEnd)
@@ -682,11 +682,11 @@ internal class AlertNotificationsCoordinator(
         explicitStartEpochMillis: Long? = null,
     ) {
         val rawLine = lineCode.trim().uppercase()
-        val cleanLine = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
+        val cleanLine = GttIdentifiers.normalizeGttLineCode(rawLine)
             .takeIf { it.isNotBlank() && it != "?" } ?: rawLine
         if (cleanLine.isEmpty()) return
 
-        if (GtfsRtProtobufParser.isNonLiveTrackedLine(cleanLine)) {
+        if (GttIdentifiers.isNonLiveTrackedLine(cleanLine)) {
             uiState.update {
                 it.copy(
                     statusToast = tr(

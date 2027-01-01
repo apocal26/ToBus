@@ -18,7 +18,7 @@ import com.tobus.data.model.settings.WidgetCameraMode
 import com.tobus.data.model.settings.WidgetDirectionFilter
 import com.tobus.data.model.settings.WidgetFramingRadius
 import com.tobus.data.model.transit.FavoriteStop
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -174,7 +174,7 @@ object ToBusConfigBackupCodec {
     internal fun normalizeLineCode(rawLine: String): String? {
         val raw = rawLine.trim().uppercase()
         if (raw.isEmpty()) return null
-        return GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        return GttIdentifiers.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
     }
 

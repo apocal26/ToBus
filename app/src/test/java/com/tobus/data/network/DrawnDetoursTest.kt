@@ -11,7 +11,7 @@ import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.remote.DetourFeed
 import com.tobus.ui.map.maplibre.buildDetourFeatureCollection
 import com.tobus.ui.map.maplibre.longestStraight
@@ -52,7 +52,7 @@ class DrawnDetoursTest {
          "extra":[{"id":"2","code":"0490","name":"DUE","at":[45.07,7.655],"declared":true},
                   {"id":"3","code":"491","name":"TRE","at":[45.068,7.655],"declared":false}]}]}"""
 
-    private fun parse(json: String) = DrawnDetours.parse(json, GtfsRtProtobufParser::normalizeGttLineCode, now)
+    private fun parse(json: String) = DrawnDetours.parse(json, GttIdentifiers::normalizeGttLineCode, now)
 
     @Before
     fun setUp() {

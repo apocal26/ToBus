@@ -14,6 +14,7 @@ import com.tobus.data.model.transit.DataSourceStatus
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
 import com.tobus.data.realtime.feeds.VehicleSourceResult
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.data.realtime.health.SourceHealthReport
 import com.tobus.data.realtime.health.SourceHealthTracker
@@ -582,7 +583,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                         stuckBusOneIds = if (allowCrossSourceFallback) sourceReports["BusOne Proxy"]?.stuckVehicleIds.orEmpty() else emptySet(),
                         onDecision = decisionSink,
                     ) { bus, reason ->
-                        quarantinedIds.add(GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() })
+                        quarantinedIds.add(GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() })
                         ToBusDiagnosticsLog.record(
                             category = DiagCategory.VEHICLE,
                             message = "#${bus.label} L.${bus.lineCode} QUARANTENA CINEMATICA: $reason",
@@ -657,7 +658,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                         enriched.size < rawOfficialForOutage.size / 2
                     ) {
                         (enriched + rawOfficialForOutage).distinctBy {
-                            GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() }
+                            GttIdentifiers.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() }
                         }
                     } else {
                         enriched

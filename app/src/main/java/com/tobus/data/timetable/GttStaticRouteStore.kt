@@ -10,6 +10,7 @@ import com.tobus.data.model.transit.StopLineDayTimetable
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TerminusDepartureInfo
 import com.tobus.data.model.transit.TransitStop
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.data.remote.SourceSwitch
 import com.tobus.data.remote.TOBUS_USER_AGENT
@@ -680,7 +681,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
                             listOf(rawCode)
                         }
                         if (rawCode.isNotEmpty()) {
-                            val normalized = GtfsRtProtobufParser.normalizeGttLineCode(rawCode)
+                            val normalized = GttIdentifiers.normalizeGttLineCode(rawCode)
                             if (normalized.isNotBlank() && normalized != "?") {
                                 val set = rawIdsByLine.getOrPut(normalized) { LinkedHashSet(3) }
                                 set.addAll(rawIds)
@@ -756,7 +757,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
                                 val lineHeadsField = if (t6 >= 0) line.substring(t6 + 1) else ""
                                 val normalizedLines = GtfsStaticCsvAndCalendar.splitPipeFast(linesField)
                                     .mapNotNull { raw ->
-                                        GtfsRtProtobufParser.normalizeGttLineCode(raw)
+                                        GttIdentifiers.normalizeGttLineCode(raw)
                                             .takeIf { it.isNotBlank() && it != "?" }
                                     }
                                     .distinct()
@@ -768,7 +769,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
                                         val eq = pair.indexOf('=')
                                         if (eq > 0 && eq < pair.length - 1) {
                                             val rawLine = pair.substring(0, eq).trim()
-                                            val normLine = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
+                                            val normLine = GttIdentifiers.normalizeGttLineCode(rawLine)
                                                 .takeIf { it.isNotBlank() && it != "?" }
                                                 ?: rawLine
                                             val head = pair.substring(eq + 1).trim()

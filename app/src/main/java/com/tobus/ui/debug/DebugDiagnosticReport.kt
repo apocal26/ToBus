@@ -13,7 +13,7 @@ import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.state.ToBusUiState
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -145,12 +145,12 @@ internal fun runLineNormalizationAndDuplicateAudit(uiState: ToBusUiState): Strin
         "M1S" to "M1S",
     )
     val failedRules = checks.mapNotNull { (input, expected) ->
-        val actual = GtfsRtProtobufParser.normalizeGttLineCode(input)
+        val actual = GttIdentifiers.normalizeGttLineCode(input)
         if (actual == expected) null else "$input→$actual(atteso $expected)"
     }
     val seen = HashMap<String, MutableList<String>>()
     uiState.allActiveLines.forEach { summary ->
-        val key = GtfsRtProtobufParser.normalizeGttLineCode(summary.lineCode)
+        val key = GttIdentifiers.normalizeGttLineCode(summary.lineCode)
         seen.getOrPut(key) { mutableListOf() }.add(summary.lineCode)
     }
     val duplicates = seen.filterValues { it.size > 1 }

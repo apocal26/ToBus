@@ -5,6 +5,7 @@ import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.mergeStopSequences
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import java.io.BufferedReader
 import java.io.File
@@ -579,7 +580,7 @@ internal object GtfsStaticRouteExtractor {
                             val rawShort = if (idxShort >= 0) f.getOrNull(idxShort)?.trim().orEmpty() else ""
                             val candidate = rawShort.ifBlank { rawId }
                             if (candidate.isNotEmpty()) {
-                                val normalized = GtfsRtProtobufParser.normalizeGttLineCode(candidate)
+                                val normalized = GttIdentifiers.normalizeGttLineCode(candidate)
                                 if (normalized.isNotBlank() && normalized != "?") {
                                     val set = rawIdsByLine.getOrPut(normalized) { LinkedHashSet(2) }
                                     if (rawId.isNotEmpty()) set.add(rawId)
@@ -668,7 +669,7 @@ internal object GtfsStaticRouteExtractor {
                         if (routeId !in matchingRouteIds) return@scanCsvMatchingFirstColumn
                         val dirId = fields.getOrNull(idxDirId)?.trim()?.toIntOrNull()
                         if (dirId != 0 && dirId != 1) return@scanCsvMatchingFirstColumn
-                        val normTrip = GtfsRtProtobufParser.normalizeTripId(fields.getOrNull(idxTripId))
+                        val normTrip = GttIdentifiers.normalizeTripId(fields.getOrNull(idxTripId))
                         if (!normTrip.isNullOrEmpty()) {
                             result[normTrip] = dirId
                         }

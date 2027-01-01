@@ -9,6 +9,7 @@ import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.DataSourceStatus
 import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.TripDelayInfo
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.data.realtime.health.SourceHealthReport
 import com.tobus.data.realtime.health.SourceHealthTracker
@@ -84,7 +85,7 @@ internal object GttVehicleMergeEngine {
         sourceName == "MaTO Live" || sourceName == "GTT Ufficiale"
 
     val METRO_LINE_SUMMARY = LineSummary(
-        lineCode = GtfsRtProtobufParser.LINE_CODE_METRO,
+        lineCode = GttIdentifiers.LINE_CODE_METRO,
         rawRouteIds = setOf("METRO", "M1", "M1U"),
         activeVehicleCount = 0,
     )
@@ -129,17 +130,17 @@ internal object GttVehicleMergeEngine {
         for (v in gttVehicles) {
             val ts = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
             if (ts > 0L && (nowSec - ts) > MAX_VEHICLE_ZOMBIE_AGE_SECONDS) continue
-            val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+            val cid = GttIdentifiers.canonicalFleetId(v.vehicleId)
             if (cid.isNotEmpty()) activeOfficialIds.add(cid)
         }
         for (v in busOneVehicles) {
             val ts = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
             if (ts > 0L && (nowSec - ts) > MAX_VEHICLE_ZOMBIE_AGE_SECONDS) continue
-            val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+            val cid = GttIdentifiers.canonicalFleetId(v.vehicleId)
             if (cid.isNotEmpty()) activeOfficialIds.add(cid)
         }
         return matoVehicles.filter { bus ->
-            val cid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
+            val cid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             if (cid.isNotEmpty() && cid in activeOfficialIds) return@filter true
             if (isWidgetFastMode && !bus.hasExplicitTimestamp && !bus.hasRecentPhysicalMovement(nowMillis, 60L)) {
                 onDecision?.invoke(
@@ -198,31 +199,31 @@ internal object GttVehicleMergeEngine {
         val tripByTripId = HashMap<String, TripDelayInfo>(activeTripUpdates.size)
         val tripByVehicleId = HashMap<String, TripDelayInfo>(activeTripUpdates.size)
         for (tu in activeTripUpdates) {
-            GtfsRtProtobufParser.normalizeTripId(tu.tripId)?.let { tripByTripId[it] = tu }
+            GttIdentifiers.normalizeTripId(tu.tripId)?.let { tripByTripId[it] = tu }
             val rawVid = tu.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
             if (rawVid != null) {
                 tripByVehicleId[rawVid] = tu
-                val canonVid = GtfsRtProtobufParser.canonicalFleetId(rawVid)
+                val canonVid = GttIdentifiers.canonicalFleetId(rawVid)
                 if (canonVid.isNotEmpty()) {
                     tripByVehicleId[canonVid] = tu
                 }
             }
         }
         return vehicles.map { bus ->
-            val normTrip = GtfsRtProtobufParser.normalizeTripId(bus.tripId)
-            val canonVid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
+            val normTrip = GttIdentifiers.normalizeTripId(bus.tripId)
+            val canonVid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             val tripMatch = normTrip?.let { tripByTripId[it] }?.takeIf { tu ->
                 tu.routeId.isNullOrBlank() ||
-                    GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
+                    GttIdentifiers.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
             }
             val vehMatch = (tripByVehicleId[canonVid] ?: tripByVehicleId[bus.vehicleId.trim()])?.takeIf { tu ->
-                val tuTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)
+                val tuTrip = GttIdentifiers.normalizeTripId(tu.tripId)
                 val tripConflicts = normTrip != null &&
                     tuTrip != null &&
                     !normTrip.equals(tuTrip, ignoreCase = true)
                 !tripConflicts && (
                     tu.routeId.isNullOrBlank() ||
-                        GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
+                        GttIdentifiers.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
                     )
             }
             val tu = tripMatch ?: vehMatch
@@ -283,9 +284,9 @@ internal object GttVehicleMergeEngine {
         for (bus in vehicles) {
             if (bus.directionId == null && bus.lineCode.equals(normTarget, ignoreCase = true)) {
                 fun directionOf(tripId: String?) =
-                    GtfsRtProtobufParser.normalizeTripId(tripId)?.let { tripDirections[it] }?.takeIf { it == 0 || it == 1 }
+                    GttIdentifiers.normalizeTripId(tripId)?.let { tripDirections[it] }?.takeIf { it == 0 || it == 1 }
                 val staticDir = directionOf(bus.tripId)
-                    ?: directionOf(departedRunByVehicle[GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId)]?.tripId)
+                    ?: directionOf(departedRunByVehicle[GttIdentifiers.canonicalFleetId(bus.vehicleId)]?.tripId)
                 if (staticDir != null) {
                     out.add(bus.copy(directionId = staticDir))
                     anyChanged = true
@@ -390,10 +391,10 @@ internal object GttVehicleMergeEngine {
         resetCatalogCountsToZero: Boolean,
     ): List<LineSummary> {
         val byCode = LinkedHashMap<String, LineSummary>(catalogSummaries.size + liveSummaries.size + 1)
-        byCode[GtfsRtProtobufParser.LINE_CODE_METRO] = METRO_LINE_SUMMARY
+        byCode[GttIdentifiers.LINE_CODE_METRO] = METRO_LINE_SUMMARY
 
         for (entry in catalogSummaries) {
-            val key = GtfsRtProtobufParser.normalizeGttLineCode(entry.lineCode)
+            val key = GttIdentifiers.normalizeGttLineCode(entry.lineCode)
             if (key.isEmpty() || key == "?") continue
             val existing = byCode[key]
             val count = if (resetCatalogCountsToZero) 0 else entry.activeVehicleCount
@@ -413,7 +414,7 @@ internal object GttVehicleMergeEngine {
         val aliasToCatalogKey = HashMap<String, String>(byCode.size * 2)
         for ((catalogKey, summary) in byCode) {
             for (rawId in summary.rawRouteIds) {
-                val normAlias = GtfsRtProtobufParser.normalizeGttLineCode(rawId)
+                val normAlias = GttIdentifiers.normalizeGttLineCode(rawId)
                 if (normAlias.isNotEmpty() && normAlias != "?" && normAlias != catalogKey && !byCode.containsKey(normAlias)) {
                     aliasToCatalogKey.putIfAbsent(normAlias, catalogKey)
                 }
@@ -421,16 +422,16 @@ internal object GttVehicleMergeEngine {
         }
 
         for (entry in liveSummaries) {
-            val key = GtfsRtProtobufParser.normalizeGttLineCode(entry.lineCode)
+            val key = GttIdentifiers.normalizeGttLineCode(entry.lineCode)
             if (key.isEmpty() || key == "?") continue
             var existing = byCode[key]
             if (existing == null) {
                 val aliasedKey = aliasToCatalogKey[key]
                     ?: entry.rawRouteIds.firstNotNullOfOrNull { raw ->
-                        val normRaw = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+                        val normRaw = GttIdentifiers.normalizeGttLineCode(raw)
                         aliasToCatalogKey[normRaw]
                     }
-                if (aliasedKey != null && aliasedKey != GtfsRtProtobufParser.LINE_CODE_METRO) {
+                if (aliasedKey != null && aliasedKey != GttIdentifiers.LINE_CODE_METRO) {
                     val removed = byCode.remove(aliasedKey)
                     if (removed != null) {
                         existing = removed.copy(lineCode = key)
@@ -505,17 +506,17 @@ internal object GttVehicleMergeEngine {
             for (official in gttVehicles) {
                 val ts = if (official.timestampSeconds > 1_000_000_000_000L) official.timestampSeconds / 1000L else official.timestampSeconds
                 if (ts > 0L && (nowSec - ts) > MAX_VEHICLE_ZOMBIE_AGE_SECONDS) continue
-                val cid = GtfsRtProtobufParser.canonicalFleetId(official.vehicleId)
+                val cid = GttIdentifiers.canonicalFleetId(official.vehicleId)
                 if (cid.isNotEmpty()) officialById.putIfAbsent(cid, official)
             }
             for (official in busOneVehicles) {
                 val ts = if (official.timestampSeconds > 1_000_000_000_000L) official.timestampSeconds / 1000L else official.timestampSeconds
                 if (ts > 0L && (nowSec - ts) > MAX_VEHICLE_ZOMBIE_AGE_SECONDS) continue
-                val cid = GtfsRtProtobufParser.canonicalFleetId(official.vehicleId)
+                val cid = GttIdentifiers.canonicalFleetId(official.vehicleId)
                 if (cid.isNotEmpty()) officialById.putIfAbsent(cid, official)
             }
             matoRetainedCandidates.mapNotNull { candidate ->
-                val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+                val cid = GttIdentifiers.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
                 val match = officialById[cid]
                 if (match == null) {
                     if (onDecision != null && isFocusedLine(candidate.lineCode)) {
@@ -590,7 +591,7 @@ internal object GttVehicleMergeEngine {
             }
         }
         val corroboratedRetainedKeys = corroboratedRetained
-            .mapNotNullTo(HashSet()) { GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() }.takeIf { k -> k.isNotEmpty() } }
+            .mapNotNullTo(HashSet()) { GttIdentifiers.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() }.takeIf { k -> k.isNotEmpty() } }
 
         val allRaw = buildList(matoVehicles.size + corroboratedRetained.size + gttVehicles.size + busOneVehicles.size) {
             addAll(matoVehicles.filterNot { it.isMqttRetained })
@@ -627,9 +628,9 @@ internal object GttVehicleMergeEngine {
         val keyByLineAndTrip = HashMap<String, String>()
 
         fun normalizeIncoming(v: BusVehicle): BusVehicle {
-            val canonVid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
-            val canonLabel = GtfsRtProtobufParser.canonicalFleetId(v.label).ifBlank { canonVid }
-            val normTrip = GtfsRtProtobufParser.normalizeTripId(v.tripId)
+            val canonVid = GttIdentifiers.canonicalFleetId(v.vehicleId)
+            val canonLabel = GttIdentifiers.canonicalFleetId(v.label).ifBlank { canonVid }
+            val normTrip = GttIdentifiers.normalizeTripId(v.tripId)
             val tsRaw = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
             val clampedTs = if (tsRaw > nowSec + 120L) nowSec else tsRaw
             return if (canonVid == v.vehicleId &&
@@ -649,7 +650,7 @@ internal object GttVehicleMergeEngine {
         }
 
         fun lineTripKey(lineCode: String, tripId: String?): String? {
-            val cleanTrip = GtfsRtProtobufParser.normalizeTripId(tripId) ?: return null
+            val cleanTrip = GttIdentifiers.normalizeTripId(tripId) ?: return null
             val cleanLine = lineCode.trim().uppercase()
             if (cleanLine.isEmpty()) return null
             return "$cleanLine|${cleanTrip.uppercase()}"
@@ -690,8 +691,8 @@ internal object GttVehicleMergeEngine {
                 if (candidateKey != null && mergedByVehicleId.containsKey(candidateKey)) {
                     // Only merge by (lineCode, tripId) when at least one record used a non-physical fallback ID
                     // (never collapse two distinct physical fleet buses like #9320 and #9321!)
-                    val bothPhysical = GtfsRtProtobufParser.isPhysicalFleetId(candidateKey) &&
-                        GtfsRtProtobufParser.isPhysicalFleetId(vid)
+                    val bothPhysical = GttIdentifiers.isPhysicalFleetId(candidateKey) &&
+                        GttIdentifiers.isPhysicalFleetId(vid)
                     if (!bothPhysical) {
                         existingKey = candidateKey
                     }
@@ -896,12 +897,12 @@ internal object GttVehicleMergeEngine {
 
             // Prefer the real physical fleet matricola over a tripId fallback whenever both describe one bus
             val preferredPhysicalId = when {
-                GtfsRtProtobufParser.isPhysicalFleetId(winner.vehicleId) -> winner.vehicleId
+                GttIdentifiers.isPhysicalFleetId(winner.vehicleId) -> winner.vehicleId
                 winner.lineCode.equals(loser.lineCode, ignoreCase = true) &&
-                    GtfsRtProtobufParser.isPhysicalFleetId(loser.vehicleId) -> loser.vehicleId
+                    GttIdentifiers.isPhysicalFleetId(loser.vehicleId) -> loser.vehicleId
                 else -> winner.vehicleId
             }
-            val preferredLabel = if (GtfsRtProtobufParser.isPhysicalFleetId(preferredPhysicalId)) {
+            val preferredLabel = if (GttIdentifiers.isPhysicalFleetId(preferredPhysicalId)) {
                 preferredPhysicalId
             } else {
                 winner.label.ifBlank { preferredPhysicalId }
@@ -912,8 +913,8 @@ internal object GttVehicleMergeEngine {
                 (winner.timestampSeconds > 0L && loser.timestampSeconds > 0L &&
                     (winner.timestampSeconds - loser.timestampSeconds) >= MATO_PRECEDENCE_WINDOW_SECONDS)
 
-            val winnerTrip = GtfsRtProtobufParser.normalizeTripId(winner.tripId)
-            val loserTrip = GtfsRtProtobufParser.normalizeTripId(loser.tripId)
+            val winnerTrip = GttIdentifiers.normalizeTripId(winner.tripId)
+            val loserTrip = GttIdentifiers.normalizeTripId(loser.tripId)
             val sameLineTripConflict = winnerTrip != null &&
                 loserTrip != null &&
                 !winnerTrip.equals(loserTrip, ignoreCase = true)
@@ -1128,7 +1129,7 @@ internal object GttVehicleMergeEngine {
 
         if (activeTripUpdates.isEmpty()) {
             for (candidate in matoRetainedCandidates) {
-                val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+                val cid = GttIdentifiers.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
                 recordStaged(candidate, cid, "retained_waiting_official_feeds", "gtt=0 busOne=0 tu=0")
             }
             return emptyList()
@@ -1151,10 +1152,10 @@ internal object GttVehicleMergeEngine {
                 ep != null && ep in (nowSec - 90L)..(nowSec + 2_400L)
             }
             if (!hasActiveUpcomingStop) continue
-            val normTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)?.uppercase()
-            val normVeh = tu.vehicleId?.let { GtfsRtProtobufParser.canonicalFleetId(it) }?.takeIf { it.isNotEmpty() }
+            val normTrip = GttIdentifiers.normalizeTripId(tu.tripId)?.uppercase()
+            val normVeh = tu.vehicleId?.let { GttIdentifiers.canonicalFleetId(it) }?.takeIf { it.isNotEmpty() }
             val normLine = tu.routeId?.takeIf { it.isNotBlank() }?.let {
-                GtfsRtProtobufParser.normalizeGttLineCode(it).takeIf { code -> code.isNotBlank() && code != "?" }
+                GttIdentifiers.normalizeGttLineCode(it).takeIf { code -> code.isNotBlank() && code != "?" }
             }
             if (normTrip == null && normVeh == null) continue
             val entry = FreshActiveTripUpdate(tu, normTrip, normVeh, normLine)
@@ -1174,7 +1175,7 @@ internal object GttVehicleMergeEngine {
 
         if (freshByTrip.isEmpty() && freshByVehicle.isEmpty()) {
             for (candidate in matoRetainedCandidates) {
-                val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+                val cid = GttIdentifiers.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
                 recordStaged(candidate, cid, "retained_waiting_official_feeds", "gtt=0 busOne=0 tuFresh=0")
             }
             return emptyList()
@@ -1184,9 +1185,9 @@ internal object GttVehicleMergeEngine {
         val liveLineTrips = HashSet<String>(liveMatoVehicles.size * 2)
         for (live in liveMatoVehicles) {
             if (live.isMqttRetained) continue
-            val lid = GtfsRtProtobufParser.canonicalFleetId(live.vehicleId).ifBlank { live.vehicleId.trim() }
+            val lid = GttIdentifiers.canonicalFleetId(live.vehicleId).ifBlank { live.vehicleId.trim() }
             if (lid.isNotEmpty()) liveIds.add(lid)
-            val lTrip = GtfsRtProtobufParser.normalizeTripId(live.tripId)?.uppercase()
+            val lTrip = GttIdentifiers.normalizeTripId(live.tripId)?.uppercase()
             if (lTrip != null && live.lineCode.isNotBlank()) {
                 liveLineTrips.add("${live.lineCode.trim().uppercase()}|$lTrip")
             }
@@ -1195,8 +1196,8 @@ internal object GttVehicleMergeEngine {
         // Prefer physical fleet IDs and freshest staged candidates first to prevent any trip collision
         val orderedCandidates = matoRetainedCandidates.sortedWith(
             compareByDescending<BusVehicle> {
-                GtfsRtProtobufParser.isPhysicalFleetId(
-                    GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() },
+                GttIdentifiers.isPhysicalFleetId(
+                    GttIdentifiers.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() },
                 )
             }.thenByDescending { it.hasExplicitTimestamp }
                 .thenByDescending { it.fetchedAtMillis },
@@ -1207,11 +1208,11 @@ internal object GttVehicleMergeEngine {
         val claimedLineTrips = HashSet<String>()
 
         for (candidate in orderedCandidates) {
-            val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+            val cid = GttIdentifiers.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
             if (cid.isEmpty() || cid in liveIds || cid in claimedIds) continue
 
             val candLine = candidate.lineCode.trim().uppercase()
-            val candTrip = GtfsRtProtobufParser.normalizeTripId(candidate.tripId)?.uppercase()
+            val candTrip = GttIdentifiers.normalizeTripId(candidate.tripId)?.uppercase()
             val candLineTrip = if (candTrip != null && candLine.isNotEmpty()) "$candLine|$candTrip" else null
             if (candLineTrip != null && (candLineTrip in liveLineTrips || candLineTrip in claimedLineTrips)) {
                 recordStaged(candidate, cid, "retained_trip_already_live", "trip=$candTrip")
@@ -1253,7 +1254,7 @@ internal object GttVehicleMergeEngine {
             // Path 2: Exact physical vehicleId match ONLY with fresh explicit GPS timestamp and non-conflicting tripId
             if (matched == null &&
                 candidate.hasExplicitTimestamp &&
-                GtfsRtProtobufParser.isPhysicalFleetId(cid)
+                GttIdentifiers.isPhysicalFleetId(cid)
             ) {
                 val tuByVeh = freshByVehicle[cid]
                 if (tuByVeh != null) {

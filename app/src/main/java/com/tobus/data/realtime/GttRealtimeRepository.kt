@@ -34,6 +34,7 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.TripDelayInfo
 import com.tobus.data.realtime.cache.GttRepositoryDiskCache
 import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.data.realtime.health.GttServiceOutageDetector
 import com.tobus.data.realtime.health.OutageDetectorSnapshot
@@ -449,8 +450,8 @@ class GttRealtimeRepository private constructor(context: Context) {
         val cleaned = baseCrowded.filterValues { it.id != SIMULATED_CROWDING_ALERT_ID }
         if (!simulatedVehicleCrowdingEnabled || vehicles.isEmpty()) return cleaned
         val targetBus = vehicles.firstOrNull { it.bearing != null } ?: vehicles.first()
-        val fleetKey = GtfsRtProtobufParser.canonicalFleetId(targetBus.vehicleId)
-            .ifBlank { GtfsRtProtobufParser.canonicalFleetId(targetBus.label) }
+        val fleetKey = GttIdentifiers.canonicalFleetId(targetBus.vehicleId)
+            .ifBlank { GttIdentifiers.canonicalFleetId(targetBus.label) }
             .ifBlank { return cleaned }
         val synthetic = ServiceAlertInfo(
             id = SIMULATED_CROWDING_ALERT_ID,
@@ -1037,7 +1038,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                     ) && (
                     tu.routeId.isNullOrBlank() ||
                         GtfsStaticCsvAndCalendar.normalizeLineKey(
-                            GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId),
+                            GttIdentifiers.normalizeGttLineCode(tu.routeId),
                         ) == busLineKey
                     )
                 if (!tripMatched && !vehicleMatched) continue

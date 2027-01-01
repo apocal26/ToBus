@@ -9,7 +9,7 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.eitherDestination
 import com.tobus.data.model.transit.isGenericDirectionLabel
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import kotlin.math.abs
 
 /**
@@ -140,7 +140,7 @@ internal object GttStopArrivalsReconciler {
         // Only where the vehicle would otherwise get a row of its own
         if (approach.isTrafficPaused || approach.remainingMeters > GPS_INJECT_MAX_METERS) return null
         val nearest = approachingUpstream
-            .filter { GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId } !in coveredVehicleIds }
+            .filter { GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId } !in coveredVehicleIds }
             .minByOrNull { it.remainingMeters }
         if (nearest !== approach) return null
         val earlier = rows.withIndex().filter { (_, row) ->
@@ -202,14 +202,14 @@ internal object GttStopArrivalsReconciler {
         // so preferredLine and crossing lines ALWAYS reconcile against the exact same live GPS pool.
         val unifiedById = LinkedHashMap<String, BusVehicle>(allLivePool.size + liveVehicles.size)
         for (bus in allLivePool) {
-            val cid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val cid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             val existing = unifiedById[cid]
             if (existing == null || bus.fetchedAtMillis > existing.fetchedAtMillis) {
                 unifiedById[cid] = bus
             }
         }
         for (bus in liveVehicles) {
-            val cid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val cid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             val existing = unifiedById[cid]
             if (existing == null || bus.fetchedAtMillis >= existing.fetchedAtMillis) {
                 unifiedById[cid] = bus
@@ -255,7 +255,7 @@ internal object GttStopArrivalsReconciler {
         val prefLineVehicles = GttFleetAnalyzer.filterOutConfirmedMatoPhantoms(
             vehicles = unifiedPool.filter {
                 it.lineCode.equals(normPref, ignoreCase = true) ||
-                    GtfsRtProtobufParser.normalizeGttLineCode(it.rawRouteId).equals(normPref, ignoreCase = true)
+                    GttIdentifiers.normalizeGttLineCode(it.rawRouteId).equals(normPref, ignoreCase = true)
             },
             routePatterns = routePatterns,
             nowMillis = nowMillis,
@@ -273,7 +273,7 @@ internal object GttStopArrivalsReconciler {
                 patterns = routePatterns,
                 nowMillis = nowMillis,
             ) ?: continue
-            val canonVid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val canonVid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             approachByVehicleId[canonVid] = approach
             directionByVehicleId[canonVid] = direction
         }
@@ -292,7 +292,7 @@ internal object GttStopArrivalsReconciler {
             if (primaryKey.isNotEmpty()) {
                 reliableLiveByLine.getOrPut(primaryKey) { ArrayList() }.add(bus)
             }
-            val rawNorm = GtfsRtProtobufParser.normalizeGttLineCode(bus.rawRouteId).trim().uppercase()
+            val rawNorm = GttIdentifiers.normalizeGttLineCode(bus.rawRouteId).trim().uppercase()
             if (rawNorm.isNotEmpty() && rawNorm != "?" && rawNorm != primaryKey) {
                 reliableLiveByLine.getOrPut(rawNorm) { ArrayList() }.add(bus)
             }
@@ -322,7 +322,7 @@ internal object GttStopArrivalsReconciler {
         for (arr in orderedRawArrivals) {
             val lineKey = arr.lineCode.trim().uppercase()
             val isPref = lineKey.equals(normPref, ignoreCase = true)
-            val vid = GtfsRtProtobufParser.canonicalFleetId(arr.vehicleId).ifBlank { null }
+            val vid = GttIdentifiers.canonicalFleetId(arr.vehicleId).ifBlank { null }
             val feedEtaSec = arr.arrivalEpochSeconds - nowSec
 
             if (isPref && vid != null) {
@@ -366,7 +366,7 @@ internal object GttStopArrivalsReconciler {
                     }
                 } else {
                     val knownBus = prefLineVehicles.firstOrNull {
-                        GtfsRtProtobufParser.canonicalFleetId(it.vehicleId) == vid
+                        GttIdentifiers.canonicalFleetId(it.vehicleId) == vid
                     } ?: allLiveById[vid]
                     if (knownBus != null) {
                         when (
@@ -499,12 +499,12 @@ internal object GttStopArrivalsReconciler {
                 } else if (arr.isRealtime && otherCtx != null && otherCtx.approachingUpstream.isNotEmpty()) {
                     val bestMatch = otherCtx.approachingUpstream
                         .filter {
-                            val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
+                            val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
                             cid !in coveredVehicleIds
                         }
                         .minWithOrNull(closestTo(feedEtaSec))
                     if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch)) {
-                        val cid = GtfsRtProtobufParser.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
+                        val cid = GttIdentifiers.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
                         coveredVehicleIds.add(cid)
                         out.add(
                             arr.copy(
@@ -520,12 +520,12 @@ internal object GttStopArrivalsReconciler {
             if (isPref && vid == null && arr.isRealtime && approachingUpstream.isNotEmpty()) {
                 val bestMatch = approachingUpstream
                     .filter {
-                        val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
+                        val cid = GttIdentifiers.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
                         cid !in coveredVehicleIds
                     }
                     .minWithOrNull(closestTo(feedEtaSec))
                 if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch)) {
-                    val cid = GtfsRtProtobufParser.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
+                    val cid = GttIdentifiers.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
                     coveredVehicleIds.add(cid)
                     out.add(arr.copy(vehicleId = bestMatch.bus.vehicleId, tripId = arr.tripId ?: bestMatch.bus.tripId))
                     continue
@@ -537,7 +537,7 @@ internal object GttStopArrivalsReconciler {
 
         // Always ensure EVERY approaching reliable live bus on preferredLine is represented
         for (approach in approachingUpstream) {
-            val cid = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
+            val cid = GttIdentifiers.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
             if (cid in coveredVehicleIds) continue
             val vehicleDirection = directionByVehicleId[cid] ?: resolvedPrefDir
             if (isWaitingAtOrigin(approach, stop.copy(directionId = vehicleDirection), routePatterns, nowMillis)) continue
@@ -626,7 +626,7 @@ internal object GttStopArrivalsReconciler {
         for ((lineKey, otherCtx) in otherLineContexts) {
             val lineServedAtStop = lineKey in rawLinesPresent
             for (approach in otherCtx.approachingUpstream) {
-                val cid = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
+                val cid = GttIdentifiers.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
                 if (cid in coveredVehicleIds) continue
                 val vehicleDirection = otherCtx.directionByVehId[cid] ?: continue
                 if (isWaitingAtOrigin(approach, stop.copy(directionId = vehicleDirection), otherCtx.patterns, nowMillis)) continue
@@ -717,7 +717,7 @@ internal object GttStopArrivalsReconciler {
             val otherCtx = otherLineContexts[lineKey]
             val served = if (isPref) servedDirections else otherCtx?.servedDirections.orEmpty()
             if (served.size < 2) return row
-            val vehicleId = GtfsRtProtobufParser.canonicalFleetId(row.vehicleId)
+            val vehicleId = GttIdentifiers.canonicalFleetId(row.vehicleId)
             val patterns = if (isPref) routePatterns else otherCtx?.patterns.orEmpty()
             val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId)
                 // No vehicle to follow. A live time GTT gives for both destinations keeps both: every way of choosing one

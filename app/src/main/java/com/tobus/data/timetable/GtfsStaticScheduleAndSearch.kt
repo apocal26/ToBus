@@ -6,7 +6,7 @@ import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TerminusDepartureInfo
 import com.tobus.data.model.transit.isTurinMetroLine
 import com.tobus.data.model.transit.metroDestination
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -247,7 +247,7 @@ object GtfsStaticScheduleAndSearch {
                             val rid = fields.getOrNull(idxRoute)?.trim().orEmpty()
                             if (rid in neededRoutes) {
                                 val sn = if (idxShort >= 0) fields.getOrNull(idxShort)?.trim().orEmpty() else ""
-                                routeShortNames[rid] = GtfsRtProtobufParser.normalizeGttLineCode(sn.ifBlank { rid })
+                                routeShortNames[rid] = GttIdentifiers.normalizeGttLineCode(sn.ifBlank { rid })
                             }
                         }
                         line = reader.readLine()
@@ -260,7 +260,7 @@ object GtfsStaticScheduleAndSearch {
                 trips = tripMeta.mapValues { (tid, meta) ->
                     StopDayTrip(
                         routeId = meta.routeId,
-                        lineCode = routeShortNames[meta.routeId] ?: GtfsRtProtobufParser.normalizeGttLineCode(meta.routeId),
+                        lineCode = routeShortNames[meta.routeId] ?: GttIdentifiers.normalizeGttLineCode(meta.routeId),
                         headsign = meta.headsign,
                         runsToday = meta.runsToday,
                         runsYesterday = meta.runsYesterday,
@@ -563,7 +563,7 @@ object GtfsStaticScheduleAndSearch {
                             if (rid.isNotEmpty()) {
                                 val sn = if (idxShort >= 0) fields.getOrNull(idxShort)?.trim().orEmpty() else ""
                                 val normalized = GtfsStaticCsvAndCalendar.normalizeLineKey(
-                                    GtfsRtProtobufParser.normalizeGttLineCode(sn.ifBlank { rid }),
+                                    GttIdentifiers.normalizeGttLineCode(sn.ifBlank { rid }),
                                 )
                                 if (normalized == normLine) {
                                     matchingRouteIds.add(rid)
@@ -747,7 +747,7 @@ object GtfsStaticScheduleAndSearch {
                             val rid = f.getOrNull(idxId)?.trim().orEmpty()
                             val rawShort = idxShort?.let { f.getOrNull(it)?.trim() }.orEmpty()
                             if (rid.isNotEmpty()) {
-                                val normalized = GtfsRtProtobufParser.normalizeGttLineCode(
+                                val normalized = GttIdentifiers.normalizeGttLineCode(
                                     rawShort.ifBlank { rid },
                                 ).ifBlank { rawShort.ifBlank { rid }.uppercase() }
                                 routeCodeById[rid] = normalized

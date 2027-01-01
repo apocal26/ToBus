@@ -1,5 +1,6 @@
 package com.tobus.data.preferences
 
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.arrivalalerts.TimeWindow
@@ -25,7 +26,7 @@ import org.json.JSONObject
 internal fun ToBusPreferences.normalizeLineCode(rawLine: String): String? {
     val raw = rawLine.trim().uppercase()
     if (raw.isEmpty()) return null
-    return com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+    return GttIdentifiers.normalizeGttLineCode(raw)
         .takeIf { it.isNotBlank() && it != "?" } ?: raw
 }
 
@@ -91,7 +92,7 @@ internal fun ToBusPreferences.parseWidgetStopConfigJson(raw: String): WidgetStop
 internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
     val rawSelected = prefs.getString(ToBusPreferences.KEY_LINE, "")?.trim()?.uppercase().orEmpty()
     val migratedSelected = if (rawSelected.isNotEmpty()) {
-        com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(rawSelected)
+        GttIdentifiers.normalizeGttLineCode(rawSelected)
             .takeIf { it.isNotBlank() && it != "?" } ?: rawSelected
     } else {
         ""
@@ -216,7 +217,7 @@ internal fun ToBusPreferences.readFavoriteLines(): List<String> {
         for (i in 0 until arr.length()) {
             val rawCode = arr.optString(i).trim().uppercase()
             val code = if (rawCode.isNotEmpty()) {
-                com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(rawCode)
+                GttIdentifiers.normalizeGttLineCode(rawCode)
                     .takeIf { it.isNotBlank() && it != "?" } ?: rawCode
             } else {
                 ""
@@ -246,7 +247,7 @@ internal fun ToBusPreferences.readFavoriteStops(): List<FavoriteStop> {
             if (stopId.isEmpty()) continue
             val rawStopLine = obj.optString("line", "").trim()
             val migratedStopLine = if (rawStopLine.isNotEmpty()) {
-                com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(rawStopLine)
+                GttIdentifiers.normalizeGttLineCode(rawStopLine)
                     .takeIf { it.isNotBlank() && it != "?" } ?: rawStopLine.uppercase()
             } else {
                 ""

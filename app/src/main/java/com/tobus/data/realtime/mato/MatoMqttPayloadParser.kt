@@ -2,6 +2,7 @@ package com.tobus.data.realtime.mato
 
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
@@ -164,14 +165,14 @@ internal object MatoMqttPayloadParser {
             val route = topicMeta.routeId
                 ?: nonCoord.firstOrNull { isPlausibleRouteToken(it) }
                 ?: continue
-            val normRoute = GtfsRtProtobufParser.normalizeGttLineCode(route)
+            val normRoute = GttIdentifiers.normalizeGttLineCode(route)
             if (normRoute == "?" || normRoute.isBlank()) continue
             val rawVehId = topicMeta.vehicleId
                 ?: nonCoord.firstOrNull { !it.equals(route, ignoreCase = true) && it.any(Char::isDigit) }
                 ?: continue
-            val vehId = GtfsRtProtobufParser.canonicalFleetId(rawVehId)
+            val vehId = GttIdentifiers.canonicalFleetId(rawVehId)
             if (vehId.isEmpty()) continue
-            val normTripId = GtfsRtProtobufParser.normalizeTripId(topicMeta.tripId)
+            val normTripId = GttIdentifiers.normalizeTripId(topicMeta.tripId)
             val heading = nonCoord
                 .mapNotNull { it.toFloatOrNull() }
                 .firstOrNull { it in 0f..360f && it.toString() != vehId }
@@ -321,8 +322,8 @@ internal object MatoMqttPayloadParser {
 
         val heading = doubleAt(2)?.toFloat()?.takeIf { it in 0f..360f }
         val speedKmh = doubleAt(3)?.toFloat()?.takeIf { it in 0f..150f }
-        val tripId = GtfsRtProtobufParser.normalizeTripId(cleanStrAt(4))
-            ?: GtfsRtProtobufParser.normalizeTripId(topicMeta.tripId)
+        val tripId = GttIdentifiers.normalizeTripId(cleanStrAt(4))
+            ?: GttIdentifiers.normalizeTripId(topicMeta.tripId)
 
         val directRaw = list.getOrNull(coordStart + 5)
         val dirId = when (directRaw) {
@@ -346,7 +347,7 @@ internal object MatoMqttPayloadParser {
             ?: leadingRoute?.substringAfterLast(":")
             ?: extractRouteFromTripId(tripId)
             ?: return null
-        val normalizedLine = GtfsRtProtobufParser.normalizeGttLineCode(rawRoute)
+        val normalizedLine = GttIdentifiers.normalizeGttLineCode(rawRoute)
         if (normalizedLine == "?" || normalizedLine.isBlank()) return null
 
         val rawVehId = keyedVehicleHint?.substringAfterLast(":")?.takeIf { it.isNotBlank() }
@@ -354,7 +355,7 @@ internal object MatoMqttPayloadParser {
             ?: leadingVeh?.substringAfterLast(":")
             ?: tripId?.takeIf { it.isNotBlank() }
             ?: return null
-        val cleanVehId = GtfsRtProtobufParser.canonicalFleetId(rawVehId)
+        val cleanVehId = GttIdentifiers.canonicalFleetId(rawVehId)
         if (cleanVehId.isEmpty()) return null
 
         val nowSec = nowMillis / 1000L
@@ -519,7 +520,7 @@ internal object MatoMqttPayloadParser {
         val lon = MatoSimpleJsonParser.readDouble(fields, "longitude", "lon", "long", "lng", "longitudine", "x") ?: geoLon ?: return null
         if (!lat.isFinite() || !lon.isFinite() || lat !in 44.0..46.5 || lon !in 6.5..9.0) return null
 
-        val tripId = GtfsRtProtobufParser.normalizeTripId(
+        val tripId = GttIdentifiers.normalizeTripId(
             MatoSimpleJsonParser.readString(fields, "tripid", "trip_id", "trip", "corsa", "journeyid")
                 ?: nestedTripId
                 ?: topicMeta.tripId,
@@ -551,7 +552,7 @@ internal object MatoMqttPayloadParser {
             ?: topicMeta.routeId
             ?: extractRouteFromTripId(tripId)
             ?: return null
-        val normalizedLine = GtfsRtProtobufParser.normalizeGttLineCode(rawRoute)
+        val normalizedLine = GttIdentifiers.normalizeGttLineCode(rawRoute)
         if (normalizedLine == "?" || normalizedLine.isBlank()) return null
 
         val rawVehId = MatoSimpleJsonParser.readString(
@@ -579,7 +580,7 @@ internal object MatoMqttPayloadParser {
             ?: topicMeta.vehicleId
             ?: tripId?.takeIf { it.isNotBlank() }
             ?: return null
-        val cleanVehId = GtfsRtProtobufParser.canonicalFleetId(rawVehId)
+        val cleanVehId = GttIdentifiers.canonicalFleetId(rawVehId)
         if (cleanVehId.isEmpty()) return null
 
         val bearing = MatoSimpleJsonParser.readDouble(fields, "heading", "bearing", "hdg", "dir_deg", "angle", "course", "orientamento")

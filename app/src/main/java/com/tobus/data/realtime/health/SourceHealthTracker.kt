@@ -2,7 +2,7 @@ package com.tobus.data.realtime.health
 
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.BusVehicle
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -144,7 +144,7 @@ internal class SourceHealthTracker {
             var recentlyMovedFocusCount = 0
 
             for (v in vehicles) {
-                val vid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+                val vid = GttIdentifiers.canonicalFleetId(v.vehicleId)
                 if (vid.isEmpty()) continue
                 val inDepot = GttFleetAnalyzer.resolveVehicleDepot(v, nowMillis = nowMillis) != null
                 val prev = mem.vehicles[vid]
@@ -333,7 +333,7 @@ internal class SourceHealthTracker {
             // so a healthy 25s-polled HTTP feed never falsely ages into `stuck` before its next poll.
             val evalNow = mem.lastPollAtMillis
             for (v in currentVehicles) {
-                val vid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
+                val vid = GttIdentifiers.canonicalFleetId(v.vehicleId)
                 if (vid.isEmpty()) continue
                 val rec = mem.vehicles[vid] ?: continue
                 if (rec.isInDepot) continue

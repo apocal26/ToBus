@@ -4,7 +4,7 @@ import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.fleet.TerminusHysteresisTracker
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.RoutePattern
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -249,7 +249,7 @@ internal class BusDiagnosticTracker {
             v.lineCode.equals(normLine, ignoreCase = true) || v.rawRouteId.equals(normLine, ignoreCase = true)
 
         fun canonId(v: BusVehicle): String =
-            GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
+            GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
 
         val gttMap = LinkedHashMap<String, BusVehicle>()
         for (v in rawGtt) if (matchesLine(v)) gttMap[canonId(v)] = v

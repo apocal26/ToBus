@@ -1,6 +1,7 @@
 // Selected line and favorite stops management section in settings.
 package com.tobus.ui.settings
 
+import com.tobus.core.GttIdentifiers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -119,7 +120,7 @@ internal fun LineFavoritesSettingsSection(
                         Text(
                             text = when {
                                 !settings.hasSelectedLine -> tr("Scegli una linea per iniziare", "Choose a line to get started")
-                                com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.isNonLiveTrackedLine(settings.selectedLine) &&
+                                GttIdentifiers.isNonLiveTrackedLine(settings.selectedLine) &&
                                     uiState.lineVehicles.isEmpty() ->
                                     tr(
                                         "La linea ${lineDisplayName(settings.selectedLine)} non viene tracciata in tempo reale",

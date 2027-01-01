@@ -1,5 +1,6 @@
 package com.tobus.data.model.transit
 
+import com.tobus.core.GttIdentifiers
 import androidx.compose.runtime.Immutable
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -370,14 +371,14 @@ val TURIN_TRAM_LINE_CODES: Set<String> = setOf(
 
 fun isTurinTramLine(lineCode: String?): Boolean {
     val raw = lineCode?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    val normalized = com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+    val normalized = GttIdentifiers.normalizeGttLineCode(raw)
     return normalized in TURIN_TRAM_LINE_CODES
 }
 
 fun isTurinMetroLine(lineCode: String?): Boolean {
     val raw = lineCode?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-    return com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(raw) ==
-        com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.LINE_CODE_METRO
+    return GttIdentifiers.normalizeGttLineCode(raw) ==
+        GttIdentifiers.LINE_CODE_METRO
 }
 
 /**

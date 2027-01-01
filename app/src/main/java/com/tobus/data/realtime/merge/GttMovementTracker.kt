@@ -6,7 +6,7 @@ import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.TripDelayInfo
 import com.tobus.data.realtime.cache.GttRepositoryDiskCache
 import com.tobus.data.realtime.cache.MovementRecord
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -50,7 +50,7 @@ internal class GttMovementTracker(
         ensureHydrated(nowMillis)
         val withDelays = GttVehicleMergeEngine.enrichWithTripUpdates(vehicles, activeTripUpdates)
         val enriched = withDelays.map { bus ->
-            val canonVid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
+            val canonVid = GttIdentifiers.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             val rawPrev = movementTracker[canonVid]
             val prev = rawPrev?.takeIf {
                 it.lineCode.isBlank() || it.lineCode.equals(bus.lineCode, ignoreCase = true)

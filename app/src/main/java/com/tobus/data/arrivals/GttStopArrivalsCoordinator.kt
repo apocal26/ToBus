@@ -10,7 +10,7 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.TripDelayInfo
 import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.mato.GttMatoGraphQlClient
 import com.tobus.data.realtime.merge.GttMovementTracker
 import com.tobus.data.realtime.merge.GttVehicleMergeEngine
@@ -94,7 +94,7 @@ internal class GttStopArrivalsCoordinator(
         lineCode: String,
         nowMillis: Long = System.currentTimeMillis(),
     ): List<BusVehicle> {
-        val clean = GtfsRtProtobufParser.normalizeGttLineCode(lineCode).ifBlank { lineCode.trim().uppercase() }
+        val clean = GttIdentifiers.normalizeGttLineCode(lineCode).ifBlank { lineCode.trim().uppercase() }
         if (clean.isEmpty() || clean == "?") return emptyList()
         val cached = singleLineLiveCache[clean] ?: return emptyList()
         val ttl = if (cached.vehicles.isNotEmpty()) SINGLE_LINE_LIVE_CACHE_TTL_MS else SINGLE_LINE_EMPTY_CACHE_TTL_MS
@@ -105,7 +105,7 @@ internal class GttStopArrivalsCoordinator(
         lineCode: String,
         forceRefresh: Boolean = false,
     ): List<BusVehicle> = withContext(Dispatchers.IO) {
-        val clean = GtfsRtProtobufParser.normalizeGttLineCode(lineCode).ifBlank { lineCode.trim().uppercase() }
+        val clean = GttIdentifiers.normalizeGttLineCode(lineCode).ifBlank { lineCode.trim().uppercase() }
         if (clean.isEmpty() || clean == "?") return@withContext emptyList()
         val nowMillis = System.currentTimeMillis()
         if (!forceRefresh) {
@@ -248,10 +248,10 @@ internal class GttStopArrivalsCoordinator(
         val allLivePool: List<BusVehicle> = mergeLivePool(liveVehicles)
         liveTrackedLines.record(allLivePool, nowMillis)
         val vehicleByTrip = allLivePool.mapNotNull { v ->
-            GtfsRtProtobufParser.normalizeTripId(v.tripId)?.let { it to v }
+            GttIdentifiers.normalizeTripId(v.tripId)?.let { it to v }
         }.toMap()
         val vehicleByCanonId = allLivePool.associateBy {
-            GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
+            GttIdentifiers.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
         }
         // GTFS-RT TripUpdates carry GTFS stop_id, never stop_code (e.g. Porta Nuova has stop_id=1687 /
         // stop_code=253 while Pastrengo has stop_id=253). Only fall back to stopCode when stopId is blank.
@@ -262,7 +262,7 @@ internal class GttStopArrivalsCoordinator(
         ).filter { it.isNotEmpty() }.toSet()
 
         val enrichedMato = matoArrivals.map { arr ->
-            val cleanTrip = GtfsRtProtobufParser.normalizeTripId(arr.tripId)
+            val cleanTrip = GttIdentifiers.normalizeTripId(arr.tripId)
             val matchedVeh = cleanTrip?.let { vehicleByTrip[it] }
             if (matchedVeh != null && arr.vehicleId.isNullOrBlank()) {
                 arr.copy(vehicleId = matchedVeh.vehicleId)
@@ -280,13 +280,13 @@ internal class GttStopArrivalsCoordinator(
             } ?: continue
             val arrSec = pred.arrivalEpochSeconds ?: pred.departureEpochSeconds ?: continue
             if (arrSec < nowSec - 60L || arrSec > nowSec + GttStopArrivalsParser.STOP_ARRIVAL_HORIZON_SEC) continue
-            val cleanTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)
-            val cleanTuVeh = GtfsRtProtobufParser.canonicalFleetId(tu.vehicleId).ifBlank { null }
+            val cleanTrip = GttIdentifiers.normalizeTripId(tu.tripId)
+            val cleanTuVeh = GttIdentifiers.canonicalFleetId(tu.vehicleId).ifBlank { null }
             val matchedVeh = cleanTrip?.let { vehicleByTrip[it] }
                 ?: cleanTuVeh?.let { vid ->
                     vehicleByCanonId[vid] ?: allLivePool.firstOrNull {
-                        GtfsRtProtobufParser.canonicalFleetId(it.vehicleId) == vid ||
-                            GtfsRtProtobufParser.canonicalFleetId(it.label) == vid
+                        GttIdentifiers.canonicalFleetId(it.vehicleId) == vid ||
+                            GttIdentifiers.canonicalFleetId(it.label) == vid
                     }
                 }
 
@@ -300,7 +300,7 @@ internal class GttStopArrivalsCoordinator(
             if (vehHealth.isInDepot || vehHealth.isStaleGps) continue
 
             val line = when {
-                !tu.routeId.isNullOrBlank() -> GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId)
+                !tu.routeId.isNullOrBlank() -> GttIdentifiers.normalizeGttLineCode(tu.routeId)
                 else -> matchedVeh.lineCode
             }
             combined.add(
@@ -359,7 +359,7 @@ internal class GttStopArrivalsCoordinator(
                 .asSequence()
                 .filter { v ->
                     v.lineCode.equals(code, ignoreCase = true) ||
-                        GtfsRtProtobufParser.normalizeGttLineCode(v.rawRouteId).equals(code, ignoreCase = true)
+                        GttIdentifiers.normalizeGttLineCode(v.rawRouteId).equals(code, ignoreCase = true)
                 }
                 .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
                 .toSet()
@@ -371,7 +371,7 @@ internal class GttStopArrivalsCoordinator(
             if (code.isNotEmpty()) {
                 liveCountByLine[code] = (liveCountByLine[code] ?: 0) + 1
             }
-            val rawNorm = GtfsRtProtobufParser.normalizeGttLineCode(v.rawRouteId).trim().uppercase()
+            val rawNorm = GttIdentifiers.normalizeGttLineCode(v.rawRouteId).trim().uppercase()
             if (rawNorm.isNotEmpty() && rawNorm != code) {
                 liveCountByLine[rawNorm] = (liveCountByLine[rawNorm] ?: 0) + 1
             }
@@ -506,14 +506,14 @@ internal class GttStopArrivalsCoordinator(
         if (liveVehicles.isEmpty()) return base
         val byCanon = LinkedHashMap<String, BusVehicle>(base.size + liveVehicles.size)
         for (v in base) {
-            val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+            val key = GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
             val prev = byCanon[key]
             if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) {
                 byCanon[key] = v
             }
         }
         for (v in liveVehicles) {
-            val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+            val key = GttIdentifiers.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
             val prev = byCanon[key]
             if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) {
                 byCanon[key] = v
@@ -606,7 +606,7 @@ internal class GttStopArrivalsCoordinator(
 
         val enrichedByTrip = if (extraSingleLineVehicles.isNotEmpty()) {
             enrichedAllLivePool.mapNotNull { v ->
-                GtfsRtProtobufParser.normalizeTripId(v.tripId)?.let { it to v }
+                GttIdentifiers.normalizeTripId(v.tripId)?.let { it to v }
             }.toMap()
         } else {
             emptyMap()
@@ -616,7 +616,7 @@ internal class GttStopArrivalsCoordinator(
                 if (!arr.vehicleId.isNullOrBlank()) {
                     arr
                 } else {
-                    val cleanTrip = GtfsRtProtobufParser.normalizeTripId(arr.tripId)
+                    val cleanTrip = GttIdentifiers.normalizeTripId(arr.tripId)
                     val matchedVeh = cleanTrip?.let { enrichedByTrip[it] }
                     if (matchedVeh != null && matchedVeh.lineCode.equals(arr.lineCode, ignoreCase = true)) {
                         arr.copy(vehicleId = matchedVeh.vehicleId)

@@ -1,5 +1,6 @@
 package com.tobus.data.model.fleet
 
+import com.tobus.core.GttIdentifiers
 import com.tobus.core.tr
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
@@ -721,7 +722,7 @@ object GttFleetAnalyzer {
         val num = normalizedLabel.filter { it.isDigit() }.toIntOrNull()
         val normalizedLine = lineCode?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?.let { com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(it) }
+            ?.let { GttIdentifiers.normalizeGttLineCode(it) }
         val isOnTramLine = isTurinTramLine(normalizedLine)
 
         // 1. Strict tram-line branch (handles tram series & ATTS heritage single cars;
@@ -814,7 +815,7 @@ object GttFleetAnalyzer {
         val num = rawLabel.trim().filter { it.isDigit() }.toIntOrNull()
         val normalizedLine = lineCode?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?.let { com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser.normalizeGttLineCode(it) }
+            ?.let { GttIdentifiers.normalizeGttLineCode(it) }
         val isLine7 = normalizedLine == "7"
         val isOnTramLine = isTurinTramLine(normalizedLine)
         val ticketTitle = if (isLine7) {

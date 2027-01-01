@@ -80,7 +80,7 @@ import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.fleet.VehicleSpatialStatus
 import com.tobus.data.model.settings.GttDataOutageReport
 import com.tobus.data.model.transit.isTurinTramLine
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
@@ -616,7 +616,7 @@ private fun LineSelectorZoneBody(
     val offRouteCount = fleetSummary.offRouteCount
     val staleOrStuckCount = fleetSummary.staleOrStuckCount
 
-    val isSelectedNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
+    val isSelectedNonLiveLine = GttIdentifiers.isNonLiveTrackedLine(uiState.settings.selectedLine)
     val positionsAgeMinutes = (newestPositionAgeSeconds(uiState.lineVehicles, uiState.nowMillis) ?: 0L) /
         POSITIONS_OLD_AFTER_SECONDS
     val showOutageSignal = !isPassing && uiState.settings.hasSelectedLine &&

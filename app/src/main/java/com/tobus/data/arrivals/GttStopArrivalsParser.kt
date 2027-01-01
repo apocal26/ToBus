@@ -7,7 +7,7 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.isTurinMetroLine
 import com.tobus.data.model.transit.metroDestination
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.mato.MatoEndpointHealth
 import java.io.IOException
 import java.util.Calendar
@@ -370,7 +370,7 @@ internal object GttStopArrivalsParser {
             val rawTripId = tripObj?.optString("gtfsId", "")
                 ?.takeIf { it.isNotBlank() }
                 ?.substringAfterLast(":")
-            val lineCode = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
+            val lineCode = GttIdentifiers.normalizeGttLineCode(rawLine)
             val headsign = st.optString("headsign", "")
                 .ifBlank { fallbackHeadsign }
                 .ifBlank { "Linea $lineCode" }
@@ -479,7 +479,7 @@ internal object GttStopArrivalsParser {
             val obj = (rawEntry as? Map<*, *>) ?: continue
             val rawLine = (obj["Linea"] ?: obj["LineaAlias"] ?: obj["line"])?.toString()?.trim().orEmpty()
             if (rawLine.isEmpty()) continue
-            val lineCode = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
+            val lineCode = GttIdentifiers.normalizeGttLineCode(rawLine)
             if (lineCode.isEmpty() || lineCode == "?") continue
 
             val headsign = (obj["Direzione"] ?: obj["DirezioneBreve"] ?: obj["headsign"])
@@ -633,8 +633,8 @@ internal object GttStopArrivalsParser {
                 .thenBy { it.arrivalEpochSeconds },
         )
         for (item in sorted) {
-            val itemTrip = GtfsRtProtobufParser.normalizeTripId(item.tripId)
-            val itemVeh = GtfsRtProtobufParser.canonicalFleetId(item.vehicleId).ifBlank { null }
+            val itemTrip = GttIdentifiers.normalizeTripId(item.tripId)
+            val itemVeh = GttIdentifiers.canonicalFleetId(item.vehicleId).ifBlank { null }
             val scheduledHeadwayIsShort = !item.isRealtime && sorted.any { other ->
                 other !== item &&
                     !other.isRealtime &&
@@ -644,8 +644,8 @@ internal object GttStopArrivalsParser {
 
             val existingIdx = out.indexOfFirst { existing ->
                 val sameLine = existing.lineCode.equals(item.lineCode, ignoreCase = true)
-                val existingTrip = GtfsRtProtobufParser.normalizeTripId(existing.tripId)
-                val existingVeh = GtfsRtProtobufParser.canonicalFleetId(existing.vehicleId).ifBlank { null }
+                val existingTrip = GttIdentifiers.normalizeTripId(existing.tripId)
+                val existingVeh = GttIdentifiers.canonicalFleetId(existing.vehicleId).ifBlank { null }
 
                 val sameTrip = itemTrip != null && existingTrip != null &&
                     itemTrip.equals(existingTrip, ignoreCase = true)

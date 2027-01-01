@@ -6,7 +6,7 @@ import com.tobus.data.diagnostics.DiagSeverity
 import com.tobus.data.diagnostics.ToBusDiagnosticsLog
 import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.health.SourceMotionStatus
 import com.tobus.data.realtime.mato.MatoEndpointHealth
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +77,7 @@ internal fun GttRealtimeRepository.getDebugRuntimeTelemetryImpl(): GttRealtimeRe
 
 internal suspend fun GttRealtimeRepository.runFullSourcesProbeNowImpl(focusLine: String?): String = withContext(Dispatchers.IO) {
     val nowMillis = System.currentTimeMillis()
-    val normLine = focusLine?.let { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+    val normLine = focusLine?.let { GttIdentifiers.normalizeGttLineCode(it) }
         ?.takeIf { it.isNotEmpty() && it != "?" }
     val conn = outageDetector.checkCurrentConnectivity()
 
@@ -132,7 +132,7 @@ internal suspend fun GttRealtimeRepository.runFullSourcesProbeNowImpl(focusLine:
 }
 
 internal suspend fun GttRealtimeRepository.diagnoseRouteFetchImpl(lineCode: String): String = withContext(Dispatchers.IO) {
-    val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+    val norm = GttIdentifiers.normalizeGttLineCode(lineCode)
     val start = SystemClock.elapsedRealtime()
     val patterns = fetchRoutePatterns(norm, forceRefresh = true)
     val elapsed = SystemClock.elapsedRealtime() - start

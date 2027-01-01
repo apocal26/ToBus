@@ -83,7 +83,7 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.headsignBesideLineBadge
 import com.tobus.data.model.transit.rowHeadsign
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LightHapticKind
@@ -258,7 +258,7 @@ internal fun StopArrivalLineCard(
         // An alert follows one direction only: from a time that may go either way it could announce the wrong vehicles.
         // The rows of the line with a sure destination keep their bell.
         val isDestinationUnsure = lineArrivals.any { it.otherPossibleHeadsign != null }
-        val supportsLiveQuickAlert = !isDestinationUnsure && !GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+        val supportsLiveQuickAlert = !isDestinationUnsure && !GttIdentifiers.isNonLiveTrackedLine(lineCode)
         val activeOneShot = if (supportsLiveQuickAlert) {
             oneShotRules.firstOrNull { rule ->
                 rule.enabled &&

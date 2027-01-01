@@ -119,7 +119,7 @@ import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
+import com.tobus.core.GttIdentifiers
 import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
@@ -197,7 +197,7 @@ internal fun moveFavoriteLineByStep(
  * connection it was the only tile and the picker said "1 lines available" instead of explaining and offering a retry.
  */
 internal fun isLineCatalogMissing(lines: List<LineSummary>): Boolean =
-    lines.all { it.lineCode.equals(GtfsRtProtobufParser.LINE_CODE_METRO, ignoreCase = true) }
+    lines.all { it.lineCode.equals(GttIdentifiers.LINE_CODE_METRO, ignoreCase = true) }
 
 /**
  * Pure velocity + distance physics gate for dismissing [LinePickerSheet] on vertical drag release:
@@ -354,7 +354,7 @@ fun LinePickerSheet(
         if (cleanedLineQuery.isEmpty()) {
             ""
         } else {
-            GtfsRtProtobufParser.normalizeGttLineCode(cleanedLineQuery)
+            GttIdentifiers.normalizeGttLineCode(cleanedLineQuery)
                 .takeIf { it.isNotBlank() && it != "?" }
                 ?: cleanedLineQuery
         }
@@ -373,7 +373,7 @@ fun LinePickerSheet(
     val favoriteCodesNormalized = remember(favoriteLines) {
         favoriteLines.map {
             val raw = it.trim().uppercase()
-            if (raw.isEmpty()) "" else GtfsRtProtobufParser.normalizeGttLineCode(raw).takeIf { c -> c.isNotBlank() && c != "?" } ?: raw
+            if (raw.isEmpty()) "" else GttIdentifiers.normalizeGttLineCode(raw).takeIf { c -> c.isNotBlank() && c != "?" } ?: raw
         }.filter { it.isNotEmpty() }.distinct()
     }
     val favoriteSet = remember(favoriteCodesNormalized) { favoriteCodesNormalized.toSet() }
@@ -436,7 +436,7 @@ fun LinePickerSheet(
         val active = ArrayList<LineSummary>(regularLines.size)
         val inactive = ArrayList<LineSummary>(regularLines.size)
         for (item in regularLines) {
-            if (item.activeVehicleCount > 0 || GtfsRtProtobufParser.isNonLiveTrackedLine(item.lineCode)) {
+            if (item.activeVehicleCount > 0 || GttIdentifiers.isNonLiveTrackedLine(item.lineCode)) {
                 active.add(item)
             } else {
                 inactive.add(item)
@@ -491,7 +491,7 @@ fun LinePickerSheet(
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val activeNowCount = remember(stableActiveLines) {
         stableActiveLines.count {
-            it.activeVehicleCount > 0 || GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode)
+            it.activeVehicleCount > 0 || GttIdentifiers.isNonLiveTrackedLine(it.lineCode)
         }
     }
 
