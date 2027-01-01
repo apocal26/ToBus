@@ -110,7 +110,7 @@ import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.illustration.EmptyStopShelter
 import com.tobus.ui.map.maplibre.LocalDrawnDetours
 import com.tobus.ui.servicealerts.TimetableServiceNotice
-import com.tobus.ui.servicealerts.stopNotices
+import com.tobus.data.model.servicealerts.stopNotices
 import com.tobus.ui.servicealerts.timetableNotices
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle

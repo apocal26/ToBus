@@ -18,7 +18,7 @@ import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.realtime.gtfsrt.GtfsRtProtobufParser
 import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
-import com.tobus.ui.servicealerts.stopNotices
+import com.tobus.data.model.servicealerts.stopNotices
 import com.tobus.ui.servicealerts.timetableNotices
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.ToBusTheme

@@ -5,7 +5,7 @@ import com.tobus.core.runSuspendCatching
 import com.tobus.core.tr
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.ui.servicealerts.stopNotices
+import com.tobus.data.model.servicealerts.stopNotices
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 

@@ -124,7 +124,7 @@ import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.ui.map.QuickOneShotAlertRequest
 import com.tobus.ui.map.rememberLocatingAlpha
-import com.tobus.ui.servicealerts.stopNotices
+import com.tobus.data.model.servicealerts.stopNotices
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.state.ToBusViewModel
 import com.tobus.ui.state.WidgetPreviewSize

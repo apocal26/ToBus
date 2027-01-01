@@ -102,7 +102,7 @@ import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.illustration.AlertsEmptyShelter
 import com.tobus.ui.servicealerts.TimetableServiceNotice
-import com.tobus.ui.servicealerts.stopNotices
+import com.tobus.data.model.servicealerts.stopNotices
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentOrange
 import com.tobus.ui.theme.AccentRed
