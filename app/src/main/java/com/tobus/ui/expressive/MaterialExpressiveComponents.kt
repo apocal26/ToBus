@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.foundation.HeroEntranceText
 import com.tobus.ui.foundation.LightHapticKind
-import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -309,118 +308,7 @@ internal fun rememberExpressivePressedShape(
 }
 
 /**
- * Android 16 Material 3 Expressive nested tonal toggle card:
- * Borderless surface-container pill with elastic press corner morph (`restingShape -> 12dp`),
- * vibrant organic icon medallion, and expressive check/close switch.
- */
-@Composable
-fun ExpressiveToggleCard(
-    title: String,
-    subtitle: String?,
-    icon: ImageVector,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier,
-    restingShape: Shape = RoundedCornerShape(20.dp),
-) {
-    val cs = MaterialTheme.colorScheme
-    val view = LocalView.current
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-
-    val shape = rememberExpressivePressedShape(
-        restingShape = restingShape,
-        pressed = pressed,
-        isReducedMotion = isReducedMotion,
-    )
-    val cardFill by animateColorAsState(
-        targetValue = when {
-            pressed -> cs.secondaryContainer.copy(alpha = 0.72f)
-            else -> cs.surfaceContainerLowest
-        },
-        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-        label = "exp_toggle_card_fill",
-    )
-    val iconContainer by animateColorAsState(
-        targetValue = if (checked) cs.primary else cs.surfaceContainerHighest,
-        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-        label = "exp_toggle_icon_bg",
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (checked) cs.onPrimary else cs.onSurfaceVariant,
-        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
-        label = "exp_toggle_icon_tint",
-    )
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clip(shape)
-            .background(cardFill, shape)
-            .semantics(mergeDescendants = true) {}
-            .toggleable(
-                value = checked,
-                interactionSource = interaction,
-                indication = ripple(bounded = true, color = cs.primary),
-                role = Role.Switch,
-                onValueChange = { next ->
-                    performLightHaptic(
-                        view,
-                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
-                    )
-                    onCheckedChange(next)
-                },
-            )
-            .padding(horizontal = 13.dp, vertical = 11.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(iconContainer, ExpressiveSquircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        LiquidGlassSwitch(
-            checked = checked,
-            onCheckedChange = null,
-            interactionSource = interaction,
-            onSwiped = onCheckedChange,
-        )
-    }
-}
-
-/**
- * Android 16 Material 3 Expressive borderless tonal action card (sibling of [ExpressiveToggleCard]):
+ * Android 16 Material 3 Expressive borderless tonal action card (sibling of ExpressiveToggleCard):
  * `surfaceContainerLowest` container, `ExpressiveSquircleShape` icon medallion in
  * `secondaryContainer` / `primaryContainer`, trailing tonal pill or chevron circle, and elastic
  * corner morph (`restingShape -> 12dp`) on press.

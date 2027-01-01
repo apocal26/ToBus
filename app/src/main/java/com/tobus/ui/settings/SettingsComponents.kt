@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.tobus.core.tr
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
 import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
-import com.tobus.ui.expressive.ExpressiveToggleCard
 import com.tobus.ui.expressive.formatExpressiveSectionTitle
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish

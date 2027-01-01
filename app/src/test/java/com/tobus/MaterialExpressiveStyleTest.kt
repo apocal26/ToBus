@@ -71,7 +71,7 @@ import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
 import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
 import com.tobus.ui.expressive.ExpressiveStatusPill
-import com.tobus.ui.expressive.ExpressiveToggleCard
+import com.tobus.ui.settings.ExpressiveToggleCard
 import com.tobus.ui.expressive.ExpressiveWavyProgressBar
 import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveGroupedShape
