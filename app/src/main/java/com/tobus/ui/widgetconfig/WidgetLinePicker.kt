@@ -123,7 +123,7 @@ private val InactiveBorder: Color
         if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f) else Color(0x16FFFFFF)
 
 /**
- * In-app modal sheet wrapper used by WidgetStudioScreen when pinning a Map widget:
+ * In-app modal sheet wrapper used by SettingsScreen when pinning a Map widget:
  * Step 1 chooses the fixed GTT line, Step 2 lets the user configure direction filter and framing
  * (whole line, around favorite stop, or around me with calibrated radius) for that specific widget.
  */

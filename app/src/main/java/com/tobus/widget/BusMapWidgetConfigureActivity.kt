@@ -122,7 +122,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         val existingConfig = prefs.getMapWidgetConfig(appWidgetId)
         val existingLine = existingConfig?.lineCode?.takeIf { it.isNotBlank() } ?: prefs.getMapWidgetLine(appWidgetId)
 
-        // If the user JUST configured this widget inside WidgetStudioScreen right before pinning,
+        // If the user JUST configured this widget inside SettingsScreen right before pinning,
         // some launchers still launch android:configure: honor that choice immediately without asking twice.
         if (existingLine == null) {
             val freshInAppConfig = prefs.consumePendingPinWidgetConfigIfFresh()

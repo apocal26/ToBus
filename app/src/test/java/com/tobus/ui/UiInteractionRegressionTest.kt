@@ -40,7 +40,7 @@ import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.ui.onboarding.ToBusOnboardingScreen
-import com.tobus.ui.settings.WidgetStudioScreen
+import com.tobus.ui.settings.SettingsScreen
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.widgetconfig.WidgetLinePickerSheet
@@ -102,7 +102,7 @@ class UiInteractionRegressionTest {
                                     }
                                 },
                         )
-                        WidgetStudioScreen(
+                        SettingsScreen(
                             uiState = ToBusUiState(),
                             bottomNavClearance = 86.dp,
                             onOpenLinePicker = {},
@@ -149,7 +149,7 @@ class UiInteractionRegressionTest {
         try {
             composeRule.setContent {
                 ToBusTheme {
-                    WidgetStudioScreen(
+                    SettingsScreen(
                         uiState = ToBusUiState(),
                         bottomNavClearance = 86.dp,
                         onOpenLinePicker = {},

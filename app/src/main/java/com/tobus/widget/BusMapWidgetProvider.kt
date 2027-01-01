@@ -255,7 +255,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         /**
          * Resolves the fixed line permanently assigned to [appWidgetId]:
          * 1. Explicit per-widget binding stored in [ToBusPreferences.getMapWidgetConfig] / [ToBusPreferences.getMapWidgetLine]
-         * 2. Fresh in-app pin selection (when user just picked a line/view inside WidgetStudioScreen)
+         * 2. Fresh in-app pin selection (when user just picked a line/view inside SettingsScreen)
          * 3. One-time legacy migration from `settings.selectedLine` for pre-existing widgets,
          *    immediately persisted so the widget stops shifting when the user changes lines in-app.
          */

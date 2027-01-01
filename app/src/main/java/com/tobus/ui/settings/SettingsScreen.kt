@@ -203,7 +203,7 @@ internal fun settingsTargetIndexForSection(sectionKey: String?, isWideScreen: Bo
 }
 
 @Composable
-fun WidgetStudioScreen(
+fun SettingsScreen(
     uiState: ToBusUiState,
     bottomNavClearance: Dp,
     leftRailClearance: Dp = 0.dp,

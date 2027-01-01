@@ -92,7 +92,7 @@ import com.tobus.ui.map.ActiveBusDirectionGlassPill
 import com.tobus.ui.map.GttAlertsGlassButton
 import com.tobus.ui.map.MapScreenTopBar
 import com.tobus.ui.settings.AppVisualStylePickerSection
-import com.tobus.ui.settings.WidgetStudioScreen
+import com.tobus.ui.settings.SettingsScreen
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.AccentAmberLightMode
@@ -714,7 +714,7 @@ class MaterialExpressiveStyleTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalToBusReducedMotion provides true) {
                 ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
-                    WidgetStudioScreen(
+                    SettingsScreen(
                         uiState = uiState,
                         bottomNavClearance = 86.dp,
                         onOpenLinePicker = {},
@@ -1564,7 +1564,7 @@ class MaterialExpressiveStyleTest {
                     visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
                     darkThemeOverride = false,
                 ) {
-                    WidgetStudioScreen(
+                    SettingsScreen(
                         uiState = uiState,
                         bottomNavClearance = 86.dp,
                         onOpenLinePicker = {},

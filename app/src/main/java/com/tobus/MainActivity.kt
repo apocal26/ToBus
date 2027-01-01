@@ -134,7 +134,7 @@ import com.tobus.ui.map.needsLoadingScreen
 import com.tobus.ui.map.rememberMapFleetSnapshot
 import com.tobus.ui.map.rememberUserLocationTap
 import com.tobus.ui.onboarding.ToBusOnboardingScreen
-import com.tobus.ui.settings.WidgetStudioScreen
+import com.tobus.ui.settings.SettingsScreen
 import com.tobus.ui.state.QuickAlertRequestSaver
 import com.tobus.ui.state.TimetableRequestSaver
 import com.tobus.ui.state.ToBusViewModel
@@ -1070,7 +1070,7 @@ private fun ToBusApp(
             }
 
             val renderWidgetStudio: @Composable () -> Unit = {
-                WidgetStudioScreen(
+                SettingsScreen(
                     uiState = uiState,
                     bottomNavClearance = bottomClearance,
                     leftRailClearance = leftRailClearance,
