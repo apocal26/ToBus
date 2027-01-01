@@ -21,9 +21,9 @@ Nessuna chiave, nessuna intelligenza artificiale, nessun credito: solo Python se
 | Un avviso GTT attivo sulla linea, non a giorni o a ore che si ripetono ("tutti i mercoledì"). I lavori di un solo giorno, da almeno 4 ore, valgono nelle loro ore | `notices.may_detour` |
 | Almeno metà della strada nuova su vie nominate nell'avviso | `run.NAMED` |
 | Almeno 5 degli ultimi 6 passaggi la percorrono: a lavori finiti sparisce anche se GTT non lo dice | `run.in_force` |
-| Nessun mezzo visto dal telefono sul tratto lasciato fuori: basta uno che ci avanzi di 80 m e il disegno sparisce subito | `DetoursDrivenNoMore` |
-| File di meno di 48 ore, deviazione vista negli ultimi 7 giorni, avviso ancora pubblicato | `DrawnDetours` |
-| Gli estremi toccano il percorso mostrato e questo non la contiene già | `DrawnDetours.fitting` |
+| Nessun mezzo visto dal telefono sul tratto lasciato fuori: basta uno che ci avanzi di 80 m e il disegno sparisce subito | `data/model/detours/DetoursDrivenNoMore.kt` (`DetoursDrivenNoMore`) |
+| File di meno di 48 ore, deviazione vista negli ultimi 7 giorni, avviso ancora pubblicato | `data/model/detours/DrawnDetour.kt` (`DrawnDetours`) |
+| Gli estremi toccano il percorso mostrato e questo non la contiene già | `data/model/detours/DrawnDetour.kt` (`DrawnDetours.fitting`) |
 
 Se una regola manca, resta l'avviso GTT di sempre. Arrivi, mezzi e avvisi di arrivo non usano mai questi dati.
 
@@ -73,7 +73,7 @@ Di norma **niente**. Ogni esecuzione si vede nella scheda *Actions* del reposito
 - **Un'esecuzione rossa ogni tanto** non è un problema: resta il file precedente. L'errore è scritto nella pagina dell'esecuzione. Se fallisce per più di due giorni le deviazioni spariscono dall'app, e basta.
 - **GitHub sospende i controlli dopo 60 giorni senza attività nel repository.** I commit del controllo dovrebbero contare come attività, ma non è garantito: se si ferma, *Actions › Detours › Enable workflow*.
 - **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency". L'app si aggiorna entro mezz'ora, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
-- **Spegnere la funzione in una nuova versione:** `IS_ON = false` in `DetourFeed.kt`. Il resto dell'app non se ne accorge.
+- **Spegnere la funzione in una nuova versione:** `IS_ON = false` in `app/src/main/java/com/tobus/data/remote/DetourFeed.kt`. Il resto dell'app non se ne accorge.
 
 Provare sul PC:
 
