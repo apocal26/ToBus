@@ -13,7 +13,6 @@ import com.tobus.BuildConfig
 import com.tobus.core.awaitResponse
 import com.tobus.data.model.settings.MapStyle
 import com.tobus.data.remote.SourceSwitch
-import com.tobus.ui.map.maplibre.TurinVectorStyleBuilder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -356,7 +355,7 @@ class MapTileManager internal constructor(
         if (vectorUrlFailedAt >= 0L && now - vectorUrlFailedAt in 0L until VECTOR_URL_RETRY_COOLDOWN_MS) {
             return@withLock vectorUrl
         }
-        val read = download(TurinVectorStyleBuilder.TILEJSON_URL)?.let { body ->
+        val read = download(TILEJSON_URL)?.let { body ->
             runCatching { JSONObject(String(body)).getJSONArray("tiles").getString(0) }.getOrNull()
         }
         if (read != null) {

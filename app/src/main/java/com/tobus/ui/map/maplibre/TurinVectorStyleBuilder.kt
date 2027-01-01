@@ -4,6 +4,7 @@ import com.tobus.data.model.settings.MapStyle
 import com.tobus.data.remote.RemoteSource
 import com.tobus.data.remote.SourceSwitch
 import com.tobus.map.PiedmontOrthophoto
+import com.tobus.map.TILEJSON_URL
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,7 +26,6 @@ internal object TurinVectorStyleBuilder {
     const val VECTOR_SOURCE_ID = "openmaptiles"
     const val SATELLITE_SOURCE_ID = "piedmont_orthophoto"
     const val SATELLITE_LAYER_ID = "satellite-imagery"
-    const val TILEJSON_URL = "https://tiles.openfreemap.org/planet"
     const val GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
 
     /** 512 px squares: as sharp as the usual 256 px ones, with a quarter of the requests to a public service. */

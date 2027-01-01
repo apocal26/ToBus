@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.tobus.data.model.settings.MapStyle
-import com.tobus.ui.map.maplibre.TurinVectorStyleBuilder
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -53,7 +52,7 @@ class MapTileManagerResilienceTest {
         val tileJsonHits = AtomicInteger(0)
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val url = chain.request().url.toString()
-            if (url == TurinVectorStyleBuilder.TILEJSON_URL) {
+            if (url == TILEJSON_URL) {
                 tileJsonHits.incrementAndGet()
             }
             Response.Builder()
