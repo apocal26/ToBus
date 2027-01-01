@@ -1,7 +1,7 @@
 package com.tobus
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import com.tobus.data.model.transit.StopSearchEntry
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,7 +14,7 @@ class StopSearchOrderTest {
     )
 
     private fun search(index: List<StopSearchEntry>, query: String) =
-        GtfsStaticScheduleAndSearch.searchStops(index, query, "9").map { it.displayName }
+        GtfsStaticStopSearch.searchStops(index, query, "9").map { it.displayName }
 
     @Test
     fun theNameBeatsTheDestinationOfTheSelectedLine() {

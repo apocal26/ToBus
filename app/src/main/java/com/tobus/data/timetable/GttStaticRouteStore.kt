@@ -82,7 +82,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
     private var cachedLineCatalogZipStamp: String = ""
 
     private class CachedTerminusSchedule(
-        val index: GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?,
+        val index: GtfsStaticTerminusDepartures.LineTerminusScheduleIndex?,
     )
 
     private val terminusScheduleCacheLock = Any()
@@ -92,7 +92,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         }
     }
     private val inFlightTerminusSchedules =
-        ConcurrentHashMap<String, CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>>()
+        ConcurrentHashMap<String, CompletableDeferred<GtfsStaticTerminusDepartures.LineTerminusScheduleIndex?>>()
 
     private val stopLineTimetableCacheLock = Any()
     private val stopLineTimetableCache = object : LinkedHashMap<String, StopLineDayTimetable>(28, 0.75f, true) {
@@ -427,7 +427,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
 
     private fun buildTerminusScheduleCacheKey(normLine: String, nowMillis: Long): String {
         val zipStamp = "${gtfsZipFile.lastModified()}_${gtfsZipFile.length()}"
-        val dayKey = GtfsStaticScheduleAndSearch.terminusScheduleDayKey(nowMillis)
+        val dayKey = GtfsStaticTerminusDepartures.terminusScheduleDayKey(nowMillis)
         return "$zipStamp|$dayKey|$normLine"
     }
 
@@ -470,14 +470,14 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
     private suspend fun loadOrGetTerminusScheduleIndex(
         normLine: String,
         nowMillis: Long,
-    ): GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex? {
+    ): GtfsStaticTerminusDepartures.LineTerminusScheduleIndex? {
         if (!hasCachedGtfsZip()) return null
         val key = buildTerminusScheduleCacheKey(normLine, nowMillis)
         while (true) {
             synchronized(terminusScheduleCacheLock) {
                 terminusScheduleCache[key]?.let { return it.index }
             }
-            val ownDeferred = CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>()
+            val ownDeferred = CompletableDeferred<GtfsStaticTerminusDepartures.LineTerminusScheduleIndex?>()
             val existing = inFlightTerminusSchedules.putIfAbsent(key, ownDeferred)
             if (existing != null) {
                 try {
@@ -489,7 +489,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
             }
             return try {
                 val built = try {
-                    GtfsStaticScheduleAndSearch.extractLineTerminusScheduleFromZip(
+                    GtfsStaticTerminusDepartures.extractLineTerminusScheduleFromZip(
                         zipFile = gtfsZipFile,
                         lineCode = normLine,
                         nowMillis = nowMillis,
@@ -1103,7 +1103,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
         internal fun extractStopSearchIndexFromZip(
             zipFile: File,
             nowMillis: Long = System.currentTimeMillis(),
-        ): List<StopSearchEntry> = GtfsStaticScheduleAndSearch.extractStopSearchIndexFromZip(zipFile, nowMillis)
+        ): List<StopSearchEntry> = GtfsStaticStopSearch.extractStopSearchIndexFromZip(zipFile, nowMillis)
 
         internal fun searchStops(
             index: List<StopSearchEntry>,
@@ -1112,7 +1112,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
             userLat: Double? = null,
             userLon: Double? = null,
             limit: Int = 36,
-        ): List<StopSearchEntry> = GtfsStaticScheduleAndSearch.searchStops(
+        ): List<StopSearchEntry> = GtfsStaticStopSearch.searchStops(
             index = index,
             query = query,
             preferredLine = preferredLine,
@@ -1126,12 +1126,12 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
             query: String,
             preferredLine: String,
             favoriteLines: Set<String> = emptySet(),
-            filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
-                GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+            filterMode: GtfsStaticStopSearch.StopSearchFilterMode =
+                GtfsStaticStopSearch.StopSearchFilterMode.ALL,
             userLat: Double? = null,
             userLon: Double? = null,
             limit: Int = 36,
-        ): GtfsStaticScheduleAndSearch.StopSearchOutcome = GtfsStaticScheduleAndSearch.searchStopsWithFilter(
+        ): GtfsStaticStopSearch.StopSearchOutcome = GtfsStaticStopSearch.searchStopsWithFilter(
             index = index,
             query = query,
             preferredLine = preferredLine,

@@ -125,7 +125,7 @@ import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.core.GttIdentifiers
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.foundation.scrollEdgeFade

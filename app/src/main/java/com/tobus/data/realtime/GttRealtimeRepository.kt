@@ -1,5 +1,6 @@
 package com.tobus.data.realtime
 
+import com.tobus.data.timetable.GtfsStaticTerminusDepartures
 import android.content.Context
 import com.tobus.BuildConfig
 import com.tobus.core.runSuspendCatching
@@ -49,7 +50,6 @@ import com.tobus.data.remote.SourceSwitch
 import com.tobus.data.remote.TOBUS_USER_AGENT
 import com.tobus.data.routes.GttRouteGeometryService
 import com.tobus.data.timetable.GtfsStaticCsvAndCalendar
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import com.tobus.data.timetable.GttStaticRouteStore
 import java.io.File
 import java.io.IOException
@@ -1021,7 +1021,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             val targetStop = departingStopId.trim()
             if (targetStop.isEmpty()) return null
             val nowSec = nowMillis / 1000L
-            val minEpoch = nowSec - GtfsStaticScheduleAndSearch.TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
+            val minEpoch = nowSec - GtfsStaticTerminusDepartures.TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
             val maxEpoch = nowSec + 3600L
             val busTrip = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
             val busLineKey = GtfsStaticCsvAndCalendar.normalizeLineKey(bus.lineCode)

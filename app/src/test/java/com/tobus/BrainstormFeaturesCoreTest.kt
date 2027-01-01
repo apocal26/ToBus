@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.data.timetable.GtfsStaticTerminusDepartures
 import android.content.Context
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
@@ -19,7 +20,6 @@ import com.tobus.data.model.transit.TripDelayInfo
 import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import com.tobus.launcher.AppShortcutKind
 import com.tobus.launcher.AppShortcutsManager
 import com.tobus.ui.linepicker.moveFavoriteLineByStep
@@ -309,7 +309,7 @@ class BrainstormFeaturesCoreTest {
             }
 
             // 1. Exact tripId match -> isExactVehicleTrip = true at 10:22 (12 min away)
-            val exact = GtfsStaticScheduleAndSearch.extractTerminusDepartureFromZip(
+            val exact = GtfsStaticTerminusDepartures.extractTerminusDepartureFromZip(
                 zipFile = zipFile,
                 departingStopId = "3428",
                 lineCode = "12",
@@ -322,7 +322,7 @@ class BrainstormFeaturesCoreTest {
             assertEquals(12, exact.minutesUntil(nowMillis))
 
             // 2. Unknown tripId -> falls back to earliest active non-dropoff departure (T_NEXT at 10:18, skipping T_DROPOFF & T_SUNDAY)
-            val fallback = GtfsStaticScheduleAndSearch.extractTerminusDepartureFromZip(
+            val fallback = GtfsStaticTerminusDepartures.extractTerminusDepartureFromZip(
                 zipFile = zipFile,
                 departingStopId = "3428",
                 lineCode = "12",
@@ -334,7 +334,7 @@ class BrainstormFeaturesCoreTest {
             assertEquals(8, fallback.minutesUntil(nowMillis))
 
             // 3. Cached LineTerminusScheduleIndex resolves multiple stops in-memory with identical honesty
-            val index = GtfsStaticScheduleAndSearch.extractLineTerminusScheduleFromZip(
+            val index = GtfsStaticTerminusDepartures.extractLineTerminusScheduleFromZip(
                 zipFile = zipFile,
                 lineCode = "12",
                 nowMillis = nowMillis,
@@ -355,7 +355,7 @@ class BrainstormFeaturesCoreTest {
                 set(Calendar.MILLISECOND, 0)
             }.timeInMillis
             assertNull(
-                GtfsStaticScheduleAndSearch.extractTerminusDepartureFromZip(
+                GtfsStaticTerminusDepartures.extractTerminusDepartureFromZip(
                     zipFile = zipFile,
                     departingStopId = "3428",
                     lineCode = "12",
@@ -447,11 +447,11 @@ class BrainstormFeaturesCoreTest {
         val dep1913 = nowSec - 120L // 2 minutes past scheduled departure
         val dep1932 = nowSec + 1020L // next scheduled departure (+17 min)
 
-        val index = GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex(
+        val index = GtfsStaticTerminusDepartures.LineTerminusScheduleIndex(
             departuresByStopId = mapOf(
                 "3428" to listOf(
-                    GtfsStaticScheduleAndSearch.ScheduledTerminusDeparture("T_1913", dep1913),
-                    GtfsStaticScheduleAndSearch.ScheduledTerminusDeparture("T_1932", dep1932),
+                    GtfsStaticTerminusDepartures.ScheduledTerminusDeparture("T_1913", dep1913),
+                    GtfsStaticTerminusDepartures.ScheduledTerminusDeparture("T_1932", dep1932),
                 ),
             ),
         )

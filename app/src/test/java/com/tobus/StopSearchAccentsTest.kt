@@ -1,7 +1,7 @@
 package com.tobus
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import com.tobus.data.model.transit.StopSearchEntry
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -17,7 +17,7 @@ class StopSearchAccentsTest {
     ).map { (code, name) -> StopSearchEntry("9$code", code, name, 45.0, 7.6) }
 
     private fun search(query: String) =
-        GtfsStaticScheduleAndSearch.searchStops(index, query, "").map { it.stopCode }.toSet()
+        GtfsStaticStopSearch.searchStops(index, query, "").map { it.stopCode }.toSet()
 
     @Test
     fun accentsDoNotMatterEitherWay() {

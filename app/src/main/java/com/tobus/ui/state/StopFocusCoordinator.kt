@@ -1,5 +1,6 @@
 package com.tobus.ui.state
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import com.tobus.core.runSuspendCatching
 import com.tobus.core.tr
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -13,7 +14,6 @@ import com.tobus.data.model.transit.isGenericDirectionLabel
 import com.tobus.data.model.transit.linesCallingAt
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.core.GttIdentifiers
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import com.tobus.data.timetable.GttStaticRouteStore
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -346,8 +346,8 @@ internal class StopFocusCoordinator(
 
     fun searchStops(
         query: String,
-        filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
-            GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+        filterMode: GtfsStaticStopSearch.StopSearchFilterMode =
+            GtfsStaticStopSearch.StopSearchFilterMode.ALL,
     ) {
         val seq = stopSearchSeq.incrementAndGet()
         stopSearchJob?.cancel()

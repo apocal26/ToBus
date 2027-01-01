@@ -1,10 +1,10 @@
 package com.tobus.data.network
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import com.tobus.core.lineNameContains
 import com.tobus.core.isTurinTramLine
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.realtime.mato.MatoMqttCodec
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -82,10 +82,10 @@ class LineWithTwoNamesTest {
                         (1..4).map { "$it,90$it,PIAZZA $it,45.06$it,7.67$it" },
                 )
             }
-            val index = GtfsStaticScheduleAndSearch.extractStopSearchIndexFromZip(zip)
+            val index = GtfsStaticStopSearch.extractStopSearchIndexFromZip(zip)
             assertEquals(listOf("13B", "68B", "ST2", "17B"), index.sortedBy { it.stopId }.map { it.lines.single() })
             for ((query, stop) in listOf("13+" to "1", "68+" to "2", "star 2" to "3", "st2" to "3", "17/" to "4")) {
-                val found = GtfsStaticScheduleAndSearch.searchStops(index, "piazza $query", preferredLine = "")
+                val found = GtfsStaticStopSearch.searchStops(index, "piazza $query", preferredLine = "")
                 assertEquals(query, listOf(stop), found.map { it.stopId })
             }
         } finally {

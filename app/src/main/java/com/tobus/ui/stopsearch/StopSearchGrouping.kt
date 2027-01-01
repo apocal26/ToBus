@@ -1,5 +1,6 @@
 package com.tobus.ui.stopsearch
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import com.tobus.core.haversineMeters
 import androidx.compose.runtime.Immutable
 import com.tobus.core.AppLocale
@@ -7,7 +8,6 @@ import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.core.isTurinTramLine
 import com.tobus.data.timetable.GtfsStaticCsvAndCalendar
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -93,7 +93,7 @@ internal object StopSearchGrouping {
     }
 
     private fun extractQueryLineTokens(query: String): List<String> {
-        val trimmed = GtfsStaticScheduleAndSearch.joinStarLineName(query.trim().lowercase(Locale.ITALY))
+        val trimmed = GtfsStaticStopSearch.joinStarLineName(query.trim().lowercase(Locale.ITALY))
         if (trimmed.isEmpty()) return emptyList()
         val tokens = ArrayList<String>(4)
         var i = 0
@@ -220,7 +220,7 @@ internal object StopSearchGrouping {
         selectedLineUpper: String,
         favoriteLinesUpper: Set<String>,
         favoriteStopIds: Set<String>,
-        filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode,
+        filterMode: GtfsStaticStopSearch.StopSearchFilterMode,
         userLat: Double?,
         userLon: Double?,
     ): StopPoleUiModel {
@@ -245,7 +245,7 @@ internal object StopSearchGrouping {
         // Determine the single most helpful line whose exact destination we can spotlight for this pole
         val candidateFocusLine: Pair<String, StopLineChipTier>? = when {
             queryMatchedLine != null -> queryMatchedLine to StopLineChipTier.QUERY_MATCH
-            (filterMode == GtfsStaticScheduleAndSearch.StopSearchFilterMode.ACTIVE_LINE || hasActive) &&
+            (filterMode == GtfsStaticStopSearch.StopSearchFilterMode.ACTIVE_LINE || hasActive) &&
                 hasActive -> {
                 val exactCode = entry.lines.firstOrNull {
                     normUpper(it) == selectedLineUpper
@@ -322,8 +322,8 @@ internal object StopSearchGrouping {
         selectedLine: String,
         favoriteLines: Set<String>,
         favoriteStopIds: Set<String>,
-        filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
-            GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+        filterMode: GtfsStaticStopSearch.StopSearchFilterMode =
+            GtfsStaticStopSearch.StopSearchFilterMode.ALL,
         userLat: Double? = null,
         userLon: Double? = null,
     ): List<StopHubUiModel> {

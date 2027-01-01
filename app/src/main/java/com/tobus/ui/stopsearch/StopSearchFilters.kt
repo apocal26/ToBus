@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish
 import com.tobus.ui.foundation.scrollEdgeFade

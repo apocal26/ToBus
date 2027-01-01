@@ -62,7 +62,7 @@ import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode
 import com.tobus.ui.foundation.PressScale
 import com.tobus.ui.foundation.pressSquish
 import com.tobus.ui.foundation.scrollEdgeFade

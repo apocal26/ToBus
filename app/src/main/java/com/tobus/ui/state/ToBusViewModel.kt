@@ -1,5 +1,6 @@
 package com.tobus.ui.state
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -596,8 +597,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun searchStops(
         query: String,
-        filterMode: com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode =
-            com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+        filterMode: com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode =
+            com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode.ALL,
     ) = stopFocusCoordinator.searchStops(query, filterMode)
 
     fun openSearchedStop(entry: StopSearchEntry) = stopFocusCoordinator.openSearchedStop(entry)

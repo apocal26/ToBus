@@ -1,5 +1,6 @@
 package com.tobus.ui.vehiclecard
 
+import com.tobus.data.timetable.GtfsStaticTerminusDepartures
 import com.tobus.core.GttIdentifiers
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -1627,9 +1628,9 @@ internal fun formatTerminusDepartureHint(
 ): String? {
     val diffSec = info.departureEpochSeconds - (nowMillis / 1000L)
     val maxOverdueSec = if (info.isExactVehicleTrip) {
-        com.tobus.data.timetable.GtfsStaticScheduleAndSearch.TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
+        com.tobus.data.timetable.GtfsStaticTerminusDepartures.TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
     } else {
-        com.tobus.data.timetable.GtfsStaticScheduleAndSearch.TERMINUS_GENERIC_OVERDUE_GRACE_SECONDS
+        com.tobus.data.timetable.GtfsStaticTerminusDepartures.TERMINUS_GENERIC_OVERDUE_GRACE_SECONDS
     }
     if (diffSec < -maxOverdueSec || diffSec > 60L * 60L) return null
     val minutes = (diffSec / 60L).toInt()

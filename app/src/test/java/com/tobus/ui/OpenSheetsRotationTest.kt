@@ -29,7 +29,7 @@ import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusConfigBackupCodec
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode
 import com.tobus.ui.arrivalalerts.StopArrivalAlertsScreen
 import com.tobus.ui.linepicker.LinePickerSheet
 import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest

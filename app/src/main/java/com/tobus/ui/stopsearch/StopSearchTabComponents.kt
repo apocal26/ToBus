@@ -43,7 +43,7 @@ import com.tobus.core.tr
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.foundation.performLightHaptic

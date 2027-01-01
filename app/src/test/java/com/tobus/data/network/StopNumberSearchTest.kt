@@ -1,7 +1,7 @@
 package com.tobus.data.network
 
+import com.tobus.data.timetable.GtfsStaticStopSearch
 import com.tobus.data.model.transit.StopSearchEntry
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +18,7 @@ class StopNumberSearchTest {
     )
 
     private fun numbersFound(query: String, preferredLine: String = "") =
-        GtfsStaticScheduleAndSearch.searchStops(index, query, preferredLine).map { it.stopCode }
+        GtfsStaticStopSearch.searchStops(index, query, preferredLine).map { it.stopCode }
 
     @Test
     fun theNumberWrittenOnTheStopWins() {

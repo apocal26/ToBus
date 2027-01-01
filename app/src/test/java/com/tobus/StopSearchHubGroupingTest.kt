@@ -1,8 +1,8 @@
 package com.tobus
 
 import com.tobus.data.model.transit.StopSearchEntry
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch
-import com.tobus.data.timetable.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.data.timetable.GtfsStaticStopSearch
+import com.tobus.data.timetable.GtfsStaticStopSearch.StopSearchFilterMode
 import com.tobus.ui.stopsearch.StopLineChipTier
 import com.tobus.ui.stopsearch.StopSearchGrouping
 import org.junit.Assert.assertEquals
@@ -103,7 +103,7 @@ class StopSearchHubGroupingTest {
             ),
         )
 
-        val activeFiltered = GtfsStaticScheduleAndSearch.searchStopsWithFilter(
+        val activeFiltered = GtfsStaticStopSearch.searchStopsWithFilter(
             index = entries,
             query = "Santa Rita",
             preferredLine = "55",
@@ -115,7 +115,7 @@ class StopSearchHubGroupingTest {
         assertTrue(activeFiltered.results.isEmpty())
         assertEquals(2, activeFiltered.unfilteredMatchCount)
 
-        val favFiltered = GtfsStaticScheduleAndSearch.searchStopsWithFilter(
+        val favFiltered = GtfsStaticStopSearch.searchStopsWithFilter(
             index = entries,
             query = "Santa Rita",
             preferredLine = "55",
