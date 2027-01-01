@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.core.hasNotificationPermission
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -250,17 +252,6 @@ object FavoriteAlertNotifier {
             )
         }
         return matched
-    }
-
-    fun hasNotificationPermission(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return false
-        }
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     fun ensureChannel(context: Context) {

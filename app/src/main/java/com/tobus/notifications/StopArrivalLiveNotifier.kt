@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.core.hasNotificationPermission
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
@@ -124,17 +126,6 @@ object StopArrivalLiveNotifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(channel)
-    }
-
-    fun hasNotificationPermission(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                return false
-            }
-        }
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     fun supportsNativeLiveUpdates(): Boolean = Build.VERSION.SDK_INT >= 36

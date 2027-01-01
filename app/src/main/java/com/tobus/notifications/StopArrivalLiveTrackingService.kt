@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.core.hasNotificationPermission
+
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
@@ -82,7 +84,7 @@ class StopArrivalLiveTrackingService : Service() {
             rulesById[track.ruleId]?.let { rule -> rule to track }
         }
 
-        if (primaryEntry == null || !StopArrivalLiveNotifier.hasNotificationPermission(applicationContext)) {
+        if (primaryEntry == null || !hasNotificationPermission(applicationContext)) {
             val prevRuleId = foregroundRuleId
             val tempNotif = NotificationCompat.Builder(applicationContext, StopArrivalLiveNotifier.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_tobus_alert)
@@ -500,7 +502,7 @@ class StopArrivalLiveTrackingService : Service() {
 
         fun ensureRunning(context: Context, forceRetry: Boolean = false): Boolean {
             val appContext = context.applicationContext
-            if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) return false
+            if (!hasNotificationPermission(appContext)) return false
             if (ToBusPreferences.getInstance(appContext).getActiveLiveTrackStates().isEmpty()) {
                 bgStartBlockedUntilChange = false
                 fgsTimeoutBackoffActive = false

@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.core.hasNotificationPermission
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
@@ -83,7 +85,7 @@ class StopArrivalAlertSchedulerTest {
     @Test
     fun `revoking notification permission clears active tracks instead of looping 18s wakeups forever`() = runBlocking {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        assertFalse("Robolectric SDK 34 starts without POST_NOTIFICATIONS", StopArrivalLiveNotifier.hasNotificationPermission(context))
+        assertFalse("Robolectric SDK 34 starts without POST_NOTIFICATIONS", hasNotificationPermission(context))
         val prefs = ToBusPreferences.getInstance(context)
         val now = System.currentTimeMillis()
         // Move rule to a window outside now so no window is open

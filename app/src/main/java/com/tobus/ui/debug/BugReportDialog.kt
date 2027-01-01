@@ -1,5 +1,7 @@
 package com.tobus.ui.debug
 
+import com.tobus.core.hasNotificationPermission
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -114,7 +116,7 @@ fun BugReportDialog(
             val prefs = ToBusPreferences.getInstance(context)
             val repo = GttRealtimeRepository.getInstance(context)
             val snapshot = DebugDiagnosticSnapshot(
-                permissionGranted = FavoriteAlertNotifier.hasNotificationPermission(context),
+                permissionGranted = hasNotificationPermission(context),
                 notifyEnabled = prefs.currentSettings().notifyFavoriteLineAlerts,
                 jobScheduled = FavoriteAlertsScheduler.isJobScheduled(context),
                 baselineSeeded = prefs.isAlertBaselineSeeded(),

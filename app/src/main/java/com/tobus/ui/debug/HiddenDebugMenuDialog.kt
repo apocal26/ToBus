@@ -1,5 +1,7 @@
 package com.tobus.ui.debug
 
+import com.tobus.core.hasNotificationPermission
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -132,7 +134,7 @@ fun HiddenDebugMenuDialog(
             val prefs = ToBusPreferences.getInstance(context)
             val repo = GttRealtimeRepository.getInstance(context)
             DebugDiagnosticSnapshot(
-                permissionGranted = FavoriteAlertNotifier.hasNotificationPermission(context),
+                permissionGranted = hasNotificationPermission(context),
                 notifyEnabled = prefs.currentSettings().notifyFavoriteLineAlerts,
                 jobScheduled = FavoriteAlertsScheduler.isJobScheduled(context),
                 alarmScheduled = FavoriteAlertsScheduler.isAlarmScheduled(context),

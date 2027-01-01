@@ -1,5 +1,7 @@
 package com.tobus.notifications
 
+import com.tobus.core.hasNotificationPermission
+
 import android.content.Context
 import android.util.Log
 import com.tobus.core.runSuspendCatching
@@ -157,7 +159,7 @@ object StopArrivalAlertEngine {
                 return@withLock
             }
 
-            if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) {
+            if (!hasNotificationPermission(appContext)) {
                 for (ruleId in activeTracks.keys) {
                     prefs.removeActiveLiveTrackState(ruleId)
                     StopArrivalLiveNotifier.cancelNotification(appContext, ruleId)
