@@ -1,5 +1,7 @@
 package com.tobus.data.preferences
 
+import com.tobus.core.normalizePreferenceLineCode
+
 import com.tobus.core.GttIdentifiers
 import android.content.Context
 import android.content.SharedPreferences
@@ -647,7 +649,7 @@ class ToBusPreferences private constructor(context: Context) {
         val normalized = WidgetStopConfig(
             stopId = config.stopId?.trim()?.takeIf { it.isNotEmpty() },
             selectedLines = config.selectedLines
-                .mapNotNull { normalizeLineCode(it) }
+                .mapNotNull { normalizePreferenceLineCode(it) }
                 .toSet(),
         )
         deviceLocalPrefs.edit()
@@ -669,7 +671,7 @@ class ToBusPreferences private constructor(context: Context) {
         val normalized = WidgetStopConfig(
             stopId = config.stopId?.trim()?.takeIf { it.isNotEmpty() },
             selectedLines = config.selectedLines
-                .mapNotNull { normalizeLineCode(it) }
+                .mapNotNull { normalizePreferenceLineCode(it) }
                 .toSet(),
         )
         synchronized(pendingPinLock) {
@@ -1013,7 +1015,7 @@ class ToBusPreferences private constructor(context: Context) {
      */
     fun setMapWidgetConfig(appWidgetId: Int, config: WidgetMapConfig) {
         if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val normalizedLine = normalizeLineCode(config.lineCode) ?: return
+        val normalizedLine = normalizePreferenceLineCode(config.lineCode) ?: return
         val normalized = config.copy(
             lineCode = normalizedLine,
             anchorStopId = config.anchorStopId?.trim()?.takeIf { it.isNotEmpty() },
@@ -1030,7 +1032,7 @@ class ToBusPreferences private constructor(context: Context) {
      * or `android:configure` before/instead of the pin `successCallback`.
      */
     fun setPendingPinWidgetLine(lineCode: String, nowMillis: Long = System.currentTimeMillis()) {
-        val clean = normalizeLineCode(lineCode) ?: return
+        val clean = normalizePreferenceLineCode(lineCode) ?: return
         deviceLocalPrefs.edit()
             .putString(KEY_PENDING_PIN_WIDGET_LINE, clean)
             .putLong(KEY_PENDING_PIN_WIDGET_TS, nowMillis)
@@ -1038,7 +1040,7 @@ class ToBusPreferences private constructor(context: Context) {
     }
 
     fun setPendingPinWidgetConfig(config: WidgetMapConfig, nowMillis: Long = System.currentTimeMillis()) {
-        val clean = normalizeLineCode(config.lineCode) ?: return
+        val clean = normalizePreferenceLineCode(config.lineCode) ?: return
         val normalized = config.copy(
             lineCode = clean,
             anchorStopId = config.anchorStopId?.trim()?.takeIf { it.isNotEmpty() },

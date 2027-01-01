@@ -1,5 +1,7 @@
 package com.tobus.data.preferences
 
+import com.tobus.core.normalizePreferenceLineCode
+
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.model.arrivalalerts.ActiveLiveTrackState
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
@@ -23,13 +25,6 @@ import com.tobus.data.model.transit.FavoriteStop
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal fun ToBusPreferences.normalizeLineCode(rawLine: String): String? {
-    val raw = rawLine.trim().uppercase()
-    if (raw.isEmpty()) return null
-    return GttIdentifiers.normalizeGttLineCode(raw)
-        .takeIf { it.isNotBlank() && it != "?" } ?: raw
-}
-
 internal fun ToBusPreferences.serializeWidgetMapConfigJson(config: WidgetMapConfig): String = JSONObject()
     .put("line", config.lineCode)
     .put("dir", config.directionFilter.id)
@@ -41,7 +36,7 @@ internal fun ToBusPreferences.serializeWidgetMapConfigJson(config: WidgetMapConf
 
 internal fun ToBusPreferences.parseWidgetMapConfigJson(raw: String): WidgetMapConfig? = runCatching {
     val obj = JSONObject(raw)
-    val line = normalizeLineCode(obj.optString("line", "")) ?: return null
+    val line = normalizePreferenceLineCode(obj.optString("line", "")) ?: return null
     val dir = WidgetDirectionFilter.fromId(obj.optString("dir", WidgetDirectionFilter.BOTH.id))
     val camRaw = obj.optString("cam", "").trim()
     val cam = camRaw.takeIf { it.isNotEmpty() }?.let { WidgetCameraMode.fromId(it) }
@@ -62,7 +57,7 @@ internal fun ToBusPreferences.parseWidgetMapConfigJson(raw: String): WidgetMapCo
 internal fun ToBusPreferences.serializeWidgetStopConfigJson(config: WidgetStopConfig): String {
     val arr = JSONArray()
     config.selectedLines
-        .mapNotNull { normalizeLineCode(it) }
+        .mapNotNull { normalizePreferenceLineCode(it) }
         .distinct()
         .sorted()
         .forEach { arr.put(it) }
@@ -79,7 +74,7 @@ internal fun ToBusPreferences.parseWidgetStopConfigJson(raw: String): WidgetStop
     val lines = LinkedHashSet<String>()
     if (linesArr != null) {
         for (i in 0 until linesArr.length()) {
-            val cleaned = normalizeLineCode(linesArr.optString(i, ""))
+            val cleaned = normalizePreferenceLineCode(linesArr.optString(i, ""))
             if (cleaned != null) lines.add(cleaned)
         }
     }
@@ -296,7 +291,7 @@ internal fun ToBusPreferences.readStopArrivalAlertRules(): List<StopArrivalAlert
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id", "").trim()
             // Same conversion as favorites: v1.1.0 could save "13+" or "STAR2", names no live vehicle carries.
-            val line = normalizeLineCode(obj.optString("line", "")).orEmpty()
+            val line = normalizePreferenceLineCode(obj.optString("line", "")).orEmpty()
             val stopId = obj.optString("stopId", "").trim()
             if (id.isEmpty() || line.isEmpty() || stopId.isEmpty()) continue
             val daysArr = obj.optJSONArray("days")

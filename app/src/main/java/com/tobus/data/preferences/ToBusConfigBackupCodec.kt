@@ -1,5 +1,7 @@
 package com.tobus.data.preferences
 
+import com.tobus.core.normalizePreferenceLineCode
+
 import androidx.compose.runtime.Immutable
 import com.tobus.BuildConfig
 import com.tobus.core.tr
@@ -171,15 +173,8 @@ object ToBusConfigBackupCodec {
         )
     }
 
-    internal fun normalizeLineCode(rawLine: String): String? {
-        val raw = rawLine.trim().uppercase()
-        if (raw.isEmpty()) return null
-        return GttIdentifiers.normalizeGttLineCode(raw)
-            .takeIf { it.isNotBlank() && it != "?" } ?: raw
-    }
-
     internal fun sanitizeSettings(settings: UserWidgetSettings): UserWidgetSettings {
-        val normalizedLine = normalizeLineCode(settings.selectedLine).orEmpty()
+        val normalizedLine = normalizePreferenceLineCode(settings.selectedLine).orEmpty()
         val safeLat = settings.fixedCamera.centerLat
             .takeIf { it.isFinite() && it in -90.0..90.0 } ?: CameraState.TURIN_CENTER_LAT
         val safeLon = settings.fixedCamera.centerLon
@@ -205,7 +200,7 @@ object ToBusConfigBackupCodec {
             if (cleanId.isEmpty()) continue
             if (result.any { it.stopId.equals(cleanId, ignoreCase = true) }) continue
             val normalizedLine = if (st.lineCode.isNotBlank()) {
-                normalizeLineCode(st.lineCode).orEmpty()
+                normalizePreferenceLineCode(st.lineCode).orEmpty()
             } else {
                 ""
             }
@@ -231,7 +226,7 @@ object ToBusConfigBackupCodec {
     internal fun sanitizeFavoriteLines(lines: List<String>): List<String> {
         val result = ArrayList<String>(lines.size.coerceAtMost(ToBusPreferences.MAX_FAVORITE_LINES))
         for (raw in lines) {
-            val normalized = normalizeLineCode(raw) ?: continue
+            val normalized = normalizePreferenceLineCode(raw) ?: continue
             if (result.none { it.equals(normalized, ignoreCase = true) }) {
                 result.add(normalized)
             }
@@ -247,7 +242,7 @@ object ToBusConfigBackupCodec {
         val result = ArrayList<StopArrivalAlertRule>(rules.size.coerceAtMost(ToBusPreferences.MAX_ARRIVAL_ALERT_RULES))
         for (rule in rules) {
             val id = rule.id.trim()
-            val line = normalizeLineCode(rule.lineCode).orEmpty()
+            val line = normalizePreferenceLineCode(rule.lineCode).orEmpty()
             val stopId = rule.stopId.trim()
             if (id.isEmpty() || line.isEmpty() || stopId.isEmpty()) continue
             if (result.any { it.id == id }) continue
@@ -341,7 +336,7 @@ object ToBusConfigBackupCodec {
         if (obj == null) return defaults
 
         val selectedLine = if (obj.has("selectedLine") && !obj.isNull("selectedLine")) {
-            normalizeLineCode(obj.optString("selectedLine", "")).orEmpty()
+            normalizePreferenceLineCode(obj.optString("selectedLine", "")).orEmpty()
         } else {
             defaults.selectedLine
         }
