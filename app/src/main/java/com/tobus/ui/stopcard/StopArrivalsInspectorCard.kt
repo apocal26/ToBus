@@ -18,9 +18,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,11 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -62,15 +56,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.R
-import com.tobus.core.lineDisplayName
-import com.tobus.core.tr
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
@@ -83,18 +74,12 @@ import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.foundation.LocalToBusReducedMotion
-import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.foundation.performLightHaptic
-import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.illustration.EmptyStopShelter
 import com.tobus.ui.map.maplibre.LocalDrawnDetours
 import com.tobus.ui.servicealerts.TimetableServiceNotice
 import com.tobus.data.model.servicealerts.stopNotices
 import com.tobus.ui.servicealerts.timetableNotices
-import com.tobus.ui.theme.TextPrimary
-import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
 
@@ -105,7 +90,6 @@ internal fun timetableLinesForEmptyStop(trackedLine: String, stopLines: List<Str
         .filter { it.isNotEmpty() }
         .distinctBy { if (isTurinMetroLine(it)) GttIdentifiers.LINE_CODE_METRO else it }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelectedStopArrivalsCard(
     stop: TransitStop,
@@ -257,170 +241,19 @@ internal fun SelectedStopArrivalsCard(
                 when (bodyState) {
                     "loading" -> StopArrivalsLoadingBody()
 
-                    "empty" -> {
-                        val isExpressiveEmpty = ToBusThemeTokens.isExpressive
-                        val isDarkEmpty = ToBusThemeTokens.isDarkSurface
-                        val cs = MaterialTheme.colorScheme
-                        val emptyShape = RoundedCornerShape(if (isExpressiveEmpty) 22.dp else 14.dp)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 5.dp)
-                                .then(
-                                    if (isExpressiveEmpty) {
-                                        Modifier
-                                            .background(
-                                                color = if (isDarkEmpty) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                                                shape = emptyShape,
-                                            )
-                                            .border(
-                                                width = 0.85.dp,
-                                                color = cs.outlineVariant.copy(alpha = if (isDarkEmpty) 0.36f else 0.40f),
-                                                shape = emptyShape,
-                                            )
-                                    } else {
-                                        Modifier
-                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyShape)
-                                            .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
-                                    },
-                                )
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                // Not at metro stations, nor where it would push the timetables off a short card
-                                if (!isMetroStop && bodyMaxHeight >= 200.dp) EmptyStopShelter(isLit = !areFeedsUnreachable)
-                                Text(
-                                    text = if (areFeedsUnreachable) {
-                                        // Real case: offline without the GTT timetable downloaded yet, the card said
-                                        // "no upcoming arrivals" with a run due in 3 minutes.
-                                        tr(
-                                            "Dati in tempo reale non raggiungibili: potrebbero esserci passaggi non mostrati.",
-                                            "Live data unavailable: some departures may not be shown.",
-                                        )
-                                    } else {
-                                        tr(
-                                            "Nessun passaggio imminente rilevato per questa fermata.",
-                                            "No upcoming arrivals found for this stop.",
-                                        )
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSubtitle,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            val fallbackLine = when {
-                                isMetroStop -> GttIdentifiers.LINE_CODE_METRO
-                                isStopOnTrackedLine -> selectedLine.trim().uppercase()
-                                else -> ""
-                            }
-                            val timetableLines = remember(fallbackLine, stopLines) {
-                                timetableLinesForEmptyStop(fallbackLine, stopLines)
-                            }
-                            if (timetableLines.size > 1) {
-                                // Real case: stop 1142 at night, away from the drawn path of the 38, gave no way to
-                                // know when the first bus would come
-                                Text(
-                                    text = tr("Orari programmati", "Scheduled timetables"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                )
-                                FlowRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = bodyMaxHeight)
-                                        .verticalScroll(rememberScrollState())
-                                        .testTag("empty_stop_timetable_lines"),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    timetableLines.forEach { line ->
-                                        key(line) {
-                                            StopLineTimetableEntryChip(
-                                                lineCode = line,
-                                                accent = badgeAccent,
-                                                isTrackedLine = line == fallbackLine,
-                                                playHaptics = playHeaderButtonHaptics,
-                                                lineLabel = lineDisplayName(line),
-                                                onClick = {
-                                                    val headsign = shortTerminus.takeIf { line == fallbackLine }
-                                                    onOpenLineTimetableClick(line, headsign, emptyList())
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            } else if (timetableLines.isNotEmpty()) {
-                                val onlyLine = timetableLines.first()
-                                val emptyTimetableInt = remember(stop.stopId, onlyLine) {
-                                    MutableInteractionSource()
-                                }
-                                val btnShape = RoundedCornerShape(if (isExpressiveEmpty) 16.dp else 12.dp)
-                                val emptyBtnRim = remember(badgeAccent) {
-                                    liquidGlassTintedRimBrush(
-                                        accent = badgeAccent,
-                                        topWhiteAlpha = 0.56f,
-                                        midAccentAlpha = 0.30f,
-                                        bottomAccentAlpha = 0.48f,
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .glassInteractive(
-                                            emptyTimetableInt,
-                                            hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SELECT_BUS else null,
-                                        ) {
-                                            onOpenLineTimetableClick(onlyLine, shortTerminus.takeIf { onlyLine == fallbackLine }, emptyList())
-                                        }
-                                        .then(
-                                            if (isExpressiveEmpty) {
-                                                Modifier.background(cs.primaryContainer, btnShape)
-                                            } else {
-                                                Modifier
-                                                    .clip(btnShape)
-                                                    .background(badgeAccent.copy(alpha = 0.16f), btnShape)
-                                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, btnShape)
-                                                    .liquidGlassSpecularPress(emptyTimetableInt, tint = badgeAccent)
-                                                    .border(1.dp, emptyBtnRim, btnShape)
-                                            },
-                                        )
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                        .testTag("empty_stop_open_timetable_button"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = ToBusIcons.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isExpressiveEmpty) cs.onPrimaryContainer else badgeAccent,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                    Text(
-                                        text = tr(
-                                            "Orari programmati · Linea ${lineDisplayName(onlyLine)}",
-                                            "Scheduled timetable · Line ${lineDisplayName(onlyLine)}",
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isExpressiveEmpty) cs.onPrimaryContainer else TextPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = if (isExpressiveEmpty) cs.onPrimaryContainer else badgeAccent,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    "empty" -> StopArrivalsEmptyBody(
+                        stopId = stop.stopId,
+                        selectedLine = selectedLine,
+                        shortTerminus = shortTerminus,
+                        badgeAccent = badgeAccent,
+                        bodyMaxHeight = bodyMaxHeight,
+                        isMetroStop = isMetroStop,
+                        isStopOnTrackedLine = isStopOnTrackedLine,
+                        areFeedsUnreachable = areFeedsUnreachable,
+                        stopLines = stopLines,
+                        playHeaderButtonHaptics = playHeaderButtonHaptics,
+                        onOpenLineTimetableClick = onOpenLineTimetableClick,
+                    )
 
                     else -> {
                         val scrollState = rememberScrollState()
