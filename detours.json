@@ -1,6 +1,6 @@
 {
  "version": 1,
- "checked": 1798886005,
+ "checked": 1798889008,
  "credits": "GTT, OpenStreetMap (ODbL)",
  "detours": [
   {
@@ -123,7 +123,18 @@
      ]
     }
    ],
-   "extra": []
+   "extra": [
+    {
+     "id": "2839",
+     "code": "386",
+     "name": "Fermata 386 - CAPRERA",
+     "at": [
+      45.04802,
+      7.65234
+     ],
+     "declared": true
+    }
+   ]
   },
   {
    "id": "1334f1dd7bd8",
