@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/hero.webp" alt="ToBus: bus, tram e metro di Torino in tempo reale" width="100%" />
+<img src="docs/images/hero.webp" alt="ToBus, i bus di Torino in tempo reale" width="100%" />
 
 <br /><br />
 
@@ -33,7 +33,7 @@ Capita di aspettare un bus che sull'app risulta in arrivo, ma che in realtà è 
 
 ## Cosa puoi fare
 
-<img src="docs/images/screens.webp" alt="Arrivi alla fermata, ricerca, orari completi e avvisi GTT" width="100%" />
+<img src="docs/images/screens.webp" alt="Gli arrivi a una fermata, gli orari di oggi e gli avvisi GTT" width="100%" />
 
 <br />
 
@@ -59,7 +59,7 @@ Gli avvisi GTT filtrati per le tue linee. Una fermata sospesa o spostata è segn
 </td>
 <td width="42%" align="center" valign="middle">
 
-<img src="docs/images/demo.webp" alt="Un tram seguito sulla mappa, gli arrivi alla fermata, l'avviso rapido e il cambio di stile" width="270" />
+<img src="docs/images/demo.webp" alt="I tram della linea 4 in giro, nelle due direzioni" width="270" />
 
 </td>
 </tr>
@@ -82,7 +82,7 @@ Molte deviazioni di lunga durata sono già nel percorso ufficiale: lì non c'è 
 </td>
 <td width="46%" align="center" valign="middle">
 
-<img src="docs/images/detour.webp" alt="La stessa deviazione vera in due stili: la linea lascia il ponte e passa dai Giardini Reali, con la scritta percorso stimato e tre fermate segnate da un punto di domanda" width="380" />
+<img src="docs/images/detour.webp" alt="Una deviazione vera della linea 17 in due stili: il percorso stimato, il tratto non più percorso tratteggiato e le fermate saltate" width="380" />
 
 </td>
 </tr>
@@ -117,11 +117,15 @@ Puoi averne più di uno, ciascuno con la sua linea o la sua fermata. Si aggiorna
 
 ## Due stili, quattro mappe
 
-<img src="docs/images/themes.webp" alt="Liquid Glass e Material Expressive, scuro e chiaro" width="100%" />
+<img src="docs/images/themes.webp" alt="La scheda di un tram in Liquid Glass e in Material Expressive" width="100%" />
+
+A sinistra **Liquid Glass**, a destra **Material Expressive**. Tutti e due hanno il tema chiaro e quello scuro.
 
 <br /><br />
 
 <img src="docs/images/maps.webp" alt="Mappa scura, chiara, classica e satellitare" width="100%" />
+
+Scura, chiara, classica e satellitare.
 
 <br />
 
