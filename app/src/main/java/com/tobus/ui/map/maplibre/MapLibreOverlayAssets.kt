@@ -55,6 +55,8 @@ internal object MapLibreTransitIds {
     const val ROUTE_LIGHT_LAYER = "tobus-route-light"
 
     const val DETOUR_SOURCE = "tobus-detour-source"
+    /** Apart, without the measures of the lines: with those the map stretches the dashes with the length of the line. */
+    const val DETOUR_LEFT_OUT_SOURCE = "tobus-detour-left-out-source"
     const val DETOUR_REPLACED_LAYER = "tobus-detour-replaced"
     const val DETOUR_CASING_LAYER = "tobus-detour-casing"
     const val DETOUR_LINE_LAYER = "tobus-detour-line"
@@ -62,6 +64,7 @@ internal object MapLibreTransitIds {
     const val DETOUR_ARROWS_LAYER = "tobus-detour-arrows"
     const val DETOUR_LABEL_LAYER = "tobus-detour-label"
     const val DETOUR_STOPS_LAYER = "tobus-detour-stops"
+    const val DETOUR_TWIN_STOPS_LAYER = "tobus-detour-twin-stops"
 
     const val EXTERNAL_ROUTE_SOURCE = "tobus-external-route-source"
     const val EXTERNAL_ROUTE_CASING_LAYER = "tobus-external-route-casing"
@@ -342,6 +345,9 @@ internal fun installTransitLayers(
         // The metrics let the line trace itself (see installRouteTrace)
         style.addSource(GeoJsonSource(MapLibreTransitIds.ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     }
+    if (style.getSource(MapLibreTransitIds.DETOUR_LEFT_OUT_SOURCE) == null) {
+        style.addSource(GeoJsonSource(MapLibreTransitIds.DETOUR_LEFT_OUT_SOURCE))
+    }
     if (style.getSource(MapLibreTransitIds.DETOUR_SOURCE) == null) {
         style.addSource(GeoJsonSource(MapLibreTransitIds.DETOUR_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     }
@@ -398,7 +404,7 @@ internal fun installTransitLayers(
 
     if (style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER) == null) {
         style.addBelowNames(
-            LineLayer(MapLibreTransitIds.ROUTE_CASING_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
+            LineLayer(MapLibreTransitIds.ROUTE_CASING_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withFilter(isSeenRoute()).withProperties(
                 PropertyFactory.lineColor(
                     if (isDarkBasemap) "rgba(7, 10, 17, 0.90)" else "rgba(255, 255, 255, 0.92)",
                 ),
@@ -421,7 +427,7 @@ internal fun installTransitLayers(
 
     if (style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER) == null) {
         style.addBelowNames(
-            LineLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
+            LineLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withFilter(isSeenRoute()).withProperties(
                 PropertyFactory.lineColor(routeGlowExpr),
                 PropertyFactory.lineOpacity(mainRouteGlowOpacityExpr),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -443,7 +449,7 @@ internal fun installTransitLayers(
 
     if (style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER) == null) {
         style.addBelowNames(
-            LineLayer(MapLibreTransitIds.ROUTE_CORE_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
+            LineLayer(MapLibreTransitIds.ROUTE_CORE_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withFilter(isSeenRoute()).withProperties(
                 PropertyFactory.lineColor(routeColorExpr),
                 PropertyFactory.lineOpacity(mainRouteOpacityExpr),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),

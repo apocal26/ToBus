@@ -633,13 +633,15 @@ internal fun MapLayerAndBusMotionEffects(
         showRouteLine,
         highlightedMainDirectionId,
         hasExternalRouteFocus,
+        detours,
     ) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         val hydrated = styleHydrationRef?.snapshot
         if (hydrated != null && hydrated.style === style && !hydrated.routesConsumed) {
             hydrated.routesConsumed = true
-            if (hydrated.routePatterns == routePatterns &&
+            if (detours.isEmpty() &&
+                hydrated.routePatterns == routePatterns &&
                 hydrated.colorByDirection == colorByDirection &&
                 hydrated.showRouteLine == showRouteLine &&
                 hydrated.highlightedMainDirectionId == highlightedMainDirectionId &&
@@ -656,6 +658,7 @@ internal fun MapLayerAndBusMotionEffects(
                     colorByDirection = colorByDirection,
                     highlightedDirectionId = highlightedMainDirectionId,
                     dimAll = hasExternalRouteFocus,
+                    detours = detours,
                 ),
             )
 

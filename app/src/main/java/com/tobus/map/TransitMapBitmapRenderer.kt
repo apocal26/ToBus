@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -211,12 +212,13 @@ object TransitMapBitmapRenderer {
 
         // 3. Crisp glowing route polylines (narrowed to active direction when filtered)
         if (settings.showRouteInWidget && visiblePatterns.isNotEmpty()) {
+            val shownDetours = DrawnDetours.fitting(detours, settings.selectedLine, visiblePatterns)
             drawRoutePolylines(
                 canvas = canvas,
                 widthPx = safeW,
                 heightPx = safeH,
                 camera = camera,
-                patterns = visiblePatterns,
+                patterns = visiblePatterns.map { DrawnDetours.withoutLeftOut(it, shownDetours) },
                 isDark = effectiveMapStyle.isDark,
                 colorByDirection = settings.colorByDirection,
                 primaryArgb = palette.lineArgb(0, effectiveMapStyle.isDark),
@@ -230,7 +232,7 @@ object TransitMapBitmapRenderer {
                 widthPx = safeW,
                 heightPx = safeH,
                 camera = camera,
-                detours = DrawnDetours.fitting(detours, settings.selectedLine, visiblePatterns),
+                detours = shownDetours,
                 isDark = effectiveMapStyle.isDark,
                 bothDirections = visiblePatterns.distinctBy { it.directionId }.size > 1,
                 colorOf = { palette.lineArgb(if (settings.colorByDirection) it else 0, effectiveMapStyle.isDark) },
@@ -1186,7 +1188,7 @@ object TransitMapBitmapRenderer {
         }
     }
 
-    /** As on the map of the app: the stretch left out loses its colour, the detour is the same line with a red edge. */
+    /** As on the map of the app: the stretch left out is a thin dashed trace, the detour is the same line with a red edge. */
     private fun drawDetours(
         patterns: List<RoutePattern>,
         canvas: Canvas,
@@ -1223,8 +1225,12 @@ object TransitMapBitmapRenderer {
             paint.strokeCap = cap
             canvas.drawPath(this, paint)
         }
+        paint.pathEffect = DashPathEffect(floatArrayOf(4.4f * scale, 3.2f * scale), 0f)
+        for ((_, road) in DrawnDetours.leftOutOnce(detours, patterns)) {
+            pathOf(road, 0f).draw(1.2f, if (isDark) 0xFFA3AEC2.toInt() else 0xFF6B7588.toInt(), Paint.Cap.BUTT)
+        }
+        paint.pathEffect = null
         for (detour in detours) {
-            if (detour.replaced.size >= 2) pathOf(detour.replaced, 1.475f).draw(2.6f, if (isDark) 0xFF475063.toInt() else 0xFFB4BCC8.toInt(), Paint.Cap.BUTT)
             val path = pathOf(DrawnDetours.joinedToRoute(detour, patterns), 1.475f)
             // Flat ends for the edge: round ones would close the joint with a red dot
             path.draw(4.8f, if (isDark) 0xE606080E.toInt() else 0xF2FFFFFF.toInt(), Paint.Cap.BUTT)

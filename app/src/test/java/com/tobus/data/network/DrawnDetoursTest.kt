@@ -16,7 +16,9 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.remote.DetourFeed
 import com.tobus.ui.map.maplibre.buildDetourFeatureCollection
+import com.tobus.ui.map.maplibre.buildRoutesFeatureCollection
 import com.tobus.ui.map.maplibre.longestStraight
+import com.tobus.ui.map.maplibre.traceStops
 import com.tobus.ui.map.maplibre.twinStops
 import com.tobus.ui.stopcard.detourStopMessages
 import java.io.File
@@ -66,6 +68,51 @@ class DrawnDetoursTest {
 
     @After
     fun tearDown() = AppLocale.setTestLocaleOverride(null)
+
+    /** The grey lay on a line still coloured, which came out at its sides: the stretch left out is now cut from the line (02/01/2027). */
+    @Test
+    fun theStretchLeftOutIsCutFromTheLine() {
+        val detours = parse(file())
+        val pieces = DrawnDetours.withoutLeftOut(pattern, detours).segments
+        assertEquals(2, pieces.size)
+        assertEquals(45.0800, pieces[0].first().lat, 1e-6)
+        assertEquals(45.0750, pieces[0].last().lat, 1e-5)
+        assertEquals(45.0660, pieces[1].first().lat, 1e-5)
+        assertEquals(45.0500, pieces[1].last().lat, 1e-6)
+        val leftOut = DrawnDetours.leftOut(detours.single(), listOf(pattern))
+        assertEquals(45.0750, leftOut.first().lat, 1e-5)
+        assertEquals(45.0660, leftOut.last().lat, 1e-5)
+        // Another direction, or no detour: the very same line
+        assertTrue(DrawnDetours.withoutLeftOut(pattern.copy(directionId = 1), detours).segments.single() == route)
+        assertTrue(DrawnDetours.withoutLeftOut(pattern, emptyList()) === pattern)
+    }
+
+    /** The 17 of 02/01/2027: both directions left out via Filadelfia, and two dashed lines ran into each other. */
+    @Test
+    fun aStreetLeftOutBothWaysIsDrawnOnce() {
+        val there = parse(file()).single()
+        val back = there.copy(directionId = 1, path = there.path.reversed(), replaced = there.replaced.reversed())
+        val patterns = listOf(pattern, pattern.copy(directionId = 1, segments = listOf(route.reversed())))
+        assertEquals(listOf(0), DrawnDetours.leftOutOnce(listOf(there, back), patterns).map { it.first })
+        // Another street stays: the same way back, three hundred metres to the west
+        val west = route.reversed().map { GeoPoint(it.lat, it.lon - 0.004) }
+        val backWest = back.copy(path = back.path.map { if (it.lon < 7.651) GeoPoint(it.lat, 7.646) else it })
+        val apart = DrawnDetours.leftOutOnce(listOf(there, backWest), listOf(pattern, pattern.copy(directionId = 1, segments = listOf(west))))
+        assertEquals(listOf(0, 1), apart.map { it.first })
+    }
+
+    @Test
+    fun theLineTracesItselfAroundTheGap() {
+        val detours = parse(file())
+        val parts = buildRoutesFeatureCollection(listOf(pattern), colorByDirection = true, detours = detours).features()!!
+        assertEquals(listOf("seen", "traced"), parts.map { it.getStringProperty("part") })
+        val gaps = DrawnDetours.gapShares(0, detours, listOf(pattern))
+        assertEquals(5 / 30f, gaps.single().start, 0.002f)
+        assertEquals(14 / 30f, gaps.single().endInclusive, 0.002f)
+        assertEquals(listOf(0.1f to false), traceStops(0.1f, gaps))
+        assertEquals(listOf(gaps[0].start to false), traceStops(0.3f, gaps))
+        assertEquals(listOf(gaps[0].start to false, gaps[0].endInclusive to true, 0.8f to false), traceStops(0.8f, gaps))
+    }
 
     @Test
     fun aBrokenDetourDoesNotHideTheOthers() {

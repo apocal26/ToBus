@@ -9,8 +9,11 @@ import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.core.isTurinMetroLine
+import com.tobus.data.model.detours.DrawnDetour
+import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.linepicker.icon
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Geometry
@@ -77,19 +80,39 @@ private fun routeGeometry(pattern: RoutePattern): Geometry? {
     }
 }
 
+private const val ROUTE_PART_SEEN = "seen"
+private const val ROUTE_PART_TRACED = "traced"
+
+/** For the layers of the line as it stays. */
+internal fun isSeenRoute(): Expression = Expression.neq(Expression.get("part"), Expression.literal(ROUTE_PART_TRACED))
+
+/** For the layers of the line while it traces itself. */
+internal fun isTracedRoute(): Expression = Expression.neq(Expression.get("part"), Expression.literal(ROUTE_PART_SEEN))
+
 internal fun buildRoutesFeatureCollection(
     routePatterns: List<RoutePattern>,
     colorByDirection: Boolean,
     highlightedDirectionId: Int? = null,
     dimAll: Boolean = false,
+    detours: List<DrawnDetour> = emptyList(),
 ): FeatureCollection {
     if (routePatterns.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
     val hasBothDirs = routePatterns.map { it.directionId }.distinct().size > 1
     val orderedPatterns = routePatterns.sortedByDescending { pat ->
         dimAll || (highlightedDirectionId != null && pat.directionId != highlightedDirectionId)
     }
-    val features = orderedPatterns.mapNotNull { pattern ->
-        val feature = Feature.fromGeometry(routeGeometry(pattern) ?: return@mapNotNull null)
+    // A line with a detour is there twice: cut, to be seen, and whole, because the tracing follows a line from end to end
+    val drawn = orderedPatterns.flatMap { pattern ->
+        val cut = DrawnDetours.withoutLeftOut(pattern, detours)
+        if (cut === pattern) {
+            listOf(Triple(pattern, pattern, null))
+        } else {
+            listOf(Triple(pattern, cut, ROUTE_PART_SEEN), Triple(pattern, pattern, ROUTE_PART_TRACED))
+        }
+    }
+    val features = drawn.mapNotNull { (pattern, shape, part) ->
+        val feature = Feature.fromGeometry(routeGeometry(shape) ?: return@mapNotNull null)
+        if (part != null) feature.addStringProperty("part", part)
         val dir = if (colorByDirection) pattern.directionId else 0
         val dimmed = dimAll || (highlightedDirectionId != null && pattern.directionId != highlightedDirectionId)
         val highlighted = !dimAll && highlightedDirectionId != null && pattern.directionId == highlightedDirectionId

@@ -64,6 +64,10 @@ object DrawnDetours {
 
     private const val VERSION = 1
 
+    /** The two carriageways of a wide avenue are one street, for [leftOutOnce]. */
+    private const val SAME_STREET_METERS = 28.0
+    private const val SAME_STREET_STEP_METERS = 10.0
+
     /** As in [DetoursDrivenNoMore]: nearer than this to the stretch left out, a vehicle is on its normal route. */
     private const val OFF_ROUTE_METERS = 60.0
 
@@ -155,12 +159,80 @@ object DrawnDetours {
      * a mistake. Running together for a moment, the two lines also bend as one.
      */
     fun joinedToRoute(detour: DrawnDetour, patterns: List<RoutePattern>): List<GeoPoint> {
-        val route = patterns.firstOrNull { it.directionId == detour.directionId && fits(detour, it.segments) }?.segments?.flatten()
-            ?: return withoutJogs(detour.path)
-        val leaves = alongAndAway(detour.path.first(), route).first
-        val returns = alongAndAway(detour.path.last(), route, from = leaves).first
+        val route = routeOf(detour, patterns) ?: return withoutJogs(detour.path)
+        val (leaves, returns) = leavesAndReturns(detour, route)
         return stretch(route, leaves - JOIN_LEAD_METERS, leaves) + withoutJogs(detour.path) + stretch(route, returns, returns + JOIN_LEAD_METERS)
     }
+
+    private fun routeOf(detour: DrawnDetour, patterns: List<RoutePattern>): List<GeoPoint>? =
+        patterns.firstOrNull { it.directionId == detour.directionId && fits(detour, it.segments) }?.segments?.flatten()
+
+    /** Metres along [route] where the detour leaves it and where it comes back. */
+    private fun leavesAndReturns(detour: DrawnDetour, route: List<GeoPoint>): Pair<Double, Double> {
+        val leaves = alongAndAway(detour.path.first(), route).first
+        return leaves to alongAndAway(detour.path.last(), route, from = leaves).first
+    }
+
+    /** The stretch nobody drives for now, cut from the very line on the map: the published one lay a few metres beside it. */
+    fun leftOut(detour: DrawnDetour, patterns: List<RoutePattern>): List<GeoPoint> {
+        val route = routeOf(detour, patterns) ?: return detour.replaced
+        val (leaves, returns) = leavesAndReturns(detour, route)
+        return stretch(route, leaves, returns)
+    }
+
+    /**
+     * [leftOut] of each detour, a street only once: the two directions mostly leave out the same one, and two dashed lines side by side
+     * ran into each other. Each road comes with the place of its detour in [detours]; the first ones keep theirs whole.
+     */
+    fun leftOutOnce(detours: List<DrawnDetour>, patterns: List<RoutePattern>): List<Pair<Int, List<GeoPoint>>> {
+        val kept = ArrayList<Pair<Int, List<GeoPoint>>>()
+        detours.forEachIndexed { index, detour ->
+            val road = leftOut(detour, patterns)
+            val before = kept.map { it.second }
+            if (before.isEmpty()) {
+                if (road.size >= 2) kept += index to road
+                return@forEachIndexed
+            }
+            val steps = (lengthOf(road) / SAME_STREET_STEP_METERS).toInt()
+            val points = (0 until steps).mapNotNull { stretch(road, it * SAME_STREET_STEP_METERS, (it + 1) * SAME_STREET_STEP_METERS).firstOrNull() } + road.takeLast(1)
+            var piece = ArrayList<GeoPoint>()
+            fun keepPiece() {
+                // Without the points of the steps: the dashes start again at each one, and came out as a hatching
+                if (piece.size >= 2) kept += index to withoutJogs(piece)
+                piece = ArrayList()
+            }
+            for (point in points) {
+                if (before.none { alongAndAway(point, it).second < SAME_STREET_METERS }) piece += point else keepPiece()
+            }
+            keepPiece()
+        }
+        return kept
+    }
+
+    /** [pattern] without the stretches left out, or the same one if no detour touches it. Only for drawing. */
+    fun withoutLeftOut(pattern: RoutePattern, detours: List<DrawnDetour>): RoutePattern {
+        val route = pattern.segments.singleOrNull() ?: return pattern
+        val gaps = detours.filter { it.directionId == pattern.directionId && fits(it, pattern.segments) }
+            .map { leavesAndReturns(it, route) }.sortedBy { it.first }
+        if (gaps.isEmpty()) return pattern
+        val pieces = ArrayList<List<GeoPoint>>()
+        var from = 0.0
+        for ((leaves, returns) in gaps) {
+            if (leaves > from) pieces += stretch(route, from, leaves)
+            from = maxOf(from, returns)
+        }
+        pieces += stretch(route, from, lengthOf(route))
+        return pattern.copy(segments = pieces.filter { it.size >= 2 })
+    }
+
+    /** The same stretches as shares of the length of the line, for the tracing of a new line. */
+    fun gapShares(directionId: Int, detours: List<DrawnDetour>, patterns: List<RoutePattern>): List<ClosedFloatingPointRange<Float>> =
+        detours.filter { it.directionId == directionId }.mapNotNull { detour ->
+            val route = routeOf(detour, patterns) ?: return@mapNotNull null
+            val total = lengthOf(route)
+            val (leaves, returns) = leavesAndReturns(detour, route)
+            (leaves / total).toFloat()..(returns / total).toFloat()
+        }.sortedBy { it.start }
 
     /**
      * The part of the time a line takes to trace itself in which this detour is traced: it starts when the pen gets to where the detour

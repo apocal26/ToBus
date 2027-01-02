@@ -95,18 +95,23 @@ private val AT_ONCE = TransitionOptions(0, 0)
 /** Between the route and the stops, on the same track as the route ([routeOffset]). */
 internal fun installDetourLines(style: Style, isDarkBasemap: Boolean, routeOffset: Expression, palette: RouteColorPalette) {
     if (style.getLayer(MapLibreTransitIds.DETOUR_REPLACED_LAYER) != null) return
-    fun line(id: String, kind: String, width: Expression, cap: String = Property.LINE_CAP_ROUND) =
-        LineLayer(id, MapLibreTransitIds.DETOUR_SOURCE).withFilter(isKind(kind)).withProperties(
+    fun line(id: String, kind: String, width: Expression, cap: String = Property.LINE_CAP_ROUND, source: String = MapLibreTransitIds.DETOUR_SOURCE) =
+        LineLayer(id, source).withFilter(isKind(kind)).withProperties(
             PropertyFactory.lineWidth(width),
             PropertyFactory.lineOffset(routeOffset),
             PropertyFactory.lineCap(cap),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
             PropertyFactory.lineOpacity(1f),
         ).apply { lineOpacityTransition = AT_ONCE }
-    // The stretch left out keeps its place but loses its colour
+    // The stretch left out is only a trace of where the line goes the other days. Wide and grey it was taken for a street (02/01/2027)
     style.addBelowNames(
-        line(MapLibreTransitIds.DETOUR_REPLACED_LAYER, KIND_REPLACED, widthByZoom(3.0f, 4.3f, 6.0f), Property.LINE_CAP_BUTT)
-            .withProperties(PropertyFactory.lineColor(orDimmed(if (isDarkBasemap) "#475063" else "#B4BCC8"))),
+        line(MapLibreTransitIds.DETOUR_REPLACED_LAYER, KIND_REPLACED, widthByZoom(1.4f, 2.0f, 2.8f), Property.LINE_CAP_BUTT, MapLibreTransitIds.DETOUR_LEFT_OUT_SOURCE)
+            .withProperties(
+                PropertyFactory.lineColor(orDimmed(if (isDarkBasemap) "#A3AEC2" else "#6B7588")),
+                PropertyFactory.lineDasharray(arrayOf(3.6f, 2.6f)),
+                // One for both directions, so in the middle of the street
+                PropertyFactory.lineOffset(0f),
+            ),
     )
     // Casing and edge go under the route: the red thread comes out from below it, and no end of it is ever seen
     fun addBelowRoute(layer: LineLayer) = style.addLayerBelow(layer, MapLibreTransitIds.ROUTE_CORE_LAYER)
@@ -170,22 +175,23 @@ internal fun setDetourOpacity(style: Style, factor: Float) {
     )) style.getLayer(id)?.setProperties(PropertyFactory.lineOpacity(factor.coerceIn(0f, 1f)))
     style.getLayer(MapLibreTransitIds.DETOUR_ARROWS_LAYER)?.setProperties(PropertyFactory.iconOpacity(buildRouteArrowsOpacityExpr(factor)))
     style.getLayer(MapLibreTransitIds.DETOUR_LABEL_LAYER)?.setProperties(PropertyFactory.textOpacity(factor))
-    style.getLayer(MapLibreTransitIds.DETOUR_STOPS_LAYER)
-        ?.setProperties(PropertyFactory.iconOpacity(detourStopsOpacity(factor)))
+    for (id in listOf(MapLibreTransitIds.DETOUR_TWIN_STOPS_LAYER, MapLibreTransitIds.DETOUR_STOPS_LAYER)) {
+        style.getLayer(id)?.setProperties(PropertyFactory.iconOpacity(detourStopsOpacity(factor)))
+    }
 }
 
-private fun detourStopsOpacity(factor: Float): Expression {
-    val full = factor.coerceIn(0f, 1f)
-    val unlessTwin = Expression.switchCase(Expression.eq(Expression.get("twin"), Expression.literal(true)), Expression.literal(0f), Expression.literal(full))
-    return Expression.interpolate(
-        Expression.linear(),
-        Expression.zoom(),
-        Expression.stop(12.4, 0f),
-        Expression.stop(13.0, unlessTwin),
-        Expression.stop(14.4, unlessTwin),
-        Expression.stop(14.9, full),
-    )
-}
+private fun detourStopsOpacity(factor: Float): Expression = Expression.interpolate(
+    Expression.linear(),
+    Expression.zoom(),
+    Expression.stop(12.4, 0f),
+    Expression.stop(13.0, factor.coerceIn(0f, 1f)),
+)
+
+/**
+ * From here on the [twinStops] are seen too. A layer of their own: an opacity that depends on the stop is worked out only at whole
+ * zooms, and in between two crosses half faded were a smudge.
+ */
+private const val TWINS_FROM_ZOOM = 13.8f
 
 /**
  * The stops that from far away would lie on another one with the same sign, mostly the two sides of a street: until the map is close
@@ -233,9 +239,9 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
                 PropertyFactory.iconOpacity(buildRouteArrowsOpacityExpr(1f)),
             ).apply { minZoom = ARROWS_FROM_ZOOM },
     )
-    style.addLayer(
-        SymbolLayer(MapLibreTransitIds.DETOUR_STOPS_LAYER, MapLibreTransitIds.DETOUR_SOURCE)
-            .withFilter(isKind(KIND_STOP))
+    fun stops(id: String, areTwins: Boolean) =
+        SymbolLayer(id, MapLibreTransitIds.DETOUR_SOURCE)
+            .withFilter(Expression.all(isKind(KIND_STOP), Expression.eq(Expression.get("twin"), Expression.literal(areTwins))))
             .withProperties(
                 PropertyFactory.iconImage(Expression.get("icon")),
                 PropertyFactory.iconSize(widthByZoom(0.5f, 0.7f, 1.0f)),
@@ -243,8 +249,9 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
                 PropertyFactory.iconIgnorePlacement(true),
                 PropertyFactory.iconOpacity(detourStopsOpacity(1f)),
                 // Only the sign, as for every other stop: the name is in the card that a tap opens
-            ),
-    )
+            )
+    style.addLayer(stops(MapLibreTransitIds.DETOUR_TWIN_STOPS_LAYER, areTwins = true).apply { minZoom = TWINS_FROM_ZOOM })
+    style.addLayer(stops(MapLibreTransitIds.DETOUR_STOPS_LAYER, areTwins = false))
     // Last, so it is placed first: from close the names of the stops took its place, and that it is an estimate must always be said
     style.addLayer(
         SymbolLayer(MapLibreTransitIds.DETOUR_LABEL_LAYER, MapLibreTransitIds.DETOUR_SOURCE)
@@ -299,6 +306,10 @@ internal fun buildDetourFeatureCollection(
     selectedStopId: String? = null,
     routePatterns: List<RoutePattern> = emptyList(),
 ): FeatureCollection {
+    // The direction in full colour first: where the two share a street, the trace that stays is the one not dimmed
+    val leftOut = detours.indices.sortedBy { highlightedDirectionId != null && detours[it].directionId != highlightedDirectionId }.let { order ->
+        DrawnDetours.leftOutOnce(order.map { detours[it] }, routePatterns).map { (place, road) -> order[place] to road }
+    }
     val features = detours.flatMapIndexed { slot, detour ->
         val isOther = highlightedDirectionId != null && detour.directionId != highlightedDirectionId
         val isDimmed = dimAll || isOther
@@ -324,7 +335,7 @@ internal fun buildDetourFeatureCollection(
                 addStringProperty("label", label)
             }
         buildList {
-            if (detour.replaced.size >= 2) add(line(detour.replaced, KIND_REPLACED))
+            leftOut.filter { detours[it.first] === detour }.forEach { add(line(it.second, KIND_REPLACED)) }
             add(line(DrawnDetours.joinedToRoute(detour, routePatterns), KIND_PATH))
             if (!isDimmed) add(line(longestStraight(detour.path), KIND_LABEL))
             if (showStops && !isDimmed) {
@@ -362,8 +373,10 @@ internal fun DetourLayerEffect(
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         runCatching {
-            style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DETOUR_SOURCE)
-                ?.setGeoJson(buildDetourFeatureCollection(detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection, selectedStopId, routePatterns))
+            val all = buildDetourFeatureCollection(detours, bothDirections, highlightedDirectionId, dimAll, showStops, colorByDirection, selectedStopId, routePatterns)
+            style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DETOUR_SOURCE)?.setGeoJson(all)
+            val leftOut = all.features().orEmpty().filter { it.getStringProperty("kind") == KIND_REPLACED }
+            style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DETOUR_LEFT_OUT_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(leftOut))
         }
     }
 }

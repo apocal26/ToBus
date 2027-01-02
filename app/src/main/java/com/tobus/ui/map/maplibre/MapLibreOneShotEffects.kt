@@ -291,6 +291,12 @@ internal fun MapRouteRevealEffect(
     val latestDetourTraces by rememberUpdatedState(
         detours.mapIndexed { i, it -> DetourTrace(detourWindows[i], routeColorOf(if (colorByDirection) it.directionId else 0)) },
     )
+    // With one colour for both directions one layer draws them both, and their gaps are in different places
+    val latestGaps by rememberUpdatedState(
+        remember(detours, routePatterns, colorByDirection) {
+            if (colorByDirection) (0..1).associateWith { DrawnDetours.gapShares(it, detours, routePatterns) } else emptyMap()
+        },
+    )
     val canTrace = LocalGlassQuality.current != GlassQuality.DRAWN
     var isPreZeroed by remember(activeStyle, styleReadyTick) { mutableStateOf(false) }
 
@@ -315,7 +321,7 @@ internal fun MapRouteRevealEffect(
         fun trace(share: Float?) {
             if (!isMapAlive() || !style.isFullyLoaded) return
             runCatching {
-                setRouteTrace(style, share, latestRouteColorOf)
+                setRouteTrace(style, share, { latestGaps[it].orEmpty() }, latestRouteColorOf)
                 setDetourTrace(style, share, latestDetourTraces)
             }
         }

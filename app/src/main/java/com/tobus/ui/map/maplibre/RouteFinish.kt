@@ -49,7 +49,7 @@ internal fun thinStreetHalos(style: Style) {
 internal fun installRouteLight(style: Style, routeOffset: Expression) {
     if (style.getLayer(MapLibreTransitIds.ROUTE_LIGHT_LAYER) == null) {
         style.addBelowNames(
-            LineLayer(MapLibreTransitIds.ROUTE_LIGHT_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withProperties(
+            LineLayer(MapLibreTransitIds.ROUTE_LIGHT_LAYER, MapLibreTransitIds.ROUTE_SOURCE).withFilter(isSeenRoute()).withProperties(
                 PropertyFactory.lineColor("#FFFFFF"),
                 PropertyFactory.lineOpacity(buildRouteLightOpacityExpr(1f)),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -90,6 +90,7 @@ internal fun installRouteArrows(style: Style, isDarkBasemap: Boolean) {
             SymbolLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER, MapLibreTransitIds.ROUTE_SOURCE)
                 .withFilter(
                     Expression.all(
+                        isSeenRoute(),
                         Expression.eq(Expression.get("hasArrows"), Expression.literal(true)),
                         Expression.eq(Expression.get("dimmed"), Expression.literal(false)),
                     ),
@@ -192,7 +193,7 @@ internal fun installRouteTrace(style: Style, routeOffset: Expression, width: Exp
         if (style.getLayer(traceLayerId(dir)) != null) continue
         style.addBelowNames(
             LineLayer(traceLayerId(dir), MapLibreTransitIds.ROUTE_SOURCE)
-                .withFilter(Expression.eq(Expression.toNumber(Expression.get("dir")), Expression.literal(dir)))
+                .withFilter(Expression.all(isTracedRoute(), Expression.eq(Expression.toNumber(Expression.get("dir")), Expression.literal(dir))))
                 .withProperties(
                     PropertyFactory.visibility(Property.NONE),
                     PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
@@ -206,21 +207,41 @@ internal fun installRouteTrace(style: Style, routeOffset: Expression, width: Exp
 
 private fun traceLayerId(dir: Int) = "tobus-route-trace-$dir"
 
-/** Draws the first [share] of the line; null takes the tracing away. */
-internal fun setRouteTrace(style: Style, share: Float?, colorOf: (dir: Int) -> String) {
+/** Draws the first [share] of the line, but for the [gapsOf] its detours; null takes the tracing away. */
+internal fun setRouteTrace(
+    style: Style,
+    share: Float?,
+    gapsOf: (dir: Int) -> List<ClosedFloatingPointRange<Float>> = { emptyList() },
+    colorOf: (dir: Int) -> String,
+) {
     for (dir in 0..1) {
         val layer = style.getLayer(traceLayerId(dir)) ?: continue
         if (share == null) {
             layer.setProperties(PropertyFactory.visibility(Property.NONE))
             continue
         }
-        layer.setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.lineGradient(traceGradient(share, colorOf(dir))))
+        layer.setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.lineGradient(traceGradient(share, colorOf(dir), gapsOf(dir))))
     }
 }
 
-/** The colour up to [share] of the line, nothing after. */
-internal fun traceGradient(share: Float, colorHex: String): Expression {
+/** The colour up to [share] of the line, nothing after and nothing in the [gaps]. */
+internal fun traceGradient(share: Float, colorHex: String, gaps: List<ClosedFloatingPointRange<Float>> = emptyList()): Expression {
     val color = AndroidColor.parseColor(colorHex)
     val clear = Expression.rgba(AndroidColor.red(color), AndroidColor.green(color), AndroidColor.blue(color), 0f)
-    return Expression.step(Expression.lineProgress(), Expression.color(color), Expression.stop(share.coerceIn(0.002f, 0.998f), clear))
+    val stops = traceStops(share, gaps).map { (at, isDrawn) -> Expression.stop(at, if (isDrawn) Expression.color(color) else clear) }
+    return Expression.step(Expression.lineProgress(), Expression.color(color), *stops.toTypedArray())
+}
+
+/** Where the traced line changes, always going up as the map wants: from there on it is drawn (true) or not. */
+internal fun traceStops(share: Float, gaps: List<ClosedFloatingPointRange<Float>>): List<Pair<Float, Boolean>> {
+    val end = share.coerceIn(0.002f, 0.998f)
+    val stops = ArrayList<Pair<Float, Boolean>>()
+    for (gap in gaps) {
+        val last = stops.lastOrNull()?.first ?: 0f
+        if (gap.start <= last || gap.endInclusive <= gap.start || gap.start >= end) continue
+        stops += gap.start to false
+        if (gap.endInclusive >= end) return stops
+        stops += gap.endInclusive to true
+    }
+    return stops + (end to false)
 }
