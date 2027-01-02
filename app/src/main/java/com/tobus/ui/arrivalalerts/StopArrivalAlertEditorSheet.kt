@@ -13,7 +13,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +40,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +82,6 @@ import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.model.transit.stopNameLabel
 import com.tobus.core.GttIdentifiers
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
-import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.AmbientGlowBackground
@@ -98,7 +95,6 @@ import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.glass.selectedForAccessibility
-import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.servicealerts.TimetableServiceNotice
 import com.tobus.ui.state.TransitStopSaver
 import com.tobus.ui.theme.GlassRowActiveBorder
@@ -350,167 +346,38 @@ internal fun StopArrivalAlertEditorSheet(
 
                     // 1-tap shortcut from Favorite Stops (★) (Metro stops excluded)
                     if (nonMetroFavoriteStops.isNotEmpty()) {
-                        Text(
-                            text = tr("Scorciatoia Fermate Preferite ★", "Favorite Stops shortcut ★"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = primaryAccent,
+                        AlertEditorFavoriteStopsStrip(
+                            nonMetroFavoriteStops = nonMetroFavoriteStops,
+                            selectedStop = selectedStop,
+                            selectedLine = selectedLine,
+                            isExpressive = isExpressive,
+                            isReducedMotion = isReducedMotion,
+                            cs = cs,
+                            primaryAccent = primaryAccent,
+                            primaryRimBrush = primaryRimBrush,
+                            onSelectFavoriteStop = { fav ->
+                                selectedLine = fav.lineCode
+                                selectedDirectionId = fav.directionId
+                                selectedTerminus = fav.terminusName
+                                selectedStop = fav.toTransitStop()
+                                isStopListReopened = false
+                                isLineListExpanded = false
+                                validationError = null
+                            },
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            nonMetroFavoriteStops.forEach { fav ->
-                                val isChosen = selectedStop?.stopId.equals(fav.stopId, ignoreCase = true) &&
-                                    selectedLine.equals(fav.lineCode, ignoreCase = true)
-                                val favInt = remember(fav.stopId, fav.lineCode) { MutableInteractionSource() }
-                                val favBg by animateColorAsState(
-                                    targetValue = if (isExpressive) {
-                                        if (isChosen) cs.primaryContainer else cs.surfaceContainerLowest
-                                    } else {
-                                        if (isChosen) primaryAccent.copy(alpha = 0.24f) else GlassRowFill
-                                    },
-                                    animationSpec = when {
-                                        isReducedMotion -> snap()
-                                        isExpressive -> expressiveDefaultEffects()
-                                        else -> LiquidGlassMotion.silkyEffects(200)
-                                    },
-                                    label = "editor_fav_bg_${fav.stopId}",
-                                )
-                                Surface(
-                                    modifier = Modifier
-                                        .heightIn(min = if (isExpressive) 44.dp else 40.dp)
-                                        .glassInteractive(favInt, hapticKind = LightHapticKind.SWITCH_STOP) {
-                                            selectedLine = fav.lineCode
-                                            selectedDirectionId = fav.directionId
-                                            selectedTerminus = fav.terminusName
-                                            selectedStop = fav.toTransitStop()
-                                            isStopListReopened = false
-                                            isLineListExpanded = false
-                                            validationError = null
-                                        }
-                                        .testTag("editor_fav_stop_${fav.stopId}"),
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = favBg,
-                                    border = if (isExpressive) {
-                                        null
-                                    } else {
-                                        BorderStroke(
-                                            1.dp,
-                                            if (isChosen) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
-                                        )
-                                    },
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .then(
-                                                if (isExpressive) {
-                                                    Modifier
-                                                } else {
-                                                    Modifier
-                                                        .then(if (isChosen) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
-                                                        .liquidGlassSpecularPress(favInt, tint = primaryAccent)
-                                                },
-                                            )
-                                            .padding(horizontal = 13.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Star,
-                                            contentDescription = null,
-                                            tint = if (isExpressive && isChosen) cs.onPrimaryContainer else primaryAccent,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "L.${lineDisplayName(fav.lineCode)} · ${shortTurinPlaceName(fav.name)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     // Line picker header row
-                    val lineToggleInt = remember { MutableInteractionSource() }
-                    val lineRowShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(lineRowShape)
-                            .glassInteractive(lineToggleInt) { isLineListExpanded = !isLineListExpanded }
-                            .then(
-                                if (isExpressive) {
-                                    Modifier.background(cs.surfaceContainerLowest, lineRowShape)
-                                } else {
-                                    Modifier
-                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, lineRowShape)
-                                        .border(
-                                            1.dp,
-                                            if (selectedLine.isNotEmpty()) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
-                                            lineRowShape,
-                                        )
-                                        .liquidGlassSpecularPress(lineToggleInt, tint = primaryAccent)
-                                },
-                            )
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("editor_line_selector"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isExpressive) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(cs.primaryContainer, ExpressiveSquircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = ToBusIcons.vehicleForLine(selectedLine),
-                                    contentDescription = null,
-                                    tint = cs.onPrimaryContainer,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        } else {
-                            Icon(
-                                imageVector = ToBusIcons.vehicleForLine(selectedLine),
-                                contentDescription = null,
-                                tint = primaryAccent,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("Linea GTT", "GTT Line"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSubtitle,
-                            )
-                            Text(
-                                text = if (selectedLine.isNotEmpty()) {
-                                    tr("Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)}")
-                                } else if (isLineListExpanded) {
-                                    tr("Scegli una linea", "Choose a line")
-                                } else {
-                                    tr("Tocca per cercare o scegliere una linea", "Tap to search or choose a line")
-                                },
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (isLineListExpanded) tr("Chiudi", "Close") else tr("Cambia", "Change"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isExpressive) cs.primary else secondaryAccent,
-                        )
-                    }
+                    AlertEditorLineSelectorRow(
+                        selectedLine = selectedLine,
+                        isLineListExpanded = isLineListExpanded,
+                        isExpressive = isExpressive,
+                        cs = cs,
+                        primaryAccent = primaryAccent,
+                        secondaryAccent = secondaryAccent,
+                        primaryRimBrush = primaryRimBrush,
+                        onToggleExpand = { isLineListExpanded = !isLineListExpanded },
+                    )
 
                     AnimatedVisibility(
                         visible = isLineListExpanded,
