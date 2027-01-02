@@ -17,7 +17,6 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -101,6 +100,7 @@ import com.tobus.app.GlassNavigationRail
 import com.tobus.app.LinePickerHost
 import com.tobus.app.ToBusAppOverlays
 import com.tobus.app.ToBusCrashDiagnosticsEffects
+import com.tobus.app.ToBusSystemBarsEffect
 import com.tobus.app.rememberNotificationPermissionActions
 import com.tobus.core.AppLocale
 import com.tobus.data.diagnostics.CrashDiagnosticsStore
@@ -176,7 +176,6 @@ import com.tobus.ui.state.updateViewportSize
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
-import com.tobus.ui.theme.DarkScrims
 import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusTheme
@@ -702,41 +701,18 @@ private fun ToBusApp(
         !showLinePicker &&
         !showOnboarding &&
         !showStartupGlassOverlay
-    val isExpressiveLightUi = uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
-        !effectiveMapStyle.isDark
-    val isDarkScrimSheetOpen = showLinePicker ||
-        pendingPinMapPreviewSize != null ||
-        showPinStopWidgetConfigurator
-    val hasLightExpressiveFullOverlay = currentTab != AppDestination.MAP ||
-        showOnboarding ||
-        showStartupGlassOverlay ||
-        showArrivalAlertsScreen
-    val useLightStatusBars = !isDarkScrimSheetOpen && !DarkScrims.anyOpen && (
-        isLightMapVisible ||
-            (isExpressiveLightUi && hasLightExpressiveFullOverlay)
-        )
-    val useLightNavigationBars = isLightMapVisible ||
-        (isExpressiveLightUi && (hasLightExpressiveFullOverlay || isDarkScrimSheetOpen))
-    val activity = LocalActivity.current as? ComponentActivity
-    LaunchedEffect(activity, isExpressiveLightUi) {
-        activity?.window?.decorView?.setBackgroundColor(
-            if (isExpressiveLightUi) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
-        )
-    }
-    LaunchedEffect(activity, useLightStatusBars, useLightNavigationBars) {
-        activity?.enableEdgeToEdge(
-            statusBarStyle = if (useLightStatusBars) {
-                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-            } else {
-                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-            },
-            navigationBarStyle = if (useLightNavigationBars) {
-                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-            } else {
-                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-            },
-        )
-    }
+    ToBusSystemBarsEffect(
+        visualStyle = uiState.settings.appVisualStyle,
+        isDarkMapStyle = effectiveMapStyle.isDark,
+        currentTab = currentTab,
+        isLightMapVisible = isLightMapVisible,
+        showLinePicker = showLinePicker,
+        hasPendingPinMapWidget = pendingPinMapPreviewSize != null,
+        showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,
+        showOnboarding = showOnboarding,
+        showStartupGlassOverlay = showStartupGlassOverlay,
+        showArrivalAlertsScreen = showArrivalAlertsScreen,
+    )
 
     val openLinePicker = remember(viewModel, rootView) {
         {
