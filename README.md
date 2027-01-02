@@ -51,7 +51,7 @@ Tutte le linee di una fermata. Tocca un passaggio `Live` per vedere quel mezzo m
 Per nome, numero di palina, linea o vicino a te, oppure inquadrando il codice QR della palina. Accenti e apostrofi non contano.
 
 **🚇 Anche la metro**<br />
-Stazioni e orari della metropolitana, come per ogni altra fermata.
+Stazioni e orari della metropolitana, come per ogni altra fermata. (Senza tracciamento Live dei mezzi, non fornito da GTT)
 
 **⚠️ Deviazioni e disservizi**<br />
 Gli avvisi GTT filtrati per le tue linee. Una fermata sospesa o spostata è segnalata ovunque.
