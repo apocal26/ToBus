@@ -7,38 +7,15 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
@@ -55,19 +32,15 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -682,144 +655,65 @@ fun SettingsScreen(
                 onOpenCredits = { showCreditsDialog = true },
             )
         } else {
-            // Smartphone Compact Glass Settings: Lazy section inflation keeps open & scroll snappy
-            val phoneShowcaseContent: @Composable () -> Unit = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    LiveWidgetShowcaseBand(
-                        uiState = uiState,
-                        onSelectPreviewSize = onSelectPreviewSize,
-                        onRefreshPreview = onSyncWidgetNow,
-                    )
-                    PinWidgetActionButton(
-                        previewSize = uiState.previewSize,
-                        onPin = pinSelectedWidget,
-                    )
-                }
-            }
-            val compactSectionWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content ->
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 600.dp)
-                        .fillMaxWidth(),
-                ) {
-                    content()
-                }
-            }
             val compactPullConnection = remember(compactListState, rawBreakThresholdPx, maxVisualPullPx, isReducedMotion) {
                 makeBottomPullConnection { compactListState.canScrollForward }
             }
             BackHandler(enabled = showWidgetPage) { showWidgetPage = false }
-            val compactPadding = PaddingValues(
-                    start = leftRailClearance + 16.dp,
-                    end = 16.dp,
-                    top = statusBarTop + 12.dp,
-                    bottom = bottomNavClearance + navBarBottom + 28.dp,
-                )
-            val slidePx = with(density) { 48.dp.roundToPx() }
-            AnimatedContent(
-                targetState = showWidgetPage,
-                transitionSpec = {
-                    if (isReducedMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        // The page comes from the side its arrow points to, and goes back there
-                        val from = if (targetState) slidePx else -slidePx
-                        (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 440f)) { from })
-                            .togetherWith(fadeOut(tween(110)) + slideOutHorizontally(tween(160)) { -from })
-                    }
-                },
-                label = "settings_widget_page",
-            ) { isWidgetPage ->
-                if (isWidgetPage) {
-                    WidgetSettingsPage(
-                        contentPadding = compactPadding,
-                        onBack = { showWidgetPage = false },
-                        preview = phoneShowcaseContent,
-                        options = {
-                            HomeWidgetsSettingsSection(
-                                uiState = uiState,
-                                onToggleRouteInWidget = onToggleRouteInWidget,
-                                onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
-                                onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
-                                onSelectRefreshInterval = onSelectRefreshInterval,
-                                title = tr("CONTENUTO", "CONTENT"),
-                            )
-                        },
-                        modifier = Modifier.windowInsetsPadding(
-                            WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
-                        ),
-                    )
-                } else {
-                    LazyColumn(
-                        state = compactListState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(
-                                WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
-                            )
-                            .then(fingerTrackerModifier)
-                            .nestedScroll(compactPullConnection)
-                            .graphicsLayer {
-                                translationY = -bottomPullPx * 0.52f
-                                translationX = tensionShakeX * 0.25f
-                            }
-                            .testTag("widget_studio_scroll_list"),
-                        contentPadding = compactPadding,
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        item(key = "studio_top_bar", contentType = "studio_header") {
-                            compactSectionWrapper {
-                                StudioTopBar()
-                            }
-                        }
-                        widgetControlsItems(
-                            uiState = uiState,
-                            showAdvanced = showAdvanced,
-                            onToggleAdvanced = { showAdvanced = !showAdvanced },
-                            onOpenLinePicker = onOpenLinePicker,
-                            onSelectAppVisualStyle = onSelectAppVisualStyle,
-                            onSelectMapStyle = onSelectMapStyle,
-                            onToggleAutoMapStyle = onToggleAutoMapStyle,
-                            onToggleVehicleLabels = onToggleVehicleLabels,
-                            onToggleNearbyVehicles = onToggleNearbyVehicles,
-                            onToggleRouteLine = onToggleRouteLine,
-                            onToggleStopsOnMap = onToggleStopsOnMap,
-                            onToggleDepotsOnMap = onToggleDepotsOnMap,
-                            onToggleColorByDirection = onToggleColorByDirection,
-                            onSelectRouteColorPalette = onSelectRouteColorPalette,
-                            onToggleRouteInWidget = onToggleRouteInWidget,
-                            onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
-                            onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
-                            onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
-                            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
-                            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
-                            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
-                            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
-                            onToggleKeepScreenOn = onToggleKeepScreenOn,
-                            onSelectDataSourceMode = onSelectDataSourceMode,
-                            onSelectLivePollInterval = onSelectLivePollInterval,
-                            onSelectRefreshInterval = onSelectRefreshInterval,
-                            onOpenFavoriteStop = onOpenFavoriteStop,
-                            onRemoveFavoriteStop = onRemoveFavoriteStop,
-                            onCheckUpdates = onCheckUpdates,
-                            onClearAppCaches = onClearAppCaches,
-                            onExportConfigBackup = triggerExportBackup,
-                            onImportConfigBackup = triggerImportBackup,
-                            onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
-                            onOpenArrivalAlerts = onOpenArrivalAlerts,
-                            onReportBug = { showBugReportDialog = true },
-                            onOpenCredits = { showCreditsDialog = true },
-                            itemWrapper = compactSectionWrapper,
-                            onOpenWidgetSettings = { showWidgetPage = true },
-                        )
-                    }
-                }
-            }
+            SettingsCompactLayout(
+                uiState = uiState,
+                compactListState = compactListState,
+                showWidgetPage = showWidgetPage,
+                onOpenWidgetPage = { showWidgetPage = true },
+                onCloseWidgetPage = { showWidgetPage = false },
+                density = density,
+                isReducedMotion = isReducedMotion,
+                leftRailClearance = leftRailClearance,
+                statusBarTop = statusBarTop,
+                bottomNavClearance = bottomNavClearance,
+                navBarBottom = navBarBottom,
+                fingerTrackerModifier = fingerTrackerModifier,
+                compactPullConnection = compactPullConnection,
+                readBottomPullPx = { bottomPullPx },
+                readTensionShakeX = { tensionShakeX },
+                readShowAdvanced = { showAdvanced },
+                onToggleAdvanced = { showAdvanced = !showAdvanced },
+                onOpenLinePicker = onOpenLinePicker,
+                onSelectAppVisualStyle = onSelectAppVisualStyle,
+                onSelectMapStyle = onSelectMapStyle,
+                onToggleAutoMapStyle = onToggleAutoMapStyle,
+                onToggleVehicleLabels = onToggleVehicleLabels,
+                onToggleNearbyVehicles = onToggleNearbyVehicles,
+                onToggleRouteLine = onToggleRouteLine,
+                onToggleStopsOnMap = onToggleStopsOnMap,
+                onToggleDepotsOnMap = onToggleDepotsOnMap,
+                onToggleColorByDirection = onToggleColorByDirection,
+                onSelectRouteColorPalette = onSelectRouteColorPalette,
+                onToggleRouteInWidget = onToggleRouteInWidget,
+                onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+                onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+                onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+                onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+                onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+                onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+                onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onSelectDataSourceMode = onSelectDataSourceMode,
+                onSelectLivePollInterval = onSelectLivePollInterval,
+                onSelectRefreshInterval = onSelectRefreshInterval,
+                onSelectPreviewSize = onSelectPreviewSize,
+                onSyncWidgetNow = onSyncWidgetNow,
+                onPinSelectedWidget = pinSelectedWidget,
+                onOpenFavoriteStop = onOpenFavoriteStop,
+                onRemoveFavoriteStop = onRemoveFavoriteStop,
+                onCheckUpdates = onCheckUpdates,
+                onClearAppCaches = onClearAppCaches,
+                onExportConfigBackup = triggerExportBackup,
+                onImportConfigBackup = triggerImportBackup,
+                onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
+                onOpenArrivalAlerts = onOpenArrivalAlerts,
+                onReportBug = { showBugReportDialog = true },
+                onOpenCredits = { showCreditsDialog = true },
+            )
             SettingsBottomEdgeScrim(
                 bottomNavClearance = bottomNavClearance,
                 navBarBottom = navBarBottom,
