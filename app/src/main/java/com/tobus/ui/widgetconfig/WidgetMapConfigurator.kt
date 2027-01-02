@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -883,57 +881,24 @@ fun WidgetMapConfigStep(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Primary confirm CTA
-        val confirmInt = remember { MutableInteractionSource() }
-        val isExpressiveCta = ToBusThemeTokens.isExpressive
-        val ctaBg = if (isExpressiveCta) MaterialTheme.colorScheme.primary else primaryAccent
-        val ctaFg = if (isExpressiveCta) MaterialTheme.colorScheme.onPrimary else onPrimaryAccent
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .glassInteractive(
-                    interactionSource = confirmInt,
-                    hapticKind = LightHapticKind.SUCCESS,
-                ) {
-                    onConfirm(
-                        buildWidgetMapConfig(
-                            lineCode = cleanLine,
-                            directionFilter = directionFilter,
-                            cameraMode = cameraMode,
-                            framingRadius = framingRadius,
-                            anchorStopId = anchorStopId,
-                            themeMode = themeMode,
-                        ),
-                    )
-                }
-                .testTag("widget_config_confirm_button"),
-            shape = RoundedCornerShape(999.dp),
-            color = ctaBg,
-            border = if (isExpressiveCta) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.27f)),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = ctaFg,
-                    modifier = Modifier.size(19.dp),
+        WidgetMapConfigConfirmButton(
+            cleanLine = cleanLine,
+            isReconfiguring = isReconfiguring,
+            primaryAccent = primaryAccent,
+            onPrimaryAccent = onPrimaryAccent,
+            onConfirmClick = {
+                onConfirm(
+                    buildWidgetMapConfig(
+                        lineCode = cleanLine,
+                        directionFilter = directionFilter,
+                        cameraMode = cameraMode,
+                        framingRadius = framingRadius,
+                        anchorStopId = anchorStopId,
+                        themeMode = themeMode,
+                    ),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isReconfiguring) {
-                        tr("Salva widget Linea ${lineDisplayName(cleanLine)}", "Save Line ${lineDisplayName(cleanLine)} widget")
-                    } else {
-                        tr("Aggiungi widget Linea ${lineDisplayName(cleanLine)}", "Add Line ${lineDisplayName(cleanLine)} widget")
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ctaFg,
-                )
-            }
-        }
+            },
+        )
     }
 }
 
