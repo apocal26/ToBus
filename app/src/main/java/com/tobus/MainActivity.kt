@@ -148,6 +148,15 @@ import com.tobus.ui.state.navigateBackFromInspector
 import com.tobus.ui.state.refreshLiveData
 import com.tobus.ui.state.selectLine
 import com.tobus.ui.state.selectVehicle
+import com.tobus.ui.state.setAutoMapStyle
+import com.tobus.ui.state.setColorByDirection
+import com.tobus.ui.state.setMapStyle
+import com.tobus.ui.state.setRouteColorPalette
+import com.tobus.ui.state.setShowDepotsOnMap
+import com.tobus.ui.state.setShowNearbyVehicles
+import com.tobus.ui.state.setShowRouteLine
+import com.tobus.ui.state.setShowStopsOnMap
+import com.tobus.ui.state.setShowVehicleLabels
 import com.tobus.ui.state.updateCamera
 import com.tobus.ui.state.updateViewportSize
 import com.tobus.ui.theme.AccentEmerald

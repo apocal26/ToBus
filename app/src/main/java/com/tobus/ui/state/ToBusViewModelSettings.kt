@@ -296,14 +296,14 @@ fun ToBusViewModel.navigateBackFromInspector() {
     }
 }
 
-internal fun ToBusViewModel.setMapStyleImpl(style: MapStyle) {
+fun ToBusViewModel.setMapStyle(style: MapStyle) {
     val updated = preferences.updateSettings { it.copy(mapStyle = style, autoMapStyle = false) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
-internal fun ToBusViewModel.setAutoMapStyleImpl(enabled: Boolean) {
+fun ToBusViewModel.setAutoMapStyle(enabled: Boolean) {
     if (_uiState.value.settings.autoMapStyle == enabled) return
     val updated = preferences.updateSettings { it.copy(autoMapStyle = enabled) }
     _uiState.update { it.copy(settings = updated) }
@@ -311,29 +311,29 @@ internal fun ToBusViewModel.setAutoMapStyleImpl(enabled: Boolean) {
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
-internal fun ToBusViewModel.setShowVehicleLabelsImpl(show: Boolean) {
+fun ToBusViewModel.setShowVehicleLabels(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showVehicleLabels = show) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
-internal fun ToBusViewModel.setShowNearbyVehiclesImpl(show: Boolean) {
+fun ToBusViewModel.setShowNearbyVehicles(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showNearbyVehicles = show) }
     _uiState.update { it.copy(settings = updated) }
 }
 
-internal fun ToBusViewModel.setShowRouteLineImpl(show: Boolean) {
+fun ToBusViewModel.setShowRouteLine(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showRouteLine = show) }
     _uiState.update { it.copy(settings = updated) }
 }
 
-internal fun ToBusViewModel.setShowStopsOnMapImpl(show: Boolean) {
+fun ToBusViewModel.setShowStopsOnMap(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showStopsOnMap = show) }
     _uiState.update { it.copy(settings = updated) }
 }
 
-internal fun ToBusViewModel.setShowDepotsOnMapImpl(show: Boolean) {
+fun ToBusViewModel.setShowDepotsOnMap(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showDepotsOnMap = show) }
     _uiState.update { it.copy(settings = updated) }
     if (show && _uiState.value.depotZones.isEmpty()) {
@@ -341,7 +341,7 @@ internal fun ToBusViewModel.setShowDepotsOnMapImpl(show: Boolean) {
     }
 }
 
-internal fun ToBusViewModel.ensureDepotsLoadedIfMissingImpl(forceImmediate: Boolean) {
+internal fun ToBusViewModel.ensureDepotsLoadedIfMissing(forceImmediate: Boolean) {
     if (_uiState.value.depotZones.isNotEmpty()) return
     if (depotLoadJob?.isActive == true) return
     val now = System.currentTimeMillis()
@@ -361,14 +361,14 @@ internal fun ToBusViewModel.ensureDepotsLoadedIfMissingImpl(forceImmediate: Bool
     }
 }
 
-internal fun ToBusViewModel.setColorByDirectionImpl(enabled: Boolean) {
+fun ToBusViewModel.setColorByDirection(enabled: Boolean) {
     val updated = preferences.updateSettings { it.copy(colorByDirection = enabled) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, immediateThemeSync = true)
 }
 
-internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette) {
+fun ToBusViewModel.setRouteColorPalette(palette: RouteColorPalette) {
     if (_uiState.value.settings.routeColorPalette == palette) return
     val updated = preferences.updateSettings { it.copy(routeColorPalette = palette) }
     _uiState.update { it.copy(settings = updated) }

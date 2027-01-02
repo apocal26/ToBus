@@ -26,9 +26,7 @@ import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.data.model.settings.CameraState
 import com.tobus.data.model.settings.DataSourceMode
 import com.tobus.data.model.settings.LivePollInterval
-import com.tobus.data.model.settings.MapStyle
 import com.tobus.data.model.settings.RefreshInterval
-import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.RoutePattern
@@ -648,10 +646,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openFavoriteStopById(stopId: String) = stopFocusCoordinator.openFavoriteStopById(stopId)
 
-    fun setMapStyle(style: MapStyle) = setMapStyleImpl(style)
-
-    fun setAutoMapStyle(enabled: Boolean) = setAutoMapStyleImpl(enabled)
-
     fun setAppVisualStyle(style: AppVisualStyle, showToast: Boolean = false) =
         setAppVisualStyleImpl(style, showToast = showToast)
 
@@ -659,23 +653,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun completeOnboarding(preferredInitialLine: String? = null) =
         completeOnboardingImpl(preferredInitialLine)
-
-    fun setShowVehicleLabels(show: Boolean) = setShowVehicleLabelsImpl(show)
-
-    fun setShowNearbyVehicles(show: Boolean) = setShowNearbyVehiclesImpl(show)
-
-    fun setShowRouteLine(show: Boolean) = setShowRouteLineImpl(show)
-
-    fun setShowStopsOnMap(show: Boolean) = setShowStopsOnMapImpl(show)
-
-    fun setShowDepotsOnMap(show: Boolean) = setShowDepotsOnMapImpl(show)
-
-    internal fun ensureDepotsLoadedIfMissing(forceImmediate: Boolean) =
-        ensureDepotsLoadedIfMissingImpl(forceImmediate)
-
-    fun setColorByDirection(enabled: Boolean) = setColorByDirectionImpl(enabled)
-
-    fun setRouteColorPalette(palette: RouteColorPalette) = setRouteColorPaletteImpl(palette)
 
     fun setShowRouteInWidget(show: Boolean) = setShowRouteInWidgetImpl(show)
 
