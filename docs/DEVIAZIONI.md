@@ -6,7 +6,7 @@ GTT annuncia le deviazioni solo a parole. ToBus ne disegna il percorso guardando
 
 ## Come funziona
 
-1. **Un controllo su GitHub** (`.github/workflows/detours-watch.yml`) parte ogni due ore dalle 6 alle 18, segue per 80 minuti le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni.
+1. **Un controllo su GitHub** (`.github/workflows/detours-watch.yml`) segue dalle 6 alle 20 le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni. Sono giri di 115 minuti, uno ogni due ore. Ogni 10 minuti ricontrolla tutto con le stesse regole e, **se un disegno cambia, lo pubblica subito**.
 2. **I mezzi disegnano** (`engine.py`): quando lasciano il percorso normale e lo riprendono più avanti, la strada fatta viene ricostruita sulle vie di OpenStreetMap e sui percorsi delle altre linee GTT.
 3. **L'avviso conferma** (`notices.py`): si pubblica solo ciò che supera tutte le regole qui sotto.
 4. Il risultato è un piccolo file, `detours.json`, nel ramo `detours-data`. **L'app** lo legge al massimo ogni mezz'ora.
@@ -63,16 +63,33 @@ Rifacendo passare tre giorni interi di posizioni negli stessi orari del controll
 
 **Limiti noti.** Le linee con pochi mezzi (91, 92, 94: 6-8 corse al giorno) possono richiedere giorni per raccoglierne tre. I percorsi limitati, dove il mezzo torna indietro prima del capolinea, non si disegnano: resta l'avviso GTT.
 
+### Pubblicare durante il giro (2/1/2027)
+
+Il 2/1/2027 la 17 era deviata dalle 9 per una partita. Il giro delle 8:13 la seguiva già, ma si pubblicava solo alla fine: la deviazione non poteva comparire prima delle 11:33. Tre giorni registrati, rigiocati con le stesse regole nei due modi:
+
+| Linea | 80 minuti, pubblicati alla fine | Giri attaccati, controllo ogni 10 minuti |
+|---|---|---|
+| 42, domenica 27 | 17:33 | 12:03 |
+| VE1, domenica 27 | 17:33 | 16:13 |
+| 68+, lunedì 28 | 9:33 | 9:13 |
+| STAR 1, martedì 29: compare | 17:33 | 16:13 |
+| STAR 1, martedì 29: sparisce (lavori fino alle 18) | 19:33 | 18:03 |
+
+Oltre 200 controlli invece di 18: **le stesse deviazioni, nessuna in più e nessuna che va e viene**. Il tempo che resta è quello in cui passano tre mezzi diversi, e non si accorcia.
+
+Un controllo anticipato non pubblica se mancano le strade di OpenStreetMap o la memoria dei giorni prima: resta il file precedente.
+
 ## Manutenzione
 
 Di norma **niente**. Ogni esecuzione si vede nella scheda *Actions* del repository, "Detours".
 
 - **Perché una deviazione non è disegnata?** Lo dice il registro dell'esecuzione, una riga per linea e verso: `too few` (servono più mezzi), `agree on nothing` (i mezzi non fanno la stessa strada, con il numero massimo d'accordo), `in force False` (gli ultimi mezzi sono tornati sul percorso normale), `named` sotto 50% (la strada nuova non è quella scritta nell'avviso). Quasi sempre è giusto così.
 
+- **Chi la fa partire:** un servizio cron esterno, con `workflow_dispatch`, alle 6:13, 8:13 e così via ogni due ore. Gli orari scritti nel workflow sono solo una riserva: GitHub li rispetta di rado. Se il servizio passa `minutes`, deve valere 115.
 - **Parte da sola solo dal ramo `main`.** Sui rami `chore/**` fa una prova di 3 minuti quando cambia il codice, senza pubblicare.
 - **Un'esecuzione rossa ogni tanto** non è un problema: resta il file precedente. L'errore è scritto nella pagina dell'esecuzione. Se fallisce per più di due giorni le deviazioni spariscono dall'app, e basta.
 - **GitHub sospende i controlli dopo 60 giorni senza attività nel repository.** I commit del controllo dovrebbero contare come attività, ma non è garantito: se si ferma, *Actions › Detours › Enable workflow*.
-- **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency". L'app si aggiorna entro mezz'ora, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
+- **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency": ferma anche il giro in corso. L'app si aggiorna entro mezz'ora, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
 - **Spegnere la funzione in una nuova versione:** `IS_ON = false` in `app/src/main/java/com/tobus/data/remote/DetourFeed.kt`. Il resto dell'app non se ne accorge.
 
 Provare sul PC:

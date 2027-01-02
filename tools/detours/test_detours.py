@@ -4,8 +4,12 @@ import datetime
 import gzip
 import json
 import os
+import subprocess
 import sys
+import tempfile
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine
@@ -191,6 +195,59 @@ class Line68Plus(unittest.TestCase):
         self.assertLess(detour.hole, 40)
         self.assertGreater(detour.line.distance(engine.xy((45.07262, 7.69167))), 60)  # via Denina: wrongly drawn before
         self.assertLess(detour.line.distance(engine.xy((45.07493, 7.68947))), 15)  # Rondò Rivella, named by GTT
+
+
+class WhileWatching(unittest.TestCase):
+    """What is published before the end of a run."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out, self.count = os.path.join(folder.name, "detours.json"), os.path.join(folder.name, "count")
+        program = os.path.join(folder.name, "publish")
+        with open(program, "w") as f:
+            f.write(f'#!/bin/sh\necho x >> "{self.count}"\n')
+        os.chmod(program, 0o755)
+        self.checks = run.EarlyChecks(types.SimpleNamespace(out=self.out, publish=program, state=folder.name), "", {}, {})
+
+    def check(self, **found):
+        with mock.patch.object(run, "evaluate", **found), mock.patch.object(run, "log"):
+            self.checks.check()
+        return len(open(self.count).readlines()) if os.path.exists(self.count) else 0
+
+    def test_only_a_drawing_that_changes_is_published(self):
+        one = {"id": "a", "notice": "n", "skipped": [], "extra": [], "passages": 3}
+        self.assertEqual(1, self.check(return_value=[one]))
+        self.assertEqual(1, self.check(return_value=[{**one, "passages": 4}]))
+        self.assertEqual(2, self.check(return_value=[]))
+
+    def test_without_streets_what_is_published_stays(self):
+        self.assertEqual(0, self.check(side_effect=run.NoStreets("68U")))
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_failed_check_does_not_stop_the_watching(self):
+        self.assertEqual(0, self.check(side_effect=ValueError("broken")))
+
+    def test_the_program_publishes_on_its_branch_and_leaves_the_code_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=d + "/work", check=True,
+                                            capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "init", "-q", "--bare", d + "/origin"], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main", d + "/work"], check=True)
+            git("remote", "add", "origin", d + "/origin")
+            with open(d + "/work/code", "w") as f:
+                f.write("code")
+            git("add", "code")
+            git("commit", "-q", "-m", "code")
+            for text in ("1", "1", "2"):
+                with open(d + "/detours.json", "w") as f:
+                    f.write(text)
+                subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "publish.sh"), d + "/detours.json"], cwd=d + "/work",
+                               env={**os.environ, "RUNNER_TEMP": d}, check=True, capture_output=True)
+            git("fetch", "-q", "origin", "detours-data")
+            self.assertEqual("2", git("show", "FETCH_HEAD:detours.json"))
+            self.assertEqual("2", git("rev-list", "--count", "FETCH_HEAD"))  # the same file again is not a commit
+            self.assertEqual("main", git("branch", "--show-current"))
 
 
 if __name__ == "__main__":
