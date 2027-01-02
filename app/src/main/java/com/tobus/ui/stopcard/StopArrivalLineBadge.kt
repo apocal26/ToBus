@@ -30,12 +30,13 @@ internal fun StopArrivalLineBadge(
     colorScheme: ColorScheme,
     badgeAccent: Color,
     onBadgeAccent: Color,
+    isLarge: Boolean = false,
 ) {
     val useExpressiveSquircleLine = isExpressive && lineCode.length <= 2
     Box(
         modifier = if (useExpressiveSquircleLine) {
             Modifier
-                .size(28.dp)
+                .size(if (isLarge) 42.dp else 28.dp)
                 .background(
                     color = if (isTrackedLine) colorScheme.primary else colorScheme.secondaryContainer,
                     shape = ExpressiveSquircleShape,
@@ -64,13 +65,13 @@ internal fun StopArrivalLineBadge(
                             )
                     },
                 )
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .padding(horizontal = if (isLarge) 14.dp else 10.dp, vertical = if (isLarge) 8.dp else 3.dp)
         },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = lineDisplayName(lineCode),
-            style = MaterialTheme.typography.labelMedium,
+            style = if (isLarge) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
             color = when {
                 isExpressive && isTrackedLine -> colorScheme.onPrimary
                 isExpressive -> colorScheme.onSecondaryContainer

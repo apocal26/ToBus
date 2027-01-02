@@ -3,17 +3,14 @@ package com.tobus.ui.arrivalalerts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.core.turinCalendar
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
@@ -48,7 +44,6 @@ import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
-import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.foundation.LightHapticKind
@@ -58,11 +53,11 @@ import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.stopcard.StopArrivalHapticGuard
+import com.tobus.ui.stopcard.StopArrivalLineBadge
+import com.tobus.data.model.transit.headsignBesideLineBadge
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
-import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.util.Calendar
 
@@ -271,66 +266,33 @@ internal fun QuickOneShotAlertDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.NotificationsActive,
-                    accent = primaryAccent,
-                    size = 42.dp,
-                    iconSize = 21.dp,
+                // The line as everywhere else in the app; the title already says it is an alert
+                StopArrivalLineBadge(
+                    lineCode = lineCode,
+                    isTrackedLine = true,
+                    isExpressive = isExpressive,
+                    colorScheme = cs,
+                    badgeAccent = primaryAccent,
+                    onBadgeAccent = ToBusThemeTokens.onPrimaryAccent,
+                    isLarge = true,
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    // Where both do not fit the label goes below: cut short the title said "Avviso ra..." (Huawei, and large text)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = tr("Avviso rapido", "Quick alert"),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        )
-                        val oneShotRimBrush = remember(primaryAccent) {
-                            liquidGlassTintedRimBrush(primaryAccent, topWhiteAlpha = 0.50f, midAccentAlpha = 0.34f, bottomAccentAlpha = 0.44f)
-                        }
-                        Surface(
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isExpressive) cs.primaryContainer else primaryAccent.copy(alpha = 0.18f),
-                            border = if (isExpressive) null else BorderStroke(1.dp, oneShotRimBrush),
-                        ) {
-                            Box(
-                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
-                            ) {
-                                Text(
-                                    text = tr("Una volta", "One-shot"),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isExpressive) cs.onPrimaryContainer else primaryAccent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                    }
                     Text(
-                        text = tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}") + " · $stopShort (#${stop.displayCode})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSubtitle,
+                        text = tr("Avviso rapido", "Quick alert"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!cleanHeadsign.isNullOrBlank()) {
-                        Text(
-                            text = "→ $cleanHeadsign",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (cleanHeadsign.isNullOrBlank()) stopShort else "$stopShort → ${headsignBesideLineBadge(lineCode, cleanHeadsign)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSubtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
@@ -340,7 +302,7 @@ internal fun QuickOneShotAlertDialog(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Section 1: Start mode (Now vs From a specific time)
             Text(

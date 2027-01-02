@@ -37,14 +37,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.core.isTurinTramLine
-import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.arrivalalerts.ArrivalScheduleCalculator
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.foundation.LightHapticKind
-import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LiquidGlassBrushes
@@ -52,7 +50,8 @@ import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
-import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.stopcard.StopArrivalLineBadge
+import com.tobus.data.model.transit.headsignBesideLineBadge
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
@@ -117,13 +116,17 @@ internal fun QuickOneShotExistingAlertDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.NotificationsActive,
-                    accent = statusAccent,
-                    size = 42.dp,
-                    iconSize = 21.dp,
+                // The line as everywhere else in the app; the title already says it is an alert
+                StopArrivalLineBadge(
+                    lineCode = lineCode,
+                    isTrackedLine = true,
+                    isExpressive = isExpressive,
+                    colorScheme = cs,
+                    badgeAccent = primaryAccent,
+                    onBadgeAccent = ToBusThemeTokens.onPrimaryAccent,
+                    isLarge = true,
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     // Where both do not fit the label goes below: cut short the title said "Avviso ra..." (Huawei, and large text)
                     FlowRow(
@@ -179,11 +182,12 @@ internal fun QuickOneShotExistingAlertDialog(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}") + " · $stopShort (#${stop.displayCode})",
+                        text = if (cleanHeadsign.isNullOrBlank()) stopShort else "$stopShort → ${headsignBesideLineBadge(lineCode, cleanHeadsign)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSubtitle,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
