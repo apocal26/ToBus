@@ -535,7 +535,7 @@ fun LinePickerSheet(
 
         val sheetTopPadding = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp
         val sheetHeightFraction = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f
-        val typingTopSpacer = if (isCompactTypingMode) (if (embeddedInDynamicIsland) 4.dp else 10.dp) else 0.dp
+        val typingTopSpacer = if (isCompactTypingMode && !embeddedInDynamicIsland) 10.dp else 0.dp
         // The heading of the lines already has air inside, for the touch area of its button
         val postSearchSpacer = if (activeTab == PickerTab.LINES) 2.dp else if (embeddedInDynamicIsland) 8.dp else 10.dp
 
@@ -1231,7 +1231,8 @@ fun LinePickerSheet(
                     }
                 } else {
                     AnimatedVisibility(
-                        visible = !isCompactTypingMode,
+                        // In the pop-up always: on a short phone (640 dp, Huawei with Android 8) the stops had no way back to the lines
+                        visible = !isCompactTypingMode || embeddedInDynamicIsland,
                         enter = if (isReducedMotion) {
                             EnterTransition.None
                         } else {

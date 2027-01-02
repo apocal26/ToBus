@@ -385,4 +385,33 @@ class StopSearchSheetUiTest {
         composeRule.waitForIdle()
         assertEquals(before + 1, searches)
     }
+
+    /** Huawei with Android 8, 640 dp tall: in the pop-up the tabs went away with the stops, and only closing it led back to the lines. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h500dp-xhdpi")
+    fun shortPhonePopUp_keepsTheWayBackToTheLines() {
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    favoriteLines = listOf("4", "12"),
+                    favoriteStops = emptyList(),
+                    favoriteStopIds = emptySet(),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = {},
+                    onToggleFavoriteStop = {},
+                    onDismiss = {},
+                    embeddedInDynamicIsland = true,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("picker_tab_lines").assertIsDisplayed().performClick()
+    }
 }
