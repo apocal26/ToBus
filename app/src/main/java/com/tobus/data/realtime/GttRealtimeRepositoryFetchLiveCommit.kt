@@ -115,11 +115,12 @@ internal fun GttRealtimeRepository.commitLivePollUnderLock(
     val gttRes = resolved.gttRes
     val busOneRes = resolved.busOneRes
     val tripRes = resolved.tripRes
-    val gttVehicles = resolved.gttVehicles
-    val busOneVehicles = resolved.busOneVehicles
-    var matoMqttVehicles = resolved.matoMqttVehicles
-    val matoGqlVehicles = resolved.matoGqlVehicles
-    var matoCombined = resolved.matoCombined
+    // Before anything is merged or kept: the map, the counts and the MQTT overlay must all see the same line
+    val gttVehicles = withLineFromRun(resolved.gttVehicles, preLock.activeTripUpdates, commitNowMillis)
+    val busOneVehicles = withLineFromRun(resolved.busOneVehicles, preLock.activeTripUpdates, commitNowMillis)
+    var matoMqttVehicles = withLineFromRun(resolved.matoMqttVehicles, preLock.activeTripUpdates, commitNowMillis)
+    val matoGqlVehicles = withLineFromRun(resolved.matoGqlVehicles, preLock.activeTripUpdates, commitNowMillis)
+    var matoCombined = withLineFromRun(resolved.matoCombined, preLock.activeTripUpdates, commitNowMillis)
     val sourceReports = resolved.sourceReports
 
     val primarySnap = gttRes?.snapshot
@@ -169,7 +170,7 @@ internal fun GttRealtimeRepository.commitLivePollUnderLock(
             nowMillis = commitNowMillis,
         )
         if (latestMqtt.isNotEmpty() || matoMqttVehicles.isEmpty()) {
-            matoMqttVehicles = latestMqtt
+            matoMqttVehicles = withLineFromRun(latestMqtt, activeTripUpdates, commitNowMillis)
             matoCombined = GttRealtimeRepository.mergeMultiSourceVehicles(
                 matoVehicles = matoMqttVehicles,
                 gttVehicles = matoGqlVehicles,

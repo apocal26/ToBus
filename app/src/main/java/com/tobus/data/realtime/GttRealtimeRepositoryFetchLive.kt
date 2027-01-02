@@ -13,6 +13,7 @@ import com.tobus.data.realtime.feeds.GttRealtimeHttpFeeds
 import com.tobus.data.realtime.feeds.VehicleSourceResult
 import com.tobus.data.realtime.health.SourceHealthReport
 import com.tobus.data.realtime.health.SourceHealthTracker
+import com.tobus.data.realtime.merge.GttLineFromRun
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -587,6 +588,9 @@ private suspend fun GttRealtimeRepository.preparePreLockPollContext(
         staticRouteStore.getTripDirectionsForLineIfZipReady(plan.normFocus)
     } else {
         emptyMap()
+    }
+    if (!plan.widgetFastMode && staticRouteStore.hasCachedGtfsZip()) {
+        GttLineFromRun.linesToLoad.forEach { staticRouteStore.getTripDirectionsForLineIfZipReady(it) }
     }
     return PreLockPollContext(
         activeTripUpdates = activeTripUpdates,

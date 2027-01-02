@@ -1,5 +1,6 @@
 package com.tobus.data.arrivals
 
+import com.tobus.data.realtime.merge.GttLineFromRun
 import com.tobus.data.realtime.merge.GttStaticDirectionEnricher
 import com.tobus.data.diagnostics.DiagCategory
 import com.tobus.data.diagnostics.DiagSeverity
@@ -418,7 +419,9 @@ internal class GttStopArrivalsCoordinator(
             // Read by withRunDirections below. A few ms per line, once; on a slow phone the lines left out come at the next refresh
             launch {
                 withTimeoutOrNull(TRIP_DIRECTIONS_TIMEOUT_MS) {
-                    (listOf(normPref) + otherLineCodes).forEach { staticRouteStore.getTripDirectionsForLineIfZipReady(it) }
+                    val lines = listOf(normPref) + otherLineCodes
+                    val sisters = if (lines.any(GttLineFromRun::concerns)) GttLineFromRun.linesToLoad else emptyList()
+                    (lines + sisters).distinct().forEach { staticRouteStore.getTripDirectionsForLineIfZipReady(it) }
                 }
             }
             val extraVehiclesDeferred = async {
@@ -531,7 +534,10 @@ internal class GttStopArrivalsCoordinator(
         vehicles: List<BusVehicle>,
         linePatterns: Map<String, List<RoutePattern>>,
         nowMillis: Long,
-    ): List<BusVehicle> = linePatterns.entries.fold(vehicles) { pool, (line, patterns) ->
+    ): List<BusVehicle> = linePatterns.entries.fold(
+        // The MaTO positions asked for this card did not go through the poll, which corrects the others
+        GttLineFromRun.correct(vehicles, tripUpdatesProvider(), nowMillis, staticRouteStore::getTripDirectionsFastIfInRam),
+    ) { pool, (line, patterns) ->
         GttStaticDirectionEnricher.enrichMissingDirectionsFromStaticTrips(
             vehicles = pool,
             targetLine = line,

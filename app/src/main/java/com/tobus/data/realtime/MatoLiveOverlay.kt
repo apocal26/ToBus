@@ -152,8 +152,9 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
         } else {
             emptyList()
         }
+        // The stored GTT, BusOne and GraphQL positions were already corrected by the poll
         val matoCombined = GttRealtimeRepository.mergeMultiSourceVehicles(
-            matoVehicles = matoLive,
+            matoVehicles = withLineFromRun(matoLive, freshTripUpdates, nowMillis),
             gttVehicles = freshMatoGql,
             busOneVehicles = emptyList(),
             nowMillis = nowMillis,

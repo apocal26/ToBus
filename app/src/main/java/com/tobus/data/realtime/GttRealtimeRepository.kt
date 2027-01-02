@@ -1,5 +1,6 @@
 package com.tobus.data.realtime
 
+import com.tobus.data.realtime.merge.GttLineFromRun
 import com.tobus.data.realtime.merge.GttTripDelayEnricher
 import com.tobus.data.realtime.merge.GttLineCatalogBuilder
 import com.tobus.data.timetable.GtfsStaticTerminusDepartures
@@ -236,6 +237,13 @@ class GttRealtimeRepository private constructor(context: Context) {
 
     @Volatile
     internal var lastTripUpdatesFetchMillis: Long = 0L
+
+    internal fun withLineFromRun(
+        vehicles: List<BusVehicle>,
+        activeTripUpdates: List<TripDelayInfo>,
+        nowMillis: Long,
+    ): List<BusVehicle> =
+        GttLineFromRun.correct(vehicles, activeTripUpdates, nowMillis, staticRouteStore::getTripDirectionsFastIfInRam)
 
     internal fun freshCachedTripUpdates(nowMillis: Long): List<TripDelayInfo> {
         val fetchedAt = lastTripUpdatesFetchMillis

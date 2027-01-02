@@ -10,9 +10,17 @@ import com.tobus.data.realtime.health.SourceMotionStatus
 import com.tobus.data.realtime.mato.MatoEndpointHealth
 import com.tobus.data.remote.SourceSwitch
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -271,6 +279,52 @@ class GttRealtimeRepositoryFetchLiveTest {
             secondSnap.sourceStatuses.map { it.id },
         )
         assertEquals("Cache locale", secondSnap.sourceStatuses.last().detail)
+    }
+
+    /** 02/01/2027: GTT wrote "72" on the buses of the 72/, whose map stayed almost empty. See GttLineFromRun. */
+    @Test
+    fun `a bus on a run of the 72 barred is on its map and not on the one of the 72`() = runBlocking {
+        val zipFile = File(context.filesDir, "gtt_gtfs/gtt_gtfs.zip").apply { parentFile!!.mkdirs() }
+        ZipOutputStream(zipFile.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("routes.txt"))
+            zip.write("route_id,agency_id,route_short_name,route_long_name,route_type\n72U,1,72,,3\n72BU,1,72/,,3\n".toByteArray())
+            zip.putNextEntry(ZipEntry("trips.txt"))
+            zip.write("route_id,service_id,trip_id,trip_headsign,direction_id\n72U,S,T1387,VENARIA,0\n72BU,S,T1381,PORTA SUSA,1\n".toByteArray())
+            zip.putNextEntry(ZipEntry("padding.bin"))
+            zip.write(Random(1).nextBytes(20_000)) // below 10 kB the app takes the file for a broken download
+        }
+        val nowSec = System.currentTimeMillis() / 1000L
+        val rome = TimeZone.getTimeZone("Europe/Rome")
+        fun rome(pattern: String) = SimpleDateFormat(pattern, Locale.US).apply { timeZone = rome }.format(Date((nowSec - 60) * 1000L))
+        fun run(id: String) = "tu_$id" to (
+            3 to message {
+                bytes(1, message { text(1, "T$id"); text(2, rome("HH:mm:ss")); text(3, rome("yyyyMMdd")) })
+                bytes(3, message { text(1, id); text(2, id) })
+                number(4, nowSec)
+            }
+            )
+        val repo = newRepository { req ->
+            val url = req.url.toString()
+            when {
+                "vehicle_position.aspx" in url -> okBytes(
+                    req,
+                    vehicleFeed(nowSec, listOf(FakeVehicle("1381", "72", 45.1003, 7.6451), FakeVehicle("1387", "72", 45.1100, 7.6407))),
+                )
+                "trip_update" in url -> okBytes(req, feed(nowSec, listOf(run("1381"), run("1387"))))
+                else -> httpError(req, 404)
+            }
+        }
+        for (focus in listOf("72B", "72")) {
+            val snap = repo.fetchLiveVehicles(
+                includeSecondaryFeeds = true,
+                widgetFastMode = false,
+                focusLine = focus,
+                dataSourceMode = DataSourceMode.AUTO,
+                includeAlerts = false,
+            ).getOrThrow()
+            assertEquals("map of $focus", mapOf("1381" to "72B", "1387" to "72"), snap.allVehicles.associate { it.vehicleId to it.lineCode })
+        }
+        assertEquals("the live overlay starts from these", setOf("72", "72B"), repo.lastGttRawVehicles.map { it.lineCode }.toSet())
     }
 
     @Test
