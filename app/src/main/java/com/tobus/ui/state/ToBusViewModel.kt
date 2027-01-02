@@ -633,6 +633,12 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeFavoriteStop(stopId: String) = alertCoordinator.removeFavoriteStop(stopId)
 
+    /**
+     * What to do once notifications are allowed. Kept here because rotating the phone under the question of Android
+     * rebuilds the activity: the quick alert just asked for was lost (02/01/2027).
+     */
+    internal val pendingNotificationAction = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
+
     fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true, atEnd: Boolean = false) =
         alertCoordinator.toggleFavoriteLine(lineCode, showToast = showToast, atEnd = atEnd)
 

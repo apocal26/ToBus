@@ -365,13 +365,13 @@ private fun ToBusApp(
     var opensPickerOnStops by rememberSaveable { mutableStateOf(false) }
     var pendingSearchedStopMorphId by remember { mutableStateOf<String?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
-    var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
-    var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
+    // Saved, like the pages of the widget setup: rotating the phone closed these two sheets
+    var pendingPinMapPreviewSize by rememberSaveable { mutableStateOf<WidgetPreviewSize?>(null) }
+    var showPinStopWidgetConfigurator by rememberSaveable { mutableStateOf(false) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     var quickAlertRequest by rememberSaveable(stateSaver = QuickAlertRequestSaver) { mutableStateOf<QuickOneShotAlertRequest?>(null) }
     var timetableRequest by rememberSaveable(stateSaver = TimetableRequestSaver) { mutableStateOf<StopLineTimetableRequest?>(null) }
-    val pendingNotificationActionState = remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     var showCrashDiagnosticsDialog by remember { mutableStateOf(false) }
     val unreadCrash by CrashDiagnosticsStore.unreadCrashFlow.collectAsStateWithLifecycle()
@@ -405,7 +405,7 @@ private fun ToBusApp(
     val (ensureNotificationPermissionThen, handleToggleNotifyFavoriteAlerts) =
         rememberNotificationPermissionActions(
             appContext = appContext,
-            pendingNotificationActionState = pendingNotificationActionState,
+            pendingAction = viewModel.pendingNotificationAction,
             onSetNotifyFavoriteLineAlerts = viewModel::setNotifyFavoriteLineAlerts,
             onNotificationPermissionDenied = viewModel::onNotificationPermissionDenied,
         )
