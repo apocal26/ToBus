@@ -39,6 +39,8 @@ import com.tobus.data.model.settings.WidgetStopConfig
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.rowHeadsign
+import com.tobus.data.model.transit.favoriteLinesFirst
+import com.tobus.data.model.transit.isFavoriteLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
@@ -565,6 +567,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         fav = fav,
                         arrivals = filteredArrivals,
                         colorByDirection = settings.colorByDirection,
+                        favoriteLines = prefs.currentFavoriteLines(),
                     ).also { rows ->
                         // Saved, a failed read would come back later as a true "no departures" of that time
                         if (!couldNotRead) {
@@ -801,27 +804,25 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             networkAllowed = false,
         )
 
-        private fun buildGroupedLineRows(
+        internal fun buildGroupedLineRows(
             fav: FavoriteStop,
             arrivals: List<StopArrival>,
             colorByDirection: Boolean,
+            favoriteLines: List<String>,
         ): List<WidgetStopLineRow> {
             if (arrivals.isEmpty()) return emptyList()
             val savedLine = fav.lineCode.trim().uppercase()
             val savedTerminus = fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
 
-            return com.tobus.data.model.transit.boardRows(arrivals)
-                .sortedWith(
-                    compareByDescending<Pair<String, List<StopArrival>>> { (line, _) ->
-                        savedLine.isNotEmpty() && line.equals(savedLine, ignoreCase = true)
-                    }.thenBy { (_, list) -> list.first().arrivalEpochSeconds },
-                )
+            return favoriteLinesFirst(com.tobus.data.model.transit.boardRows(arrivals), favoriteLines)
                 .map { (lineCode, lineList) ->
                     val sorted = lineList.take(3)
-                    val isPrimary = savedLine.isNotEmpty() && lineCode.equals(savedLine, ignoreCase = true)
+                    val isFavorite = isFavoriteLine(lineCode, favoriteLines)
+                    // Terminus and direction saved with the stop are about this line only
+                    val isSavedLine = savedLine.isNotEmpty() && lineCode.equals(savedLine, ignoreCase = true)
                     val headsign = rowHeadsign(sorted)
                         ?.let(::shortTurinPlaceName)
-                        ?: (if (isPrimary) savedTerminus else null)
+                        ?: (if (isSavedLine) savedTerminus else null)
                         ?: sorted
                             .firstOrNull { it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true) }
                             ?.headsign
@@ -831,8 +832,8 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         stopId = fav.stopId,
                         lineCode = lineCode,
                         headsign = com.tobus.data.model.transit.headsignBesideLineBadge(lineCode, headsign),
-                        isPrimaryLine = isPrimary,
-                        useCyanBadge = isPrimary && colorByDirection && fav.directionId == 1,
+                        isPrimaryLine = isFavorite,
+                        useCyanBadge = isFavorite && isSavedLine && colorByDirection && fav.directionId == 1,
                         arrivals = sorted.map {
                             WidgetEtaChip(
                                 arrivalEpochSeconds = it.arrivalEpochSeconds,

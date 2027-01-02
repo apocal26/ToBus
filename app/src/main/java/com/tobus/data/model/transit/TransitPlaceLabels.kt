@@ -63,6 +63,21 @@ fun boardRows(arrivals: List<StopArrival>): List<Pair<String, List<StopArrival>>
     }
     .map { (row, rowArrivals) -> row.first to rowArrivals.sortedBy { it.arrivalEpochSeconds } }
 
+/**
+ * Rows of [boardRows] in the order of the stop widget: the lines the user starred, then the others, each group by next
+ * arrival. The line the stop was starred from no longer counts (02/01/2027): a favourite is a stop, not a stop of a line.
+ */
+fun favoriteLinesFirst(
+    rows: List<Pair<String, List<StopArrival>>>,
+    favoriteLines: Collection<String>,
+): List<Pair<String, List<StopArrival>>> = rows.sortedWith(
+    compareByDescending<Pair<String, List<StopArrival>>> { (line, _) -> isFavoriteLine(line, favoriteLines) }
+        .thenBy { (_, arrivals) -> arrivals.first().arrivalEpochSeconds },
+)
+
+fun isFavoriteLine(line: String, favoriteLines: Collection<String>): Boolean =
+    favoriteLines.any { it.trim().equals(line.trim(), ignoreCase = true) }
+
 /** Short name of both destinations of a live time that may belong to either, for example "Rivalta / Moncalieri". */
 fun eitherDestination(first: String, second: String): String {
     fun town(raw: String) = shortTurinPlaceName(raw.substringBefore(','))

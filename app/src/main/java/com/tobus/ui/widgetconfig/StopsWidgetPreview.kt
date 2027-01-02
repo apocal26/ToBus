@@ -54,6 +54,8 @@ import com.tobus.core.turinClockFormat
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.core.isTurinMetroLine
+import com.tobus.data.model.transit.favoriteLinesFirst
+import com.tobus.data.model.transit.isFavoriteLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.notifications.StopNoticeStore
 import com.tobus.ui.glass.GlassShimmerBox
@@ -81,17 +83,12 @@ internal fun StopsLiveWidgetPreviewCard(
     val switchInt = remember { MutableInteractionSource() }
     val clockFormat = remember { turinClockFormat() }
 
-    val groupedLines = remember(activeFav, uiState.stopWidgetPreviewByStopId) {
+    val groupedLines = remember(activeFav, uiState.stopWidgetPreviewByStopId, uiState.favoriteLines) {
         if (activeFav == null) {
             emptyList()
         } else {
-            val savedLine = activeFav.lineCode.trim().uppercase()
-            com.tobus.data.model.transit.boardRows(uiState.stopWidgetPreviewByStopId[activeFav.stopId].orEmpty())
-                .sortedWith(
-                    compareByDescending<Pair<String, List<StopArrival>>> { (line, _) ->
-                        savedLine.isNotEmpty() && line.equals(savedLine, ignoreCase = true)
-                    }.thenBy { (_, list) -> list.first().arrivalEpochSeconds },
-                )
+            val rows = com.tobus.data.model.transit.boardRows(uiState.stopWidgetPreviewByStopId[activeFav.stopId].orEmpty())
+            favoriteLinesFirst(rows, uiState.favoriteLines)
                 .map { (line, list) -> line to list.take(3) }
         }
     }
@@ -440,18 +437,19 @@ internal fun StopsLiveWidgetPreviewCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     groupedLines.take(4).forEach { (lineCode, arrivals) ->
-                        val isPrimary = savedLine.isNotEmpty() && lineCode.equals(savedLine, ignoreCase = true)
+                        val isPrimary = isFavoriteLine(lineCode, uiState.favoriteLines)
+                        val isSavedLine = savedLine.isNotEmpty() && lineCode.equals(savedLine, ignoreCase = true)
                         val headsign = arrivals
                             .firstOrNull { !com.tobus.data.model.transit.isGenericDirectionLabel(it.headsign) }
                             ?.headsign
                             ?.let(::shortTurinPlaceName)
-                            ?: (if (isPrimary) savedTerminus else null)
+                            ?: (if (isSavedLine) savedTerminus else null)
                             ?: arrivals
                                 .firstOrNull { it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", true) }
                                 ?.headsign
                                 ?.let(::shortTurinPlaceName)
                             ?: ""
-                        val useSecondary = isPrimary && uiState.settings.colorByDirection && activeFav.directionId == 1
+                        val useSecondary = isPrimary && isSavedLine && uiState.settings.colorByDirection && activeFav.directionId == 1
                         val badgeColor = when {
                             isExpressive && useSecondary -> colorScheme.tertiary
                             isExpressive && isPrimary -> colorScheme.primary

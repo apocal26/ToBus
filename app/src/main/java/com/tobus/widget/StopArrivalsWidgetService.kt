@@ -29,6 +29,7 @@ internal data class WidgetStopLineRow(
     val stopId: String,
     val lineCode: String,
     val headsign: String,
+    /** Highlighted and listed first: one of the favourite lines. */
     val isPrimaryLine: Boolean,
     val useCyanBadge: Boolean,
     val arrivals: List<WidgetEtaChip>,
@@ -67,6 +68,7 @@ internal fun StopWidgetCachedSnapshot.nextDepartureGoneAtMillis(nowMillis: Long)
  * passed must go, and an old forecast is no longer "Live" (24/12, stop 1949 offline for 40 minutes:
  * the widget kept saying "● 16 min" for a bus gone 23 minutes before).
  * The 60 seconds of grace are the ones used for the arrivals in the app.
+ * Sorted again, favourite lines first: once its first bus is gone a line may come after the others.
  */
 internal fun StopWidgetCachedSnapshot.rowsStillValid(nowMillis: Long): List<WidgetStopLineRow> {
     val oldestValidSec = nowMillis / 1000L - PASSED_GRACE_SEC
@@ -76,7 +78,9 @@ internal fun StopWidgetCachedSnapshot.rowsStillValid(nowMillis: Long): List<Widg
             .filter { it.arrivalEpochSeconds >= oldestValidSec }
             .map { if (canBeLive) it else it.copy(isRealtime = false) }
         if (upcoming.isEmpty()) null else row.copy(arrivals = upcoming)
-    }
+    }.sortedWith(
+        compareByDescending<WidgetStopLineRow> { it.isPrimaryLine }.thenBy { it.arrivals.first().arrivalEpochSeconds },
+    )
 }
 
 /**
