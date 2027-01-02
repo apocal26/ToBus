@@ -81,8 +81,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tobus.ui.map.AppDestination
 import com.tobus.app.GlassNavigationRail
 import com.tobus.app.LinePickerHost
+import com.tobus.app.PendingArrivalAlertDeepLink
 import com.tobus.app.ToBusAppOverlays
 import com.tobus.app.ToBusCrashDiagnosticsEffects
+import com.tobus.app.ToBusDeepLinkEffects
 import com.tobus.app.ToBusMapToastSlot
 import com.tobus.app.ToBusOnboardingHost
 import com.tobus.app.ToBusPostCrashHost
@@ -162,16 +164,6 @@ import com.tobus.core.EXTRA_OPEN_STOP_ID
 import com.tobus.core.EXTRA_OPEN_WIDGET_LINE
 import com.tobus.ui.update.LocalUpdateProgress
 import org.maplibre.android.MapLibre
-
-private data class PendingArrivalAlertDeepLink(
-    val lineCode: String,
-    val stopId: String,
-    val stopCode: String,
-    val stopName: String,
-    val lat: Double,
-    val lon: Double,
-    val directionId: Int,
-)
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenStopId = mutableStateOf<String?>(null)
@@ -430,75 +422,32 @@ private fun ToBusApp(
         }
     }
 
-    LaunchedEffect(pendingOpenStopSeq) {
-        if (pendingOpenStopSeq <= 0L) return@LaunchedEffect
-        val targetStopId = pendingOpenStopId ?: return@LaunchedEffect
-        currentTab = AppDestination.MAP
-        showOnboarding = false
-        showLinePicker = false
-        pendingPinMapPreviewSize = null
-        showPinStopWidgetConfigurator = false
-        showArrivalAlertsScreen = false
-        viewModel.openFavoriteStopById(targetStopId)
-        onConsumedOpenStopId()
-    }
-
-    LaunchedEffect(pendingOpenAlertsSeq) {
-        if (pendingOpenAlertsSeq <= 0L) return@LaunchedEffect
-        currentTab = AppDestination.MAP
-        showOnboarding = false
-        showLinePicker = false
-        pendingPinMapPreviewSize = null
-        showPinStopWidgetConfigurator = false
-        showArrivalAlertsScreen = false
-        val line = pendingOpenAlertsLine?.trim().orEmpty()
-        if (line.isNotEmpty() && !line.equals(uiState.settings.selectedLine, ignoreCase = true)) {
-            viewModel.selectLine(line)
-        }
-        if (!uiState.settings.showServiceAlerts) {
-            viewModel.setShowServiceAlerts(true)
-        }
-        openAlertsRequestSeq += 1L
-        onConsumedOpenAlerts()
-    }
-
-    LaunchedEffect(pendingOpenWidgetLineSeq) {
-        if (pendingOpenWidgetLineSeq <= 0L) return@LaunchedEffect
-        val targetLine = pendingOpenWidgetLine?.trim()?.uppercase().orEmpty()
-        if (targetLine.isNotEmpty()) {
+    ToBusDeepLinkEffects(
+        viewModel = viewModel,
+        pendingOpenStopSeq = pendingOpenStopSeq,
+        readPendingOpenStopId = { pendingOpenStopId },
+        onConsumedOpenStopId = onConsumedOpenStopId,
+        pendingOpenAlertsSeq = pendingOpenAlertsSeq,
+        readPendingOpenAlertsLine = { pendingOpenAlertsLine },
+        readSelectedLine = { uiState.settings.selectedLine },
+        readShowServiceAlerts = { uiState.settings.showServiceAlerts },
+        onRequestOpenAlertsDialog = { openAlertsRequestSeq += 1L },
+        onConsumedOpenAlerts = onConsumedOpenAlerts,
+        pendingOpenWidgetLineSeq = pendingOpenWidgetLineSeq,
+        readPendingOpenWidgetLine = { pendingOpenWidgetLine },
+        onConsumedOpenWidgetLine = onConsumedOpenWidgetLine,
+        pendingArrivalAlertSeq = pendingArrivalAlertSeq,
+        readPendingArrivalAlertTarget = { pendingArrivalAlertTarget },
+        onConsumedArrivalAlertTarget = onConsumedArrivalAlertTarget,
+        onResetOverlaysToMap = {
             currentTab = AppDestination.MAP
             showOnboarding = false
             showLinePicker = false
             pendingPinMapPreviewSize = null
             showPinStopWidgetConfigurator = false
             showArrivalAlertsScreen = false
-            viewModel.selectLine(targetLine)
-        }
-        onConsumedOpenWidgetLine()
-    }
-
-    LaunchedEffect(pendingArrivalAlertSeq) {
-        if (pendingArrivalAlertSeq <= 0L) return@LaunchedEffect
-        val target = pendingArrivalAlertTarget
-        if (target != null) {
-            currentTab = AppDestination.MAP
-            showOnboarding = false
-            showLinePicker = false
-            pendingPinMapPreviewSize = null
-            showPinStopWidgetConfigurator = false
-            showArrivalAlertsScreen = false
-            viewModel.openStopArrivalAlertTarget(
-                lineCode = target.lineCode,
-                stopId = target.stopId,
-                stopCode = target.stopCode,
-                stopName = target.stopName,
-                lat = target.lat,
-                lon = target.lon,
-                directionId = target.directionId,
-            )
-        }
-        onConsumedArrivalAlertTarget()
-    }
+        },
+    )
 
     // Energy efficiency: stop polling, clocks & animations automatically when app goes to background
     DisposableEffect(lifecycleOwner) {
