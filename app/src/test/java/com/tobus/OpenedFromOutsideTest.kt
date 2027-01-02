@@ -133,7 +133,8 @@ class OpenedFromOutsideTest {
         used(line = "15")
         open { putExtra("extra_open_stop_id", "1142") }
         assertEquals("1142", state.selectedStop?.stopId)
-        assertEquals("the line of the favourite", "4", state.settings.selectedLine)
+        // Until 02/01/2027 it went to the line saved with the favourite: a favourite is a stop, the line being looked at stays
+        assertEquals("15", state.settings.selectedLine)
     }
 
     @Test

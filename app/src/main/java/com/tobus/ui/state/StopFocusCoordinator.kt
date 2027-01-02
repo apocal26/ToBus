@@ -545,13 +545,30 @@ internal class StopFocusCoordinator(
         openFavoriteStop(fav)
     }
 
+    /**
+     * A favourite is a stop, not a stop of a line: the line being looked at stays, like for a stop opened from the search.
+     * The line saved with it only serves when none has been chosen yet.
+     */
     fun openFavoriteStop(fav: FavoriteStop) {
+        val settings = uiState.value.settings
+        if (!settings.hasSelectedLine && fav.lineCode.isNotBlank()) onSelectLine(fav.lineCode)
+        val stop = fav.toTransitStop()
+        // The saved direction is that of the saved line: on the one being looked at the stop may be on the other side
+        val direction = GttRealtimeRepository.resolveStopDirectionOnLinePatterns(stop, uiState.value.routePatterns)
+        showStop(stop.copy(directionId = direction ?: 0))
+    }
+
+    /** From an arrival alert, which is about one line: that line is shown. */
+    fun openStopOnItsLine(fav: FavoriteStop) {
         val currentLine = uiState.value.settings.selectedLine
         val needsLineSwitch = fav.lineCode.isNotBlank() && !currentLine.equals(fav.lineCode, ignoreCase = true)
         if (needsLineSwitch) {
             onSelectLine(fav.lineCode)
         }
-        val stop = fav.toTransitStop()
+        showStop(fav.toTransitStop())
+    }
+
+    private fun showStop(stop: TransitStop) {
         val flyId = nextCameraFlyId()
         val targetCam = CameraState(
             centerLat = stop.lat,

@@ -1,6 +1,7 @@
 // Recent searches strip, favorite stops horizontal carousel, section header row, and empty/recovery state for the Stops tab.
 package com.tobus.ui.stopsearch
 
+import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.core.haversineMeters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +58,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
-import com.tobus.data.model.fleet.GttFleetAnalyzer
 import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
@@ -278,15 +278,12 @@ private fun FavoriteStopGlassCard(
         }
     }
     val displayName = remember(fav.name) { shortTurinPlaceName(fav.name) }
-    val shortDir = remember(fav.terminusName) {
-        fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
-    }
     val removeCd = tr("Rimuovi $displayName dai preferiti", "Remove $displayName from favorites")
 
     Column(
         modifier = Modifier
             .width(cardWidth)
-            .heightIn(min = 82.dp)
+            .heightIn(min = 64.dp)
             .clickable(
                 interactionSource = null,
                 indication = pressSquish(PressScale.TILE),
@@ -299,7 +296,7 @@ private fun FavoriteStopGlassCard(
                 isExpressive = styleCache.isExpressive,
                 topSheenAlpha = 0.10f,
             )
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
             .testTag("favorite_stop_search_row_${fav.stopId}"),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -360,34 +357,6 @@ private fun FavoriteStopGlassCard(
                     .semantics { contentDescription = removeCd }
                     .testTag("favorite_stop_remove_${fav.stopId}"),
             )
-        }
-
-        if (shortDir != null || fav.lineCode.isNotBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (fav.lineCode.isNotBlank()) {
-                    StopLineChipBadge(
-                        chip = StopLineChipData(fav.lineCode, StopLineChipTier.FAVORITE),
-                        compact = true,
-                        styleCache = styleCache,
-                    )
-                }
-                if (shortDir != null) {
-                    Text(
-                        text = "→ $shortDir",
-                        style = styleCache.bodySmallStyle,
-                        color = styleCache.textSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
         }
     }
 }

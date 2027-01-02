@@ -1,5 +1,6 @@
 package com.tobus.ui.map
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -58,7 +59,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -527,7 +527,7 @@ internal fun MapScreenTopBar(
                 val favPrimary = ToBusThemeTokens.primaryAccent
                 val isSelectedFav = uiState.selectedStop?.stopId.equals(fav.stopId, ignoreCase = true)
                 val favInteraction = remember { MutableInteractionSource() }
-                val favLabel = remember(fav.name) { shortTurinPlaceName(fav.name) }
+                val favLabel = remember(uiState.favoriteStops, fav.stopId) { favoriteStopChipLabel(fav, uiState.favoriteStops) }
                 val favShape = if (isExpressiveChips) {
                     val expressiveFavCorner by animateDpAsState(
                         targetValue = if (isSelectedFav) 11.dp else 20.dp,
@@ -639,28 +639,6 @@ internal fun MapScreenTopBar(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 128.dp),
                             )
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        color = if (isExpressiveChips) {
-                                            if (isSelectedFav) chipColorScheme.onPrimary.copy(alpha = 0.22f) else chipColorScheme.secondaryContainer
-                                        } else {
-                                            favPrimary.copy(alpha = 0.20f)
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                            ) {
-                                Text(
-                                    text = lineDisplayName(fav.lineCode),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isExpressiveChips) {
-                                        if (isSelectedFav) chipColorScheme.onPrimary else chipColorScheme.onSecondaryContainer
-                                    } else {
-                                        favPrimary
-                                    },
-                                )
-                            }
                         }
                     }
                 }
@@ -1048,4 +1026,11 @@ private fun MapHintBanner(isTram: Boolean, isLightBasemap: Boolean, onDismiss: (
             }
         }
     }
+}
+
+/** The name alone; with the number on the pole when two favourites share it, as the two sides of a street do. */
+internal fun favoriteStopChipLabel(fav: FavoriteStop, favorites: List<FavoriteStop>): String {
+    val name = shortTurinPlaceName(fav.name)
+    val isShared = favorites.any { it.stopId != fav.stopId && shortTurinPlaceName(it.name).equals(name, ignoreCase = true) }
+    return if (isShared) "$name ${fav.displayCode}" else name
 }

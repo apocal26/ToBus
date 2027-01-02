@@ -44,7 +44,7 @@ class AlertNotificationsCoordinatorLocaleTest {
             uiState = uiState,
             widgetCoordinator = widgetCoord,
             syncLinePickerState = {},
-            openFavoriteStop = { opened += it },
+            openStopOnItsLine = { opened += it },
         )
         try {
             AppLocale.setTestLocaleOverride(false)

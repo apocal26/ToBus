@@ -1,5 +1,7 @@
 package com.tobus.ui.arrivalalerts
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -30,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.tobus.data.arrivals.GttStopArrivalsMatching
+import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.core.lineDisplayName
 import com.tobus.core.tr
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
@@ -140,6 +142,9 @@ internal fun StopArrivalAlertEditorSheet(
     }
     var selectedTerminus by rememberSaveable(initialRule, stateSaver = TerminusSaver) { mutableStateOf(initialRule?.terminusName) }
 
+    // The chosen favourite has no line of its own: kept while a line is picked, then checked against the path of that line
+    var isFavoriteToPlace by rememberSaveable(initialRule) { mutableStateOf(false) }
+
     var lineSearchQuery by rememberSaveable { mutableStateOf("") }
     var isLineListExpanded by rememberSaveable(initialRule) { mutableStateOf(initialRule == null) }
     var stopSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -205,6 +210,25 @@ internal fun StopArrivalAlertEditorSheet(
                 selectedTerminus = patterns.firstOrNull { it.directionId == selectedDirectionId }?.terminusName()
             }
         }
+    }
+
+    LaunchedEffect(loadedPatterns, selectedStop?.stopId, isFavoriteToPlace) {
+        val stop = selectedStop
+        if (!isFavoriteToPlace || stop == null || isLoadingPatterns || loadedPatterns.isEmpty()) return@LaunchedEffect
+        val calls = loadedPatterns.filter { pattern -> pattern.stops.any { GttStopArrivalsMatching.isSamePole(it, stop) } }
+        val match = calls.firstOrNull { it.directionId == selectedDirectionId } ?: calls.firstOrNull()
+        if (match != null) {
+            selectedDirectionId = match.directionId
+            selectedTerminus = match.terminusName()
+            selectedStop = stop.copy(directionId = match.directionId)
+        } else {
+            validationError = tr(
+                "La linea ${lineDisplayName(selectedLine)} non passa da ${shortTurinPlaceName(stop.name)}",
+                "Line ${lineDisplayName(selectedLine)} does not call at ${shortTurinPlaceName(stop.name)}",
+            )
+            selectedStop = null
+        }
+        isFavoriteToPlace = false
     }
 
     val directionOptions = remember(loadedPatterns) {
@@ -321,12 +345,14 @@ internal fun StopArrivalAlertEditorSheet(
                             primaryAccent = primaryAccent,
                             primaryRimBrush = primaryRimBrush,
                             onSelectFavoriteStop = { fav ->
-                                selectedLine = fav.lineCode
+                                // A stop starred from the search has no line: the one already chosen stays, or it is asked for
+                                if (fav.lineCode.isNotBlank()) selectedLine = fav.lineCode
+                                isFavoriteToPlace = fav.lineCode.isBlank()
                                 selectedDirectionId = fav.directionId
                                 selectedTerminus = fav.terminusName
                                 selectedStop = fav.toTransitStop()
                                 isStopListReopened = false
-                                isLineListExpanded = false
+                                isLineListExpanded = selectedLine.isBlank()
                                 validationError = null
                             },
                         )
@@ -364,7 +390,7 @@ internal fun StopArrivalAlertEditorSheet(
                             onSelectLine = { lineCode ->
                                 if (!selectedLine.equals(lineCode, ignoreCase = true)) {
                                     selectedLine = lineCode
-                                    selectedStop = null
+                                    if (!isFavoriteToPlace) selectedStop = null
                                     selectedTerminus = null
                                     stopSearchQuery = ""
                                 }

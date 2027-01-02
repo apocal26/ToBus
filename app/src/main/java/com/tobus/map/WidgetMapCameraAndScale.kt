@@ -1,5 +1,6 @@
 package com.tobus.map
 
+import kotlin.math.pow
 import com.tobus.data.preferences.getLastKnownUserLocation
 import com.tobus.core.haversineMeters
 import android.Manifest
@@ -25,7 +26,6 @@ import kotlin.math.hypot
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -169,6 +169,23 @@ object WidgetMapCameraAndScale {
         if (!fav.lineCode.equals(lineCode, ignoreCase = true)) return@map fav
         val direction = GttStopArrivalsMatching.resolveStopDirectionOnLinePatterns(fav.toTransitStop(), patterns)
         if (direction == null || direction == fav.directionId) fav else fav.copy(directionId = direction)
+    }
+
+    /**
+     * [favoriteStops] with those [lineCode] calls at marked as its own, whatever line was being looked at when they were starred:
+     * one saved from the search has none, and never appeared on a map. Only the same pole counts, never one nearby.
+     */
+    fun markedOnLine(favoriteStops: List<FavoriteStop>, lineCode: String, patterns: List<RoutePattern>): List<FavoriteStop> {
+        val line = lineCode.trim()
+        if (line.isEmpty()) return favoriteStops
+        val marked = favoriteStops.map { fav ->
+            val stop = fav.toTransitStop()
+            val isOnLine = patterns.any { pattern -> pattern.stops.any { GttStopArrivalsMatching.isSamePole(it, stop) } }
+            if (fav.lineCode.equals(line, ignoreCase = true) || !isOnLine) fav
+            // The destination is that of the line it was saved with
+            else fav.copy(lineCode = line, terminusName = null)
+        }
+        return withDirectionOnLine(marked, line, patterns)
     }
 
     /**

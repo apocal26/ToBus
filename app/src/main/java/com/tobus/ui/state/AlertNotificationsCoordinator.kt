@@ -66,7 +66,7 @@ internal class AlertNotificationsCoordinator(
     private val uiState: MutableStateFlow<ToBusUiState>,
     private val widgetCoordinator: WidgetPreviewCoordinator,
     private val syncLinePickerState: () -> Unit,
-    private val openFavoriteStop: (FavoriteStop) -> Unit,
+    private val openStopOnItsLine: (FavoriteStop) -> Unit,
 ) {
     private val alertMentionRegexCache = ConcurrentHashMap<String, Regex>()
 
@@ -863,6 +863,6 @@ internal class AlertNotificationsCoordinator(
             directionId = directionId,
             terminusName = null,
         )
-        openFavoriteStop(fav)
+        openStopOnItsLine(fav)
     }
 }

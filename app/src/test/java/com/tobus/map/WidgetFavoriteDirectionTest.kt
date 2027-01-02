@@ -41,4 +41,15 @@ class WidgetFavoriteDirectionTest {
         val saved = favorite("21", "9", 0)
         assertSame(saved, WidgetMapCameraAndScale.withDirectionOnLine(listOf(saved), "9", emptyList()).single())
     }
+
+    @Test
+    fun `a stop belongs to every line that calls there, whatever line it was starred from`() {
+        val fromSearch = favorite("21", "", 0)
+        val fromLine4 = favorite("20", "4", 0)
+        val elsewhere = favorite("99", "4", 0)
+        val marked = WidgetMapCameraAndScale.markedOnLine(listOf(fromSearch, fromLine4, elsewhere), "9", paths)
+        assertEquals(listOf("9", "9", "4"), marked.map { it.lineCode })
+        assertEquals(listOf(1, 1), marked.take(2).map { it.directionId })
+        assertSame(elsewhere, marked.last())
+    }
 }

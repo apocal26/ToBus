@@ -1,5 +1,6 @@
 package com.tobus.ui.arrivalalerts
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
@@ -29,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +83,8 @@ internal fun AlertEditorFavoriteStopsStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         nonMetroFavoriteStops.forEach { fav ->
-            val isChosen = selectedStop?.stopId.equals(fav.stopId, ignoreCase = true) &&
-                selectedLine.equals(fav.lineCode, ignoreCase = true)
-            val favInt = remember(fav.stopId, fav.lineCode) { MutableInteractionSource() }
+            val isChosen = selectedStop?.stopId.equals(fav.stopId, ignoreCase = true)
+            val favInt = remember(fav.stopId) { MutableInteractionSource() }
             val favBg by animateColorAsState(
                 targetValue = if (isExpressive) {
                     if (isChosen) cs.primaryContainer else cs.surfaceContainerLowest
@@ -139,7 +138,7 @@ internal fun AlertEditorFavoriteStopsStrip(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "L.${lineDisplayName(fav.lineCode)} · ${shortTurinPlaceName(fav.name)}",
+                        text = shortTurinPlaceName(fav.name),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
                         maxLines = 1,

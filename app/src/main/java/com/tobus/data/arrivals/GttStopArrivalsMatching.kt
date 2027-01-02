@@ -188,7 +188,7 @@ internal object GttStopArrivalsMatching {
     }
 
     /** The GTFS stop_id reuses the numbers of the public codes of other stops: never compare one with the other. */
-    private fun isSamePole(a: TransitStop, b: TransitStop): Boolean {
+    internal fun isSamePole(a: TransitStop, b: TransitStop): Boolean {
         val codeA = a.stopCode.trim().substringAfterLast(":")
         val codeB = b.stopCode.trim().substringAfterLast(":")
         if (codeA.isNotEmpty() && codeB.isNotEmpty()) return codeA.equals(codeB, ignoreCase = true)

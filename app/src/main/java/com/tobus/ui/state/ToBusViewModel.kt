@@ -218,7 +218,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         uiState = _uiState,
         widgetCoordinator = widgetCoordinator,
         syncLinePickerState = ::syncLinePickerState,
-        openFavoriteStop = stopFocusCoordinator::openFavoriteStop,
+        openStopOnItsLine = stopFocusCoordinator::openStopOnItsLine,
     )
 
     init {

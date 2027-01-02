@@ -102,7 +102,7 @@ object TransitMapBitmapRenderer {
             directionFilter = effectiveDirection,
         )
 
-        val placedFavorites = WidgetMapCameraAndScale.withDirectionOnLine(favoriteStops, settings.selectedLine, routePatterns)
+        val placedFavorites = WidgetMapCameraAndScale.markedOnLine(favoriteStops, settings.selectedLine, routePatterns)
         val anchorFavoriteStop = if (effectiveCameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
             WidgetMapCameraAndScale.resolveAnchorFavoriteStop(
                 lineCode = settings.selectedLine,

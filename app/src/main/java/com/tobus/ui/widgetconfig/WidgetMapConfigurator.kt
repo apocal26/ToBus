@@ -1,5 +1,8 @@
 package com.tobus.ui.widgetconfig
 
+import com.tobus.data.model.settings.AppVisualStyle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -43,11 +46,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
 import com.tobus.core.runSuspendCatching
 import com.tobus.core.tr
-import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.data.model.settings.RouteColorPalette
 import com.tobus.data.model.settings.UserWidgetSettings
 import com.tobus.data.model.settings.WidgetCameraMode
@@ -595,6 +595,9 @@ fun WidgetMapConfigStep(
     val prefs = remember(appContext) { ToBusPreferences.getInstance(appContext) }
     var patterns by remember(cleanLine) { mutableStateOf<List<RoutePattern>>(emptyList()) }
     var isLoadingPatterns by remember(cleanLine) { mutableStateOf(cleanLine.isNotEmpty()) }
+    val favoritesOnLine = remember(favoriteStops, cleanLine, patterns) {
+        WidgetMapCameraAndScale.markedOnLine(favoriteStops, cleanLine, patterns)
+    }
     var lineVehicles by remember(cleanLine) {
         val snap = repo.getLastCachedSnapshot()
         val initial = if (cleanLine.isEmpty()) {
@@ -861,7 +864,7 @@ fun WidgetMapConfigStep(
                 cleanLine = cleanLine,
                 selectableModes = selectableModes,
                 cameraMode = cameraMode,
-                favoriteStops = favoriteStops,
+                favoriteStops = favoritesOnLine,
                 anchorStopId = anchorStopId,
                 framingRadius = framingRadius,
                 directionFilter = directionFilter,

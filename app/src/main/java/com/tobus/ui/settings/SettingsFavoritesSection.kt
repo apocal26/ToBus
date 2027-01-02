@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +38,6 @@ import com.tobus.core.isTurinTramLine
 import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.AccentIconBadge
-import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LiquidGlassBrushes
@@ -246,29 +244,11 @@ internal fun LineFavoritesSettingsSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val favAccent = if (settings.colorByDirection && fav.directionId == 1) {
-                                    Color(settings.routeColorPalette.secondaryArgb)
-                                } else {
-                                    Color(settings.routeColorPalette.primaryArgb)
-                                }
-                                val favTerminus = fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = tr("Linea ${lineDisplayName(fav.lineCode)}", "Line ${lineDisplayName(fav.lineCode)}"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSubtitle,
-                                    )
-                                    if (favTerminus != null) {
-                                        DirectionColorBadge(
-                                            label = favTerminus,
-                                            accent = favAccent,
-                                            prefix = "→",
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = tr("Fermata ${fav.displayCode}", "Stop ${fav.displayCode}"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSubtitle,
+                                )
                             }
                             GlassCircleIconButton(
                                 icon = Icons.Rounded.Close,
