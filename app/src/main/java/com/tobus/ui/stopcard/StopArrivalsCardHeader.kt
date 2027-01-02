@@ -1,6 +1,7 @@
 // Header bar, inline Maps pill, ghost action buttons, and expanded touch-target hit-testing for the stop arrivals inspector card.
 package com.tobus.ui.stopcard
 
+import com.tobus.ui.stopsearch.StopSearchGrouping
 import com.tobus.ui.glass.StopHeaderGhostActionButton
 
 import android.view.View
@@ -67,6 +68,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -107,6 +110,7 @@ internal fun StopArrivalsCardHeader(
     stopKey: String,
     displayStopName: String,
     displayCode: String,
+    metersAway: Int?,
     shortTerminus: String?,
     isServedBothWays: Boolean,
     badgeAccent: Color,
@@ -174,101 +178,18 @@ internal fun StopArrivalsCardHeader(
         Spacer(modifier = Modifier.width(8.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 8.dp else 7.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            // Line 1: Stop name (up to 2 lines for long Turin stop names) + compact utility actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = displayStopName,
-                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp),
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("selected_stop_title"),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                val actionHeight = 28.dp
-                val actionDiscSize = 28.dp
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 4.dp else 2.dp),
-                ) {
-                    StopHeaderGhostActionButton(
-                        icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
-                        contentDescription = if (isFavorite) {
-                            tr("Rimuovi fermata dai preferiti", "Remove stop from favorites")
-                        } else {
-                            tr("Salva fermata nei preferiti", "Save stop to favorites")
-                        },
-                        tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
-                        iconSize = 17.dp,
-                        buttonWidth = 34.dp,
-                        buttonHeight = actionHeight,
-                        discSize = actionDiscSize,
-                        activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
-                        iconScaleProvider = { favIconBounceScale.value },
-                        hapticKind = if (!playHeaderButtonHaptics) {
-                            null
-                        } else if (isFavorite) {
-                            LightHapticKind.TOGGLE_OFF
-                        } else {
-                            LightHapticKind.FAVORITE_ADD
-                        },
-                        onClick = onToggleFavorite,
-                        modifier = Modifier
-                            .onGloballyPositioned { coords ->
-                                expandedTouchTargets?.favoriteRect = coords.boundsInRoot()
-                            }
-                            .testTag("favorite_stop_button"),
-                    )
-                    StopHeaderGhostActionButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = tr("Aggiorna arrivi", "Refresh arrivals"),
-                        tint = if (isLoading) {
-                            if (isExpressiveHeader) headerColorScheme.primary else badgeAccent
-                        } else {
-                            TextSubtitle.copy(alpha = 0.78f)
-                        },
-                        iconSize = 17.dp,
-                        buttonWidth = 34.dp,
-                        buttonHeight = actionHeight,
-                        discSize = actionDiscSize,
-                        spinning = isLoading,
-                        hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
-                        onClick = onRefresh,
-                        modifier = Modifier
-                            .onGloballyPositioned { coords ->
-                                expandedTouchTargets?.refreshRect = coords.boundsInRoot()
-                            }
-                            .testTag("refresh_stop_arrivals_button"),
-                    )
-                    if (!LocalClosesFromHandle.current) {
-                        StopHeaderGhostActionButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close),
-                            tint = TextSubtitle.copy(alpha = 0.88f),
-                            iconSize = 15.dp,
-                            buttonWidth = 34.dp,
-                            buttonHeight = actionHeight,
-                            discSize = actionDiscSize,
-                            showSubtleBackdrop = true,
-                            hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SHEET_CLOSE else null,
-                            onClick = onClose,
-                            modifier = Modifier
-                                .onGloballyPositioned { coords ->
-                                    expandedTouchTargets?.closeRect = coords.boundsInRoot()
-                                }
-                                .testTag("close_stop_card_button"),
-                        )
-                    }
-                }
-            }
-
+            // The buttons are beside both lines, not in the first: with them there it was as tall as they are, and the name and the code
+            // under it drifted apart (02/01/2027)
+            Text(
+                text = displayStopName,
+                style = MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp),
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("selected_stop_title"),
+            )
             // Line 2: Stop code + direction badge + compact inline Maps pill aligned cleanly on the same centerline
             Row(
                 modifier = Modifier
@@ -277,14 +198,20 @@ internal fun StopArrivalsCardHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val hasDirectionBadge = shortTerminus != null || isServedBothWays
+                val distance = metersAway?.let(StopSearchGrouping::formatDistanceMeters)
+                val asTheCrowFlies = distance?.let { tr("$it in linea d'aria", "$it as the crow flies") }
                 Text(
-                    text = "#$displayCode",
+                    text = listOfNotNull("#$displayCode", if (hasDirectionBadge) distance else asTheCrowFlies).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtitle,
                     maxLines = 1,
-                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .semantics { if (asTheCrowFlies != null) contentDescription = "#$displayCode, $asTheCrowFlies" },
                 )
-                if (shortTerminus != null || isServedBothWays) {
+                if (hasDirectionBadge) {
                     DirectionColorBadge(
                         label = if (isServedBothWays) tr("2 direzioni", "2 directions") else shortTerminus.orEmpty(),
                         accent = badgeAccent,
@@ -302,6 +229,82 @@ internal fun StopArrivalsCardHeader(
                             .testTag("open_stop_in_maps_button"),
                     )
                 }
+            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        val actionHeight = 28.dp
+        val actionDiscSize = 28.dp
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 4.dp else 2.dp),
+        ) {
+            StopHeaderGhostActionButton(
+                icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
+                contentDescription = if (isFavorite) {
+                    tr("Rimuovi fermata dai preferiti", "Remove stop from favorites")
+                } else {
+                    tr("Salva fermata nei preferiti", "Save stop to favorites")
+                },
+                tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
+                iconSize = 17.dp,
+                buttonWidth = 34.dp,
+                buttonHeight = actionHeight,
+                discSize = actionDiscSize,
+                activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
+                iconScaleProvider = { favIconBounceScale.value },
+                hapticKind = if (!playHeaderButtonHaptics) {
+                    null
+                } else if (isFavorite) {
+                    LightHapticKind.TOGGLE_OFF
+                } else {
+                    LightHapticKind.FAVORITE_ADD
+                },
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .onGloballyPositioned { coords ->
+                        expandedTouchTargets?.favoriteRect = coords.boundsInRoot()
+                    }
+                    .testTag("favorite_stop_button"),
+            )
+            StopHeaderGhostActionButton(
+                icon = Icons.Rounded.Refresh,
+                contentDescription = tr("Aggiorna arrivi", "Refresh arrivals"),
+                tint = if (isLoading) {
+                    if (isExpressiveHeader) headerColorScheme.primary else badgeAccent
+                } else {
+                    TextSubtitle.copy(alpha = 0.78f)
+                },
+                iconSize = 17.dp,
+                buttonWidth = 34.dp,
+                buttonHeight = actionHeight,
+                discSize = actionDiscSize,
+                spinning = isLoading,
+                hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
+                onClick = onRefresh,
+                modifier = Modifier
+                    .onGloballyPositioned { coords ->
+                        expandedTouchTargets?.refreshRect = coords.boundsInRoot()
+                    }
+                    .testTag("refresh_stop_arrivals_button"),
+            )
+            if (!LocalClosesFromHandle.current) {
+                StopHeaderGhostActionButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.cd_close),
+                    tint = TextSubtitle.copy(alpha = 0.88f),
+                    iconSize = 15.dp,
+                    buttonWidth = 34.dp,
+                    buttonHeight = actionHeight,
+                    discSize = actionDiscSize,
+                    showSubtleBackdrop = true,
+                    hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SHEET_CLOSE else null,
+                    onClick = onClose,
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            expandedTouchTargets?.closeRect = coords.boundsInRoot()
+                        }
+                        .testTag("close_stop_card_button"),
+                )
             }
         }
     }

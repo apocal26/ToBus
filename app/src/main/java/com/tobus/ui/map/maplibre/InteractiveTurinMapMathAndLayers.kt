@@ -774,41 +774,14 @@ internal fun MapLayerAndBusMotionEffects(
         }
     }
 
-    // Subtle pulsing GPS halo ONLY while GPS is enabled, app is in foreground, and not in reduced motion
-    LaunchedEffect(activeStyle, styleReadyTick, userLocation != null, isForegroundActive, isReducedMotion) {
-        val style = activeStyle ?: return@LaunchedEffect
-        if (userLocation == null || !isForegroundActive || !isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
-        val pulseLayer = runCatching {
-            style.getLayerAs<CircleLayer>(MapLibreTransitIds.USER_PULSE_LAYER)
-        }.getOrNull() ?: return@LaunchedEffect
-        if (isReducedMotion) {
-            if (isMapAlive() && style.isFullyLoaded) {
-                runCatching {
-                    pulseLayer.setProperties(
-                        PropertyFactory.circleRadius(14f),
-                        PropertyFactory.circleOpacity(0.22f),
-                    )
-                }
-            }
-            return@LaunchedEffect
-        }
-        // Drive GPS halo at a steady ~24Hz coroutine cadence without waking Compose Choreographer at 120Hz
-        val periodMs = 1_900L
-        val startMs = SystemClock.uptimeMillis()
-        while (isActive && isMapAlive() && style.isFullyLoaded) {
-            val linear = ((SystemClock.uptimeMillis() - startMs) % periodMs).toFloat() / periodMs.toFloat()
-            val eased = LinearOutSlowInEasing.transform(linear)
-            val radius = 10f + eased * 16f
-            val alpha = ((1f - eased) * 0.34f).coerceIn(0f, 0.34f)
-            runCatching {
-                pulseLayer.setProperties(
-                    PropertyFactory.circleRadius(radius),
-                    PropertyFactory.circleOpacity(alpha),
-                )
-            }
-            delay(42L)
-        }
-    }
+    UserHaloAndHeading(
+        style = activeStyle,
+        styleReadyTick = styleReadyTick,
+        userLocation = userLocation,
+        isForegroundActive = isForegroundActive,
+        isReducedMotion = isReducedMotion,
+        isMapAlive = isMapAlive,
+    )
 
     MapTapRippleEffect(
         activeStyle = activeStyle,

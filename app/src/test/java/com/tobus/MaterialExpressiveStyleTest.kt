@@ -1228,28 +1228,27 @@ class MaterialExpressiveStyleTest {
             "[$visualStyle] Stop maps pill height should have no hidden vertical bloat (<= 26dp), got $stopMapsHeight",
             stopMapsHeight <= 26f,
         )
-        val stopRow1ToRow2Gap = stopMeta.top.value - stopClose.bottom.value
-        val expectedGapRange = if (visualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) 6f..12f else 4f..10f
+        // The user, 02/01/2027: "that strange vertical space, not aligned". The name and the code under it are one block.
+        val stopRow1ToRow2Gap = stopMeta.top.value - stopTitle.bottom.value
         assertTrue(
-            "[$visualStyle] Stop Line 1 to Line 2 gap should breathe cleanly ($expectedGapRange dp), got $stopRow1ToRow2Gap",
-            stopRow1ToRow2Gap in expectedGapRange,
+            "[$visualStyle] Stop name and its code should stay together (1..6 dp), got $stopRow1ToRow2Gap",
+            stopRow1ToRow2Gap in 1f..6f,
         )
-        val stopTotalHeaderHeight = stopMeta.bottom.value - stopClose.top.value
+        val stopTotalHeaderHeight = stopMeta.bottom.value - stopTitle.top.value
         assertTrue(
-            "[$visualStyle] Stop total header height should stay compact (<= 66dp), got $stopTotalHeaderHeight",
-            stopTotalHeaderHeight <= 66f,
+            "[$visualStyle] Stop total header height should stay compact (<= 52dp), got $stopTotalHeaderHeight",
+            stopTotalHeaderHeight <= 52f,
         )
         val stopIconCenterY = (stopIcon.top.value + stopIcon.bottom.value) / 2f
-        val stopHeaderCenterY = (stopClose.top.value + stopMeta.bottom.value) / 2f
+        val stopHeaderCenterY = (stopTitle.top.value + stopMeta.bottom.value) / 2f
         assertTrue(
             "[$visualStyle] Stop icon center ($stopIconCenterY) should align with header center ($stopHeaderCenterY)",
             kotlin.math.abs(stopIconCenterY - stopHeaderCenterY) <= 4f,
         )
-        val stopTitleCenterY = (stopTitle.top.value + stopTitle.bottom.value) / 2f
         val stopCloseCenterY = (stopClose.top.value + stopClose.bottom.value) / 2f
         assertTrue(
-            "[$visualStyle] Stop title center ($stopTitleCenterY) should align with close button ($stopCloseCenterY)",
-            kotlin.math.abs(stopTitleCenterY - stopCloseCenterY) <= 3f,
+            "[$visualStyle] Stop buttons ($stopCloseCenterY) should align with the whole header ($stopHeaderCenterY)",
+            kotlin.math.abs(stopCloseCenterY - stopHeaderCenterY) <= 3f,
         )
         val stopMetaCenterY = (stopMeta.top.value + stopMeta.bottom.value) / 2f
         val stopMapsCenterY = (stopMaps.top.value + stopMaps.bottom.value) / 2f
@@ -1813,8 +1812,8 @@ class MaterialExpressiveStyleTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Stop header favorite star bottom (${favBounds.bottom}) must stay cleanly above Maps pill top (${mapsBounds.top})",
-            mapsBounds.top - favBounds.bottom >= 6.dp,
+            "Stop header favorite star (from ${favBounds.left}) must stay clear of the Maps pill (to ${mapsBounds.right})",
+            favBounds.left - mapsBounds.right >= 6.dp,
         )
 
         val starContrast = wcagContrastRatio(darkOnTertiaryContainer, darkTertiaryContainer)

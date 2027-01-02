@@ -1,5 +1,6 @@
 package com.tobus.ui.map.maplibre
 
+import android.content.res.Resources
 import android.graphics.Bitmap
 import com.tobus.data.model.fleet.GttDepot
 import com.tobus.data.model.fleet.GttFleetAnalyzer
@@ -77,6 +78,7 @@ internal object MapLibreTransitIds {
 
     const val USER_SOURCE = "tobus-user-source"
     const val USER_PULSE_LAYER = "tobus-user-pulse"
+    const val USER_HEADING_LAYER = "tobus-user-heading"
     const val USER_DOT_LAYER = "tobus-user-dot"
 
     const val TAP_RIPPLE_SOURCE = "tobus-tap-ripple-source"
@@ -813,6 +815,7 @@ internal fun installTransitLayers(
             ),
         )
     }
+    installUserHeadingLayer(style, Resources.getSystem().displayMetrics.density, isDarkBasemap)
     if (style.getLayer(MapLibreTransitIds.USER_DOT_LAYER) == null) {
         style.addLayer(
             CircleLayer(MapLibreTransitIds.USER_DOT_LAYER, MapLibreTransitIds.USER_SOURCE).withProperties(

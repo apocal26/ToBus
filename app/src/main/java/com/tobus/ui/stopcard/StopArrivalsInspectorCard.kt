@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tobus.core.haversineMeters
+import com.tobus.core.ServiceArea
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
@@ -40,6 +42,7 @@ import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.map.maplibre.LocalDrawnDetours
 import com.tobus.ui.servicealerts.TimetableServiceNotice
 import com.tobus.data.model.servicealerts.stopNotices
+import com.tobus.ui.state.UserLocationState
 import com.tobus.ui.theme.ToBusThemeTokens
 
 /** The line on screen first, then the others of the stop, once each: the metro has more than one code. */
@@ -82,6 +85,7 @@ internal fun SelectedStopArrivalsCard(
     serviceAlerts: List<ServiceAlertInfo> = emptyList(),
     /** Open for more than two weeks: used only for notices about this stop, see [stopNotices]. */
     olderAlerts: List<ServiceAlertInfo> = emptyList(),
+    userLocation: UserLocationState? = null,
     modifier: Modifier = Modifier,
 ) {
     val values = rememberStopArrivalsCardValues(
@@ -127,6 +131,7 @@ internal fun SelectedStopArrivalsCard(
                     stopKey = stop.stopId,
                     displayStopName = displayStopName,
                     displayCode = stop.displayCode,
+                    metersAway = remember(stop.stopId, userLocation) { metersFromUser(userLocation, stop.lat, stop.lon) },
                     shortTerminus = remember(shortTerminus, stopLines, arrivals) { headerTerminus(shortTerminus, stopLines, arrivals) },
                     isServedBothWays = isServedBothWays,
                     badgeAccent = badgeAccent,
@@ -263,4 +268,14 @@ internal fun SelectedStopArrivalsCard(
             stopCardContent()
         }
     }
+}
+
+/**
+ * As the crow flies, never a walking time: the streets are not known here. Nothing from outside GTT's area, where it is "795 km", nor
+ * from a position worse than the distances it would tell apart.
+ */
+internal fun metersFromUser(user: UserLocationState?, lat: Double, lon: Double): Int? {
+    if (user == null || user.accuracyMeters > 100f || !ServiceArea.contains(user.lat, user.lon)) return null
+    val meters = haversineMeters(user.lat, user.lon, lat, lon)
+    return if (meters < 1000) (meters / 10).toInt() * 10 else meters.toInt()
 }

@@ -541,6 +541,7 @@ internal fun CompactDynamicIslandDockAndInspector(
                                 oneShotRules = oneShotRules,
                                 serviceAlerts = uiState.allAlerts,
                                 olderAlerts = longRunningAlerts,
+                                userLocation = uiState.userLocation,
                                 activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
                                 onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                     onQuickAlertLineClick(

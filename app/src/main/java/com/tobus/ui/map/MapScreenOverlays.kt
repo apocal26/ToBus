@@ -322,6 +322,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             oneShotRules = oneShotRules,
                             serviceAlerts = uiState.allAlerts,
                             olderAlerts = longRunningAlerts,
+                            userLocation = uiState.userLocation,
                             activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
                             onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                 onOpenQuickAlert(
