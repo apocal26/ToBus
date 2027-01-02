@@ -2,7 +2,6 @@ package com.tobus
 
 import com.tobus.data.preferences.isVehicleSourcesShown
 import com.tobus.data.preferences.removeFavoriteStop
-import com.tobus.data.preferences.toggleFavoriteLine
 import com.tobus.data.preferences.toggleFavoriteStop
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
@@ -28,7 +27,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -86,6 +84,7 @@ import com.tobus.app.LinePickerHost
 import com.tobus.app.ToBusAppOverlays
 import com.tobus.app.ToBusCrashDiagnosticsEffects
 import com.tobus.app.ToBusMapToastSlot
+import com.tobus.app.ToBusOnboardingHost
 import com.tobus.app.ToBusPostCrashHost
 import com.tobus.app.ToBusRootToastHost
 import com.tobus.app.ToBusStatusToastEffect
@@ -116,7 +115,6 @@ import com.tobus.ui.map.maplibre.clearMapLibreSpriteCaches
 import com.tobus.ui.map.needsLoadingScreen
 import com.tobus.ui.map.rememberMapFleetSnapshot
 import com.tobus.ui.map.rememberUserLocationTap
-import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.settings.SettingsScreen
 import com.tobus.ui.state.QuickAlertRequestSaver
 import com.tobus.ui.state.TimetableRequestSaver
@@ -124,12 +122,10 @@ import com.tobus.ui.state.ToBusViewModel
 import com.tobus.ui.state.WidgetPreviewSize
 import com.tobus.ui.state.applyImportedConfigurationBackup
 import com.tobus.ui.state.clearAppCaches
-import com.tobus.ui.state.completeOnboarding
 import com.tobus.ui.state.consumeCameraFlyRequest
 import com.tobus.ui.state.dismissGttOutageBanner
 import com.tobus.ui.state.exportConfigurationToUri
 import com.tobus.ui.state.inspectConfigurationBackupUri
-import com.tobus.ui.state.markOnboardingCompleted
 import com.tobus.ui.state.navigateBackFromInspector
 import com.tobus.ui.state.refreshLiveData
 import com.tobus.ui.state.selectLine
@@ -1174,43 +1170,15 @@ private fun ToBusApp(
                 isOnboardingVisible = showOnboarding,
             )
 
-            AnimatedVisibility(
+            ToBusOnboardingHost(
                 visible = showOnboarding,
-                enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(260, easing = FastOutSlowInEasing)),
-                exit = if (isReducedMotion) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(tween(260, easing = FastOutSlowInEasing)) +
-                        scaleOut(targetScale = 1.04f, animationSpec = tween(280, easing = FastOutSlowInEasing))
-                },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                ToBusOnboardingScreen(
-                    uiState = uiState,
-                    onToggleFavoriteLine = { line ->
-                        viewModel.toggleFavoriteLine(line, showToast = false, atEnd = true)
-                    },
-                    onEnsureLineCatalogLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
-                    onMarkOnboardingCompleted = viewModel::markOnboardingCompleted,
-                    onFinishOnboarding = {
-                        viewModel.completeOnboarding()
-                        currentTab = AppDestination.MAP
-                        showOnboarding = false
-                        if (!viewModel.uiState.value.settings.hasSelectedLine) {
-                            viewModel.setLinePickerOpen(true)
-                            showLinePicker = true
-                        }
-                    },
-                    onSkipOnboarding = {
-                        viewModel.completeOnboarding()
-                        showOnboarding = false
-                        if (!viewModel.uiState.value.settings.hasSelectedLine) {
-                            viewModel.setLinePickerOpen(true)
-                            showLinePicker = true
-                        }
-                    },
-                )
-            }
+                isReducedMotion = isReducedMotion,
+                uiState = { uiState },
+                viewModel = viewModel,
+                onSetCurrentTabMap = { currentTab = AppDestination.MAP },
+                onHideOnboarding = { showOnboarding = false },
+                onShowLinePicker = { showLinePicker = true },
+            )
 
             ToBusPostCrashHost(
                 unreadCrash = unreadCrash,
