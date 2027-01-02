@@ -34,6 +34,27 @@ class CrashDiagnosticsStoreTest {
         CrashDiagnosticsStore.resetForTest()
     }
 
+    /** 01/01/2027: the report of a graphics crash had the steps of the new process in place of the ones before the crash. */
+    @Test
+    fun startingAgainKeepsTheLastStepsOfTheSessionThatCrashed() {
+        val app = RuntimeEnvironment.getApplication()
+        CrashDiagnosticsStore.awaitWritesForTest() // those of the real start of the test app
+        val dir = app.filesDir.walkTopDown().first { it.name == "session_current.txt" }.parentFile!!
+        dir.resolve("session_current.txt").writeText("[21:57:30.000] UI_LINE: 58")
+        CrashDiagnosticsStore.resetForTest()
+
+        val systemHandler = Thread.getDefaultUncaughtExceptionHandler()
+        try {
+            CrashDiagnosticsStore.install(app)
+            CrashDiagnosticsStore.awaitWritesForTest()
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(systemHandler)
+        }
+
+        assertEquals("[21:57:30.000] UI_LINE: 58", dir.resolve("session_previous.txt").readText())
+        assertTrue("APP_START" in dir.resolve("session_current.txt").readText())
+    }
+
     @Test
     fun encodeAndDecodeRecordsJson_preservesAllFieldsAndSortsDescending() {
         val older = CrashRecord(

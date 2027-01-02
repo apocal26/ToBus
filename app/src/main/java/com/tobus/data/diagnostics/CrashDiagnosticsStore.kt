@@ -206,7 +206,6 @@ object CrashDiagnosticsStore {
         }
 
         // 3. Rotate previous session breadcrumbs + load persisted crashes + ingest Android 11+ OS exit reasons off main thread
-        recordBreadcrumb("APP_START", "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) pid=${Process.myPid()}")
         bgExecutor.execute {
             runCatching {
                 rotateSessionBreadcrumbsLocked(ctx)
@@ -216,6 +215,9 @@ object CrashDiagnosticsStore {
                 flushBreadcrumbsToDiskLocked(ctx)
             }
         }
+        // Only now: a breadcrumb may queue a save, and queued before the rotation it overwrote the last steps of the
+        // session that had crashed (01/01/2027: a graphics crash reported with the steps of the wrong process)
+        recordBreadcrumb("APP_START", "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) pid=${Process.myPid()}")
     }
 
     fun updateRuntimeState(
@@ -960,7 +962,14 @@ object CrashDiagnosticsStore {
         else -> "LEVEL_$level"
     }
 
+    /** Returns when everything queued so far is on disk. */
+    internal fun awaitWritesForTest() {
+        bgExecutor.submit {}.get()
+    }
+
     internal fun resetForTest() {
+        installed.set(false)
+        lastBreadcrumbFlushMillis = 0L
         synchronized(breadcrumbLock) {
             breadcrumbs.clear()
         }
