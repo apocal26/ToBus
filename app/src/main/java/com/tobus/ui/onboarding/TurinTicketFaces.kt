@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -203,28 +205,21 @@ internal fun BoxScope.TurinTicketFrontFace(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            // No background: it looked like a button
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    color = if (isExpressive) {
-                                        colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.06f)
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
+                                .padding(vertical = if (isCompact) 6.dp else 8.dp),
                         ) {
                             Icon(
-                                imageVector = ToBusIcons.MapRounded,
+                                imageVector = Icons.Rounded.Star,
                                 contentDescription = null,
                                 tint = primaryAccent,
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
                                 text = tr(
-                                    "Tutte le linee di Torino",
-                                    "Every line in Turin",
+                                    "Aggiungile quando vuoi",
+                                    "Add them anytime",
                                 ),
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontWeight = FontWeight.Medium,
