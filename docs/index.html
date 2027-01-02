@@ -69,7 +69,6 @@ p { margin: 1rem 0 0; max-width: 34em; text-wrap: pretty }
 .two > * { min-width: 0 }
 .two.wide { grid-template-columns: 1fr minmax(0, 430px) }
 .shot { border-radius: 1.6rem }
-.film { display: block; width: 100%; height: auto; margin-top: 2rem; border-radius: 1.4rem; border: 1px solid var(--line); background: var(--panel) }
 /* The app moving, and below it a vehicle to play with */
 .stage { position: relative; display: grid; justify-items: center }
 .stage .demo { width: min(276px, 72%) }
@@ -270,11 +269,6 @@ footer p { max-width: 62em } footer a { color: var(--ink) }
       </div>
       <figcaption>Mappa © OpenMapTiles © OpenStreetMap © Regione Piemonte</figcaption>
     </figure>
-  </section>
-
-  <section class="stop">
-    <h2>L'app in 38 secondi</h2>
-    <video class="film" src="images/video.mp4" poster="images/video.webp" width="1920" height="1080" muted playsinline controls preload="none" aria-label="Video di ToBus, senza audio"></video>
   </section>
 
   <section class="stop end">
