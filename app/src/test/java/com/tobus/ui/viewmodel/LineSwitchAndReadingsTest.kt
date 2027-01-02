@@ -12,6 +12,7 @@ import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.testing.FakeCity
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.state.ToBusViewModel
+import com.tobus.ui.state.applyImportedConfigurationBackup
 import com.tobus.ui.state.refreshLiveData
 import com.tobus.ui.state.selectLine
 import java.util.concurrent.CopyOnWriteArrayList

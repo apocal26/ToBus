@@ -14,7 +14,6 @@ import com.tobus.data.preferences.toggleFavoriteLine
 import com.tobus.data.preferences.toggleFavoriteStop
 import com.tobus.data.timetable.GtfsStaticStopSearch
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tobus.core.runSuspendCatching
@@ -31,7 +30,6 @@ import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.StopArrival
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
-import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.data.realtime.mato.MatoEndpointHealth
@@ -658,22 +656,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshServiceAlerts() = alertCoordinator.refreshServiceAlerts()
 
     fun markVisibleAlertsAsSeen() = alertCoordinator.markVisibleAlertsAsSeen()
-
-    fun dismissGttOutageBanner() = dismissGttOutageBannerImpl()
-
-    fun syncOutageStateFromRepository(resetDismissal: Boolean = true) =
-        syncOutageStateFromRepositoryImpl(resetDismissal)
-
-    fun clearAppCaches() = clearAppCachesImpl()
-
-    fun exportConfigurationToUri(uri: Uri) = exportConfigurationToUriImpl(uri)
-
-    fun inspectConfigurationBackupUri(uri: Uri, onParsed: (ToBusConfigBackup) -> Unit) =
-        inspectConfigurationBackupUriImpl(uri, onParsed)
-
-    /** [onApplied] runs on the main thread once the backup is saved, and only if it was. */
-    fun applyImportedConfigurationBackup(backup: ToBusConfigBackup, onApplied: () -> Unit = {}) =
-        applyImportedConfigurationBackupImpl(backup, onApplied)
 
     fun setPreviewSize(size: WidgetPreviewSize) = widgetCoordinator.setPreviewSize(size)
 

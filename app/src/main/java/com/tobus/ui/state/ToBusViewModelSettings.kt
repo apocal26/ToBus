@@ -525,13 +525,13 @@ fun ToBusViewModel.setHideInactiveOnMap(hide: Boolean) {
     _uiState.update { it.copy(settings = updated) }
 }
 
-internal fun ToBusViewModel.dismissGttOutageBannerImpl() {
+fun ToBusViewModel.dismissGttOutageBanner() {
     val current = _uiState.value.gttDataOutage ?: return
     dismissedOutageStableKey = current.stableKey
     _uiState.update { it.copy(isGttOutageDismissed = true) }
 }
 
-internal fun ToBusViewModel.syncOutageStateFromRepositoryImpl(resetDismissal: Boolean = true) {
+fun ToBusViewModel.syncOutageStateFromRepository(resetDismissal: Boolean = true) {
     val report = repository.getCurrentOutageReport()
     if (resetDismissal || report == null) {
         dismissedOutageStableKey = null
@@ -549,7 +549,7 @@ internal fun ToBusViewModel.syncOutageStateFromRepositoryImpl(resetDismissal: Bo
     }
 }
 
-internal fun ToBusViewModel.clearAppCachesImpl() {
+fun ToBusViewModel.clearAppCaches() {
     viewModelScope.launch {
         repository.clearLocalCaches()
         resetLiveRouteVerificationState()
@@ -568,7 +568,7 @@ internal fun ToBusViewModel.clearAppCachesImpl() {
     }
 }
 
-internal fun ToBusViewModel.exportConfigurationToUriImpl(uri: Uri) {
+fun ToBusViewModel.exportConfigurationToUri(uri: Uri) {
     viewModelScope.launch(Dispatchers.IO) {
         val result = runSuspendCatching {
             val json = preferences.exportConfigBackupJson()
@@ -606,7 +606,7 @@ internal fun ToBusViewModel.exportConfigurationToUriImpl(uri: Uri) {
     }
 }
 
-internal fun ToBusViewModel.inspectConfigurationBackupUriImpl(
+fun ToBusViewModel.inspectConfigurationBackupUri(
     uri: Uri,
     onParsed: (ToBusConfigBackup) -> Unit,
 ) {
@@ -649,9 +649,10 @@ internal fun ToBusViewModel.inspectConfigurationBackupUriImpl(
     }
 }
 
-internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(
+/** [onApplied] runs on the main thread once the backup is saved, and only if it was. */
+fun ToBusViewModel.applyImportedConfigurationBackup(
     backup: ToBusConfigBackup,
-    onApplied: () -> Unit,
+    onApplied: () -> Unit = {},
 ) {
     viewModelScope.launch {
         val previousState = _uiState.value
