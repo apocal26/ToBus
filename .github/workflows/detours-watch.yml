@@ -1,20 +1,22 @@
 name: Detours
 
-# Watches GTT's vehicles for a while, a few times a day, and publishes the detours they are really driving to the branch `detours-data`,
+# Watches GTT's vehicles during the day and publishes the detours they are really driving to the branch `detours-data`,
 # in one small file that the app reads. How it works, how to look after it and how to turn it off: docs/DEVIAZIONI.md.
 # No key, no account, no paid service. Schedules only run from the default branch.
 
 on:
   schedule:
     # UTC. Odd minutes: at the full hour GitHub is crowded and skips runs. A late or missing run does no harm.
-    # Every two hours of the day, 80 minutes each: works of a single day must appear, and go, before it is over. On the recordings of
-    # 27-29/12/2026 line 68+ was drawn by 9:40 of the first working day and STAR 1 on its only day; with 50 minutes, at 17 and never.
+    # These are only the reserve: GitHub rarely honours them, so an external cron service starts the workflow (workflow_dispatch) at the same times.
+    # Every two hours, 115 minutes each, so that somebody is always watching, and published as soon as something changes: works of a single
+    # day must appear, and go, before it is over. On the recordings of 27-29/12/2026 the same detours as with 80 minutes published at the
+    # end, none of them false, up to five hours and a half earlier.
     - cron: '13 5,7,9,11,13,15,17 * * *'
   workflow_dispatch:
     inputs:
       minutes:
         description: 'Minutes to watch the vehicles'
-        default: '80'
+        default: '115'
       empty:
         description: 'Emergency: publish no detours at all, at once'
         type: boolean
@@ -31,12 +33,13 @@ permissions:
 
 concurrency:
   group: detours
-  cancel-in-progress: false
+  # Runs follow one another. Only the emergency stops the one in progress, or it would wait for two hours
+  cancel-in-progress: ${{ inputs.empty == true }}
 
 jobs:
   detours:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 140
 
     steps:
       - name: Checkout repository
@@ -55,23 +58,12 @@ jobs:
       - name: Watch the vehicles
         env:
           # On a push only a short trial, to see that everything answers
-          MINUTES: ${{ github.event_name == 'push' && '3' || inputs.minutes || '80' }}
+          MINUTES: ${{ github.event_name == 'push' && '3' || inputs.minutes || '115' }}
           EMPTY: ${{ inputs.empty && '--empty' || '' }}
-        run: python3 tools/detours/run.py --state .detours --out "$RUNNER_TEMP/detours.json" --minutes "$MINUTES" $EMPTY
+          PUBLISH: ${{ github.event_name != 'push' && '--publish tools/detours/publish.sh' || '' }}
+        run: python3 tools/detours/run.py --state .detours --out "$RUNNER_TEMP/detours.json" --minutes "$MINUTES" $EMPTY $PUBLISH
 
       # Not on a push: three minutes of vehicles must never replace what days of them have found
       - name: Publish
         if: github.event_name != 'push'
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if git fetch --depth=1 origin detours-data; then
-            git checkout -B detours-data FETCH_HEAD
-          else
-            git checkout --orphan detours-data
-            git rm -rfq .
-          fi
-          cp "$RUNNER_TEMP/detours.json" detours.json
-          git add detours.json
-          git commit -qm "Detours of $(TZ=Europe/Rome date '+%d/%m/%Y %H:%M')"
-          git push origin detours-data
+        run: tools/detours/publish.sh "$RUNNER_TEMP/detours.json"

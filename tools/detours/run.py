@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The job behind the drawn detours: watches GTT's vehicles for a while and writes detours.json for the app.
 
-    run.py --state DIR --out detours.json [--minutes 80]         the real thing (GitHub Actions, see docs/DEVIAZIONI.md)
+    run.py --state DIR --out detours.json [--minutes 115] [--publish CMD]   the real thing (GitHub Actions, see docs/DEVIAZIONI.md)
     run.py --state DIR --out detours.json --replay TRACE --alerts FILE --at EPOCH    the same on a recording
 
 It needs no key and no account: GTT's open data and OpenStreetMap. What it remembers between two runs is in DIR (positions of the last days
@@ -16,7 +16,9 @@ import hashlib
 import http.client
 import io
 import json
+import multiprocessing
 import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -41,6 +43,7 @@ KEEP_DAYS = 8  # a detour not seen for longer is not shown: a line may not run a
 LATEST = 6  # of the latest passages, how many ...
 IN_FORCE = 5  # ... must drive the detour for it to be in force
 NAMED = 0.5  # share of the new road on streets that the notice names
+CHECK_EVERY = 10 * 60  # s: while watching too, or the works of a single day show up when they are almost over (line 17, 2/1/2027)
 
 
 def log(*x):
@@ -140,7 +143,7 @@ def box_of(points, margin=400.0):
     return min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin
 
 
-def ways_in(box, folder, source=None):
+def ways_in(box, folder, source=None, waits=(0, 20, 60)):
     """OpenStreetMap streets in the area. Asked once per area and kept: streets change less often than detours."""
     south, west = engine.latlon((box[0], box[1]))
     north, east = engine.latlon((box[2], box[3]))
@@ -153,7 +156,7 @@ def ways_in(box, folder, source=None):
         return json.load(open(path))
     kinds = "motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service|busway|pedestrian"
     query = f'[out:json][timeout:50];(way["highway"~"^({kinds})$"]({area});way["railway"="tram"]({area}););out tags geom;'
-    for wait in (0, 20, 60):
+    for wait in waits:
         time.sleep(wait)
         try:
             with get(OVERPASS, data=urllib.parse.urlencode({"data": query}).encode(), timeout=90) as r:
@@ -161,7 +164,9 @@ def ways_in(box, folder, source=None):
             if answer.get("remark") or not answer["elements"]:
                 raise ValueError(answer.get("remark", "empty"))
             keep = [{"tags": w["tags"], "geometry": w["geometry"]} for w in answer["elements"] if "geometry" in w]
-            json.dump(keep, open(path, "w"))
+            with open(path + ".new", "w") as f:
+                json.dump(keep, f)
+            os.replace(path + ".new", path)  # never half a file, which would spoil the next runs
             return keep
         except (*NO_ANSWER, ValueError, KeyError) as x:
             log("streets not received:", type(x).__name__, str(x)[:80])
@@ -212,11 +217,14 @@ def streets_driven(detour, ways):
 
 # ---------------------------------------------------------------------------------------------------------------- positions
 
-def watch(minutes, lines, tracks):
-    """Adds the vehicles of [lines] to [tracks] every 30 s: one light request, the same the app makes."""
-    end, last, failures = time.time() + minutes * 60, {}, 0
+def watch(minutes, lines, tracks, check=None):
+    """Adds the vehicles of [lines] to [tracks] every 30 s: one light request, the same the app makes. [check] is called every now and then."""
+    end, last, failures, next_check = time.time() + minutes * 60, {}, 0, time.time() + CHECK_EVERY
     while time.time() < end:
         t = time.time()
+        if check and t >= next_check:
+            next_check = t + CHECK_EVERY
+            check()
         try:
             with get(RT + "vehicle_position.aspx", timeout=20) as r:
                 for when, vehicle, route, lat, lon in notices.read_vehicles(r.read()):
@@ -259,6 +267,34 @@ def in_force(detour, tracks):
     return sum(d for _, d in latest) >= min(IN_FORCE, len(latest)), len(normal)
 
 
+def stops_in_words(detour, notice, table, ways):
+    """[stops.Extra] that [notice] says are served "in common" with another line, also of trams: GTT itself sends the buses there."""
+    roads = [(w["tags"].get("name", ""), engine.Path([engine.xy((q["lat"], q["lon"])) for q in w["geometry"]]))
+             for w in ways if w["tags"].get("highway")]
+    out = {}
+    for street, after, cross, line in notices.shared_stops(notice):
+        there = {}
+        for key, calls in table.calls.items():
+            if table.name[key[0]] != line or key[2] not in table.shape:
+                continue
+            shape = table.shape[key[2]]
+            for s in calls:
+                if s not in table.stop:
+                    continue
+                p, _, name = table.stop[s]
+                if (notices.names_street(name, cross) and detour.line.distance(p) < 25
+                        and any(notices.names_street(street, n) and way.distance(p) < 25 for n, way in roads)):
+                    m = shape.nearest(p)[1]
+                    a, b = shape.at(m - 12), shape.at(m + 12)
+                    there[s] = (s, p, (b[0] - a[0], b[1] - a[1]))
+        near = [detour.line.nearest(q) for n, way in roads if notices.names_street(cross, n) for q in way.dense(5.0)]
+        found = stops.described(detour, list(there.values()), [m for d, m in near if d < 15], after)
+        log(f"   stop in words: {street} {'after' if after else 'before'} {cross}, line {line}: {table.stop[found.stop][1] if found else 'not here'}")
+        if found:
+            out[found.stop] = found
+    return list(out.values())
+
+
 def resolve_stop_ids(codes, table_stops):
     """Maps public stop numbers (ignoring whitespace/leading zeros) to every matching GTFS stop_id."""
     by_code = collections.defaultdict(set)
@@ -276,8 +312,17 @@ def resolve_stop_ids(codes, table_stops):
     return out
 
 
-def detours_of(line, notes, table, tracks, folder, source=None, now=0):
-    """The published form of the detours of one line, with the reasons for those left out."""
+class NoStreets(Exception):
+    """OpenStreetMap did not answer: nothing can be said about the line."""
+
+
+def named_by(notice, streets):
+    """How much of {street: metres} the notice names, from 0 to 1."""
+    return sum(m for s, m in streets.items() if notices.names_street(notice.text, s)) / (sum(streets.values()) or 1)
+
+
+def detours_of(line, notes, table, tracks, folder, source=None, now=0, strict=False):
+    """The published form of the detours of one line, with the reasons for those left out. [strict]: [NoStreets] instead of leaving a line out."""
     out = []
     by_direction = collections.defaultdict(list)
     for key in table.routes_of(line):
@@ -293,12 +338,16 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
                 log(f"{line} dir {direction}: {len(found)} passages off the route, vehicles {len({p.vehicle for p in found})}: too few")
             continue
         box = box_of([q for p in found for q in p.points])
-        ways = ways_in(box, folder, source)
+        ways = ways_in(box, folder, source, (0,) if strict else (0, 20, 60))  # early checks come back in ten minutes: do not insist
         if ways is None:
+            if strict:
+                raise NoStreets(line)
             continue
         network = street_network(box, ways, table, line)
         why = []
-        for d in engine.detours(found, routes[0], network, why=why):
+        # One notice alone must name them: two notices together could describe a road that neither of them closes
+        told = lambda streets: any(named_by(n, streets) >= 0.9 for n in notes)
+        for d in engine.detours(found, routes[0], network, why=why, named=told):
             driven = streets_driven(d, ways)
             total = sum(driven.values()) or 1
             best = max(notes, key=lambda n: sum(m for s, m in driven.items() if notices.names_street(n.text, s)))
@@ -319,6 +368,8 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
                       if not v[2].upper().endswith(" CAP") and any(table.kind[r] == table.kind[line] and r != line for r in table.used_by.get(s, ()))]
             for s, metres in stops.near_misses(d, others, mine, off):
                 log(f"   stop not shown: {table.stop[s][1]} {table.stop[s][2]}, {metres:.0f} m from the new road")
+            served = {e.stop: e for e in stops.extra(d, others, mine, added, off, every)}
+            served.update({e.stop: e for e in stops_in_words(d, best, table, ways) if e.stop not in off and e.stop not in mine})
             show = lambda s: {"id": s, "code": table.stop[s][1], "name": table.stop[s][2],
                               "at": list(engine.latlon(table.stop[s][0]))}
             out.append({
@@ -329,18 +380,95 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0):
                 "path": [list(engine.latlon(p)) for p in simplify(d.line.points)],
                 "replaced": [list(engine.latlon(p)) for p in simplify(d.route.cut(d.start, d.end))],
                 "skipped": [show(s) for s in stops.skipped(d, own, off)],
-                "extra": [{**show(e.stop), "declared": e.declared} for e in stops.extra(d, others, mine, added, off, every)],
+                "extra": [{**show(e.stop), "declared": e.declared} for e in sorted(served.values(), key=lambda e: e.metres)],
             })
         for reason in why:
             log(f"{line} dir {direction}: {reason}")
     return out
 
 
+def lines_with_notice(notes, now):
+    """{line: its notices} for the lines that may be detoured now."""
+    by_line = collections.defaultdict(list)
+    for n in notes:
+        if notices.may_detour(n, now):
+            for r in n.routes:
+                if r.endswith("U"):
+                    by_line[r].append(n)
+    return by_line
+
+
+def evaluate(by_line, tracks, gtfs, folder, now, source=None, strict=False):
+    """Every detour proved by [tracks]. The same rules while watching and at the end."""
+    table = Timetable(gtfs, datetime.datetime.fromtimestamp(now, ROME) - datetime.timedelta(hours=4))
+    out = []
+    for line in sorted(by_line):
+        ready = {v: [(t, engine.xy((lat, lon))) for t, lat, lon in sorted(set(tr))] for v, tr in tracks[line].items()}
+        out += detours_of(line, by_line[line], table, ready, folder, source, now, strict)
+    return out
+
+
+def drawing(detours):
+    """What a person would see change: not the counters, which move at every passage."""
+    return sorted((d["id"], d["notice"], tuple(s["id"] for s in d["skipped"]), tuple(s["id"] for s in d["extra"])) for d in detours)
+
+
+class EarlyChecks:
+    """Publishes while still watching, only when the drawings change.
+
+    In a process of its own, with a copy of the positions: a slow or failed check must neither stop the watching nor make holes in the tracks.
+    """
+
+    def __init__(self, a, gtfs, by_line, tracks):
+        self.a, self.gtfs, self.by_line, self.tracks = a, gtfs, by_line, tracks
+        self.child = None
+
+    def __call__(self):
+        if self.child and self.child.is_alive():
+            return
+        # The notices again: works may have begun, or ended, since this run started
+        try:
+            by_line = lines_with_notice(notices.read_notices(get(RT + "alerts.aspx", timeout=20).read()), int(time.time()))
+            if by_line:
+                self.by_line.clear()
+                self.by_line.update(by_line)
+        except (*NO_ANSWER, ValueError, IndexError) as x:
+            log("notices not received:", type(x).__name__)
+        self.child = multiprocessing.get_context("fork").Process(target=self.check, daemon=True)
+        self.child.start()
+
+    def check(self):
+        try:
+            now = int(time.time())
+            found = evaluate(self.by_line, self.tracks, self.gtfs, self.a.state, now, strict=True)
+            last = self.a.out + ".last"
+            before = json.load(open(last)) if os.path.exists(last) else None
+            if before == json.loads(json.dumps(drawing(found))):
+                return
+            write(self.a.out, now, found)
+            subprocess.run([self.a.publish, self.a.out], check=True, timeout=180)
+            with open(last, "w") as f:
+                json.dump(drawing(found), f)
+        except NoStreets as x:
+            log(f"early check skipped, no streets for {x}")
+        except Exception as x:  # the final check is still to come
+            log("early check failed:", repr(x)[:200])
+
+    def finish(self):
+        """Before the final check, so that two never publish together."""
+        if self.child:
+            self.child.join(timeout=300)
+            if self.child.is_alive():
+                self.child.kill()
+                self.child.join()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--minutes", type=float, default=80)
+    ap.add_argument("--minutes", type=float, default=115)
+    ap.add_argument("--publish", help="program that publishes the file, to do it while watching too")
     ap.add_argument("--replay", nargs="*", default=[])
     ap.add_argument("--alerts")
     ap.add_argument("--gtfs")
@@ -356,12 +484,7 @@ def main():
     notes = notices.read_notices(open(a.alerts, "rb").read() if a.alerts else get(RT + "alerts.aspx").read())
     if not notes:
         sys.exit("no notices at all: GTT's feed is not working, the last file stays")
-    by_line = collections.defaultdict(list)
-    for n in notes:
-        if notices.may_detour(n, now):
-            for r in n.routes:
-                if r.endswith("U"):
-                    by_line[r].append(n)
+    by_line = lines_with_notice(notes, now)
     log(len(notes), "notices; lines that may have a detour:", " ".join(sorted(by_line)))
 
     memory = os.path.join(a.state, "positions.json.gz")
@@ -376,17 +499,16 @@ def main():
             replay(path, by_line, tracks, now)
     else:
         timetable = download_gtfs(a.state)  # first: without it an hour of watching would be wasted
-        watch(a.minutes, by_line, tracks)
+        # Without the memory of the last days ten minutes prove nothing, and would clear the detours already published
+        checks = EarlyChecks(a, timetable, by_line, tracks) if a.publish and os.path.exists(memory) else None
+        watch(a.minutes, by_line, tracks, checks)
+        if checks:
+            checks.finish()
         now = int(time.time())
         json.dump(tracks, gzip.open(memory, "wt"))
 
-    table = Timetable(a.gtfs or timetable, datetime.datetime.fromtimestamp(now, ROME) - datetime.timedelta(hours=4))
     source = json.load(open(a.streets))["elements"] if a.streets else None
-    out = []
-    for line in sorted(by_line):
-        ready = {v: [(t, engine.xy((lat, lon))) for t, lat, lon in sorted(set(tr))] for v, tr in tracks[line].items()}
-        out += detours_of(line, by_line[line], table, ready, a.state, source, now)
-    write(a.out, now, out)
+    write(a.out, now, evaluate(by_line, tracks, a.gtfs or timetable, a.state, now, source))
 
 
 def write(path, now, detours):

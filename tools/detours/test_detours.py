@@ -4,8 +4,12 @@ import datetime
 import gzip
 import json
 import os
+import subprocess
 import sys
+import tempfile
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine
@@ -49,6 +53,29 @@ class Drawing(unittest.TestCase):
         self.assertEqual([], why)  # too few vehicles to even try: run.py says so by itself
         self.assertEqual([], engine.detours(found(TRACKS), NORMAL, engine.Streets([]), why=why))
         self.assertIn("agree on nothing", why[0])
+
+    def test_a_stretch_nobody_was_seen_on_needs_many_vehicles_and_gtts_word(self):
+        # Line 17 on 2/1/2027: six vehicles agreed, but by chance none had sent a position along 136 m more than allowed
+        d = engine.detours(found(TRACKS), NORMAL, STREETS)[0]
+        middle = d.line.length / 2
+        blind = lambda metres: {v: [(t, p) for t, p in tr if d.line.distance(p) > engine.OFF or abs(d.line.nearest(p)[1] - middle) > metres]
+                                for v, tr in TRACKS.items()}
+        asked = []
+        ways = lambda tracks, answer, **k: engine.detours(found(tracks), NORMAL, STREETS, named=lambda s: asked.append(s) or answer, **k)
+        self.assertEqual([], engine.detours(found(blind(150)), NORMAL, STREETS))
+        self.assertEqual([], ways(blind(150), False))
+        drawn, = ways(blind(150), True)
+        self.assertTrue(engine.MAX_HOLE < drawn.hole <= engine.MAX_NAMED_HOLE)
+        self.assertGreaterEqual(len({p.vehicle for p in drawn.supporters}), engine.MANY_VEHICLES)
+        self.assertLess(max(REAL.distance(p) for p in drawn.line.dense()), engine.OFF)
+        self.assertTrue(all(sum(s.values()) > engine.MAX_HOLE for s in asked))
+        self.assertEqual([], ways(blind(230), True))  # too long whatever GTT says
+        few = dict(sorted(blind(150).items(), key=lambda x: -len(x[1]))[:engine.MANY_VEHICLES - 1])
+        self.assertEqual([], ways(few, True))
+        # Where everything was seen, GTT's word is not even asked for
+        asked.clear()
+        self.assertEqual([d.line.points], [x.line.points for x in ways(TRACKS, True)])
+        self.assertEqual([], asked)
 
     def test_the_other_direction_does_not_count(self):
         back = engine.Path(NORMAL.points[::-1])
@@ -178,6 +205,45 @@ class Notices(unittest.TestCase):
             "deviato, ad eccezione della fermata n. 3286 “Ferrucci”.")))
 
 
+class StopsInWords(unittest.TestCase):
+    """Line 17 on 2/1/2027: GTT names the stops by their crossing, without a number."""
+    MATCH = ("Saranno effettuate le seguenti fermate: Direzione via Ventimiglia: corso IV Novembre prima di via Caprera (in comune con linea 10). "
+             "corso Monte Lungo dopo ingresso parcheggio ex giostrai. corso Sebastopoli prima di corso Unione Sovietica. Direzione Rivoli, via Crea : "
+             "corso Monte Lungo dopo piazzale Costantino il Grande. corso IV Novembre dopo via Caprera (in comune con linea 10).")
+
+    def shared(self, text):
+        return notices.shared_stops(types.SimpleNamespace(text=text))
+
+    def test_only_the_stops_shared_with_another_line(self):
+        self.assertEqual([("corso iv novembre", False, "via caprera", "10"), ("corso iv novembre", True, "via caprera", "10")], self.shared(self.MATCH))
+
+    def test_a_stop_not_served_is_not_confirmed(self):
+        for verb in ("Sono sospese le fermate: ", "Non saranno effettuate le fermate: ", "Devia per "):
+            self.assertEqual([], self.shared(verb + "corso IV Novembre dopo via Caprera (in comune con linea 10)."))
+
+    def test_one_stop_driven_the_same_way_on_its_side_of_the_crossing(self):
+        detour = types.SimpleNamespace(line=engine.Path([(0.0, 0.0), (1000.0, 0.0)]), route=engine.Path([(0.0, 500.0), (1000.0, 500.0)]))
+        there, back = (1.0, 0.0), (-1.0, 0.0)
+        ours, across, before = ("386", (560.0, 10.0), there), ("387", (565.0, 16.0), back), ("1", (440.0, -5.0), there)
+        crossing = [495.0, 505.0]
+        found = lambda candidates, crossings, after: getattr(stops.described(detour, candidates, crossings, after), "stop", None)
+        self.assertEqual("386", found([ours, across, before], crossing, True))
+        self.assertEqual("1", found([ours, across, before], crossing, False))
+        self.assertIsNone(found([ours], crossing, False))  # the notice speaks of the other direction
+        self.assertIsNone(found([ours, ("2", (600.0, -5.0), there)], crossing, True))  # which of the two?
+        self.assertIsNone(found([ours], [], True))
+        self.assertIsNone(found([ours], [100.0, 505.0], True))  # the street is met twice
+
+
+class NamedByTheNotice(unittest.TestCase):
+    def test_how_much_of_the_streets_gtt_names(self):
+        notice = types.SimpleNamespace(text="deviata in corso IV Novembre, corso Monte Lungo, corso Galileo Ferraris")
+        self.assertEqual(1, run.named_by(notice, {"Corso Galileo Ferraris": 300.0}))
+        self.assertEqual(.75, run.named_by(notice, {"Corso Galileo Ferraris": 300.0, "Via Tirreno": 100.0}))
+        self.assertEqual(0, run.named_by(notice, {"": 300.0}))
+        self.assertEqual(0, run.named_by(notice, {}))
+
+
 class Line68Plus(unittest.TestCase):
     """The real 68+ of 29/12/2026, twelve passages: one bus with a poor signal must not bend the drawing of the others."""
 
@@ -191,6 +257,59 @@ class Line68Plus(unittest.TestCase):
         self.assertLess(detour.hole, 40)
         self.assertGreater(detour.line.distance(engine.xy((45.07262, 7.69167))), 60)  # via Denina: wrongly drawn before
         self.assertLess(detour.line.distance(engine.xy((45.07493, 7.68947))), 15)  # Rondò Rivella, named by GTT
+
+
+class WhileWatching(unittest.TestCase):
+    """What is published before the end of a run."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out, self.count = os.path.join(folder.name, "detours.json"), os.path.join(folder.name, "count")
+        program = os.path.join(folder.name, "publish")
+        with open(program, "w") as f:
+            f.write(f'#!/bin/sh\necho x >> "{self.count}"\n')
+        os.chmod(program, 0o755)
+        self.checks = run.EarlyChecks(types.SimpleNamespace(out=self.out, publish=program, state=folder.name), "", {}, {})
+
+    def check(self, **found):
+        with mock.patch.object(run, "evaluate", **found), mock.patch.object(run, "log"):
+            self.checks.check()
+        return len(open(self.count).readlines()) if os.path.exists(self.count) else 0
+
+    def test_only_a_drawing_that_changes_is_published(self):
+        one = {"id": "a", "notice": "n", "skipped": [], "extra": [], "passages": 3}
+        self.assertEqual(1, self.check(return_value=[one]))
+        self.assertEqual(1, self.check(return_value=[{**one, "passages": 4}]))
+        self.assertEqual(2, self.check(return_value=[]))
+
+    def test_without_streets_what_is_published_stays(self):
+        self.assertEqual(0, self.check(side_effect=run.NoStreets("68U")))
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_failed_check_does_not_stop_the_watching(self):
+        self.assertEqual(0, self.check(side_effect=ValueError("broken")))
+
+    def test_the_program_publishes_on_its_branch_and_leaves_the_code_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=d + "/work", check=True,
+                                            capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "init", "-q", "--bare", d + "/origin"], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main", d + "/work"], check=True)
+            git("remote", "add", "origin", d + "/origin")
+            with open(d + "/work/code", "w") as f:
+                f.write("code")
+            git("add", "code")
+            git("commit", "-q", "-m", "code")
+            for text in ("1", "1", "2"):
+                with open(d + "/detours.json", "w") as f:
+                    f.write(text)
+                subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "publish.sh"), d + "/detours.json"], cwd=d + "/work",
+                               env={**os.environ, "RUNNER_TEMP": d}, check=True, capture_output=True)
+            git("fetch", "-q", "origin", "detours-data")
+            self.assertEqual("2", git("show", "FETCH_HEAD:detours.json"))
+            self.assertEqual("2", git("rev-list", "--count", "FETCH_HEAD"))  # the same file again is not a commit
+            self.assertEqual("main", git("branch", "--show-current"))
 
 
 if __name__ == "__main__":

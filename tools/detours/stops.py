@@ -42,6 +42,28 @@ def near_misses(detour, candidates, own, off=(), limit=35):
     return sorted(out, key=lambda x: x[1])
 
 
+def described(detour, candidates, crossings, after):
+    """The one stop driven the same way as the new road, just [after] (or before) a crossing: an [Extra], or None if none or more than one.
+
+    [candidates]: (stop, point, direction (x, y) in which the other line drives there), already with the right line and name. [crossings]:
+    metres of the new road where the other street meets it.
+
+    The direction of the other line, and not the side of the road: on a road with several carriageways and trams in the middle the drawing may
+    be ten metres off. On 2/1/2027, line 17 on Corso IV Novembre, two drawings of the same detour had the stop on opposite sides.
+    """
+    if not crossings or max(crossings) - min(crossings) > 60:
+        return None
+    found = []
+    for stop, p, (x, y) in candidates:
+        d, m = detour.line.nearest(p)
+        a, b = detour.line.at(m - 12), detour.line.at(m + 12)
+        length = engine.math.dist(a, b) * engine.math.hypot(x, y)
+        same_way = length and ((b[0] - a[0]) * x + (b[1] - a[1]) * y) / length > 0.8
+        if d < 25 and same_way and detour.route.distance(p) > 35 and 0 < (m - max(crossings) if after else min(crossings) - m) < 150:
+            found.append(Extra(stop, m, True))
+    return found[0] if len(found) == 1 else None
+
+
 def extra(detour, candidates, own, added=(), off=(), every=False):
     """Stops along the new road. [candidates]: (stop, point) of other lines driven by the same kind of vehicle. [own]: the line's stops.
 

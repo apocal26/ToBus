@@ -210,6 +210,26 @@ def stop_numbers(notice):
     return added, off, every
 
 
+STREET = r"(?:via|viale|corso|piazza|piazzale|largo|lungo|strada) [^,.;:()]{2,40}?"
+SHARED = re.compile(rf"\b({STREET}) (prima|dopo) (?:di |del |della )?({STREET}) ?\(in comune con (?:la )?linea (\w+)\)")
+SERVED_OR_NOT = re.compile(r"effettuat|istituit|osservat|servit|sospes|soppress")
+
+
+def shared_stops(notice):
+    """[(street, after, cross street, line)]: stops that GTT describes by words, as those of another line.
+
+    "Corso IV Novembre dopo via Caprera (in comune con linea 10)", line 17 on 2/1/2027, as at every match at the Olimpico. Only this form:
+    the other line, the side of the crossing and the name must all agree before a stop is shown ([stops.described]).
+    """
+    text, out = plain(notice.text), []
+    for m in SHARED.finditer(text):
+        verbs = list(SERVED_OR_NOT.finditer(text, 0, m.start()))
+        if not verbs or verbs[-1][0] in ("sospes", "soppress") or re.search(r"\bnon\b", text[max(0, verbs[-1].start() - 30):verbs[-1].start()]):
+            continue
+        out.append((m[1], m[2] == "dopo", m[3], m[4].upper()))
+    return out
+
+
 def numbers_in(text):
     added, off, every = set(), set(), False
     for s in sentences(text):

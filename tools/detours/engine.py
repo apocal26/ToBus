@@ -22,6 +22,10 @@ MAX_SILENCE = 180  # seconds without positions after which a passage is no longe
 MAX_AWAY = 1800  # seconds away from the route: longer is a break or the depot
 MIN_VEHICLES = 3
 MAX_HOLE = 120.0  # metres of new road where no vehicle was seen
+# Farther than that only if this many vehicles agree and GTT itself names the streets where nobody was seen. Line 17 on 2/1/2027: six vehicles
+# on the way the notice describes, left out for 136 m where by chance nobody had sent a position
+MAX_NAMED_HOLE = 200.0
+MANY_VEHICLES = 5
 
 
 def xy(p):
@@ -411,6 +415,16 @@ def hole(line, route, seen):
     return max(min(abs(a - b) for b in seen) for a in new)
 
 
+def unseen_streets(detour):
+    """{street: metres} of the stretches of new road left without positions for too long, from the last one seen to the next."""
+    line, out = detour.line, collections.Counter()
+    seen = sorted(line.nearest(p)[1] for s in detour.supporters for p in s.points if detour.route.distance(p) > OFF)
+    gaps = [(a, b) for a, b in zip([0.0] + seen, seen + [line.length]) if b - a > MAX_HOLE]
+    for name, a, b in zip(detour.streets, line.metres, line.metres[1:]):
+        out[name] += sum(max(0.0, min(b, y) - max(a, x)) for x, y in gaps)
+    return +out
+
+
 def similar(a, b):
     """Passages that may be the same detour: same stretch, and the points of one near the way of the other."""
     if a.start > b.end or b.start > a.end:
@@ -432,11 +446,14 @@ def assess(route, drawn, found):
     return Detour(route, start, end, line, names, supporters, hole(line, route, seen)), sum(far) / max(1, len(far))
 
 
-def detours(found, route, streets, vehicles=MIN_VEHICLES, why=None):
-    """The detours driven by at least [vehicles] different vehicles, the most driven first. [why]: a list that gets what was left out."""
+def detours(found, route, streets, vehicles=MIN_VEHICLES, why=None, named=None):
+    """The detours driven by at least [vehicles] different vehicles, the most driven first. [why]: a list that gets what was left out.
+
+    [named]: tells whether GTT names the streets of a {street: metres}, for the stretches where no vehicle was seen.
+    """
     out, left = [], list(found)
     while len({p.vehicle for p in left}) >= vehicles:
-        best, tried, near = None, set(), None
+        best, second, tried, near = None, None, set(), None
         for seed in left[-12:]:
             group = [p for p in left if similar(seed, p)]
             key = tuple(id(p) for p in group)
@@ -452,6 +469,10 @@ def detours(found, route, streets, vehicles=MIN_VEHICLES, why=None):
                 near = max(near or (0, 0), (n, -detour.hole))
                 if n >= vehicles and detour.hole <= MAX_HOLE and (best is None or rank > best[0]):
                     best = (rank, detour)
+                elif (named and n >= max(vehicles, MANY_VEHICLES) and MAX_HOLE < detour.hole <= MAX_NAMED_HOLE
+                        and (second is None or rank > second[0]) and named(unseen_streets(detour))):
+                    second = (rank, detour)
+        best = best or second  # never instead of a way seen from end to end
         if not best:
             if why is not None:
                 left_out = f"at most {near[0]} vehicles on one way, hole {-near[1]:.0f} m" if near else "their stretches have nothing in common, or no street follows them"
