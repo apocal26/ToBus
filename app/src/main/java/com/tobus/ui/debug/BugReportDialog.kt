@@ -109,6 +109,7 @@ fun BugReportDialog(
     var shortTitle by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var includeLogs by rememberSaveable { mutableStateOf(true) }
+    var screenshots by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var diagnosticReportText by remember { mutableStateOf<String?>(null) }
     var isSendingEmail by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -328,6 +329,11 @@ fun BugReportDialog(
                 )
             }
 
+            BugReportScreenshots(screenshots) {
+                screenshots = it
+                feedbackMessage = null
+            }
+
             if (feedbackMessage != null) {
                 Text(
                     text = feedbackMessage.orEmpty(),
@@ -387,7 +393,13 @@ fun BugReportDialog(
                                 uiState = uiState,
                                 diagnosticLogs = if (includeLogs) diagnosticReportText else null,
                             )
-                            feedbackMessage = if (opened) {
+                            // A web address cannot carry pictures
+                            feedbackMessage = if (opened && screenshots.isNotEmpty()) {
+                                tr(
+                                    "Report copiato negli appunti e aperto su GitHub. Le immagini vanno aggiunte da lì.",
+                                    "Report copied to clipboard and opened on GitHub. Add the pictures there.",
+                                )
+                            } else if (opened) {
                                 tr(
                                     "Report completo copiato negli appunti e aperto su GitHub.",
                                     "Full report copied to clipboard and opened on GitHub.",
@@ -469,6 +481,7 @@ fun BugReportDialog(
                                     } else {
                                         null
                                     }
+                                    val pictures = withContext(Dispatchers.IO) { screenshotsToSend(context, screenshots) }
                                     val opened = sendBugReportByEmail(
                                         context = context,
                                         issueTitle = issueTitle,
@@ -476,9 +489,14 @@ fun BugReportDialog(
                                         uiState = uiState,
                                         fullPlainText = fullPlainText,
                                         attachLogsFile = shouldAttachFile,
-                                        attachmentUri = attachmentUri,
+                                        attachments = listOfNotNull(attachmentUri) + pictures,
                                     )
-                                    feedbackMessage = if (opened) {
+                                    feedbackMessage = if (opened && pictures.size < screenshots.size) {
+                                        tr(
+                                            "Bozza email pronta, ma non tutte le immagini si leggono: controlla gli allegati.",
+                                            "Email draft ready, but not every picture could be read: check the attachments.",
+                                        )
+                                    } else if (opened) {
                                         tr(
                                             "Bozza email pronta per $SUPPORT_EMAIL (report anche copiato negli appunti).",
                                             "Email draft ready for $SUPPORT_EMAIL (report also copied to clipboard).",
@@ -619,7 +637,7 @@ private fun sendBugReportByEmail(
     uiState: ToBusUiState,
     fullPlainText: String,
     attachLogsFile: Boolean,
-    attachmentUri: Uri?,
+    attachments: List<Uri>,
 ): Boolean {
     val emailBodySummary = buildString {
         appendLine(
@@ -645,14 +663,20 @@ private fun sendBugReportByEmail(
     val emailSelector = Intent(Intent.ACTION_SENDTO).apply {
         data = Uri.parse("mailto:")
     }
-    val emailIntent = Intent(Intent.ACTION_SEND).apply {
+    val emailIntent = Intent(if (attachments.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
         selector = emailSelector
         putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
         putExtra(Intent.EXTRA_SUBJECT, issueTitle)
         putExtra(Intent.EXTRA_TEXT, emailBodySummary)
-        if (attachmentUri != null) {
-            putExtra(Intent.EXTRA_STREAM, attachmentUri)
-            clipData = ClipData.newRawUri("ToBus Bug Report", attachmentUri)
+        if (attachments.isNotEmpty()) {
+            if (attachments.size > 1) {
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(attachments))
+            } else {
+                putExtra(Intent.EXTRA_STREAM, attachments.single())
+            }
+            clipData = ClipData.newRawUri("ToBus Bug Report", attachments.first()).apply {
+                attachments.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
