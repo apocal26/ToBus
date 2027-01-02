@@ -1,6 +1,8 @@
 package com.tobus.ui.glass
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,13 +16,17 @@ import android.view.Window
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** How much of the glass is real. Light, rims, colours and touch are the same in all three: only what lies behind changes. */
 enum class GlassQuality {
@@ -88,6 +94,41 @@ private class GlassLimitStore(context: Context) {
     fun write(limit: GlassQuality) = prefs.edit().clear().putInt(key, limit.ordinal).apply()
 }
 
+/** How long a crash of the graphics keeps the glass lighter. A passing fault of a driver must not take it away for good. */
+private const val GRAPHICS_CRASH_MS = 7 * 24 * 3_600_000L
+
+/** What the graphics thread writes when the card stops answering or has no memory left (Pixel 6, 01/01/2027). */
+internal fun isGraphicsCrash(trace: String): Boolean =
+    "VK_ERROR_DEVICE_LOST" in trace || "VK_ERROR_OUT_OF_DEVICE_MEMORY" in trace || "MEM_GROWTH_FAILED" in trace
+
+/** One step lighter for every crash of the graphics, or the next start could fall in the same place. */
+internal fun lighterAfterCrashes(limit: GlassQuality, graphicsCrashes: Int): GlassQuality =
+    GlassQuality.entries[(limit.ordinal - graphicsCrashes).coerceAtLeast(0)]
+
+/** Android itself keeps the list of how the app ended: nothing to save, and it also covers crashes the app could not see. */
+private fun recentGraphicsCrashes(context: Context, nowMillis: Long): Int {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
+    return runCatching {
+        val activities = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        activities.getHistoricalProcessExitReasons(context.packageName, 0, 15)
+            .filter { it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && nowMillis - it.timestamp < GRAPHICS_CRASH_MS }
+            .count { exit ->
+                // A binary file with the texts inside it: one byte a letter is enough to find them, and the reason is at the top
+                val head = exit.traceInputStream?.use { stream ->
+                    val bytes = ByteArray(32_768)
+                    var read = 0
+                    while (read < bytes.size) {
+                        val n = stream.read(bytes, read, bytes.size - read)
+                        if (n <= 0) break
+                        read += n
+                    }
+                    String(bytes, 0, read, Charsets.ISO_8859_1)
+                }
+                head != null && isGraphicsCrash(head)
+            }
+    }.getOrDefault(0)
+}
+
 /** The glass to draw now: the best allowed, stepping down by itself where the GPU cannot keep up. */
 @Composable
 internal fun rememberGlassQuality(isLowRam: Boolean, isGlassActive: Boolean = true): GlassQuality {
@@ -108,7 +149,11 @@ internal fun rememberGlassQuality(isLowRam: Boolean, isGlassActive: Boolean = tr
 
     val store = remember(context) { GlassLimitStore(context) }
     var limit by remember { mutableStateOf(store.read()) }
-    val quality = minOf(bestGlassQuality(Build.VERSION.SDK_INT, isLowRam, isPowerSaving), limit)
+    var graphicsCrashes by remember { mutableIntStateOf(0) }
+    LaunchedEffect(context) {
+        graphicsCrashes = withContext(Dispatchers.IO) { recentGraphicsCrashes(context, System.currentTimeMillis()) }
+    }
+    val quality = minOf(bestGlassQuality(Build.VERSION.SDK_INT, isLowRam, isPowerSaving), lighterAfterCrashes(limit, graphicsCrashes))
 
     val window = (context as? Activity)?.window
     DisposableEffect(window, quality, isGlassActive) {

@@ -46,4 +46,15 @@ class GlassQualityTest {
         assertFalse(GlassLoadMeter().feed(900) { 0 })
         assertFalse(GlassLoadMeter().feed(900) { -1 })
     }
+
+    /** Pixel 6, 01/01/2027: the graphics card stopped answering, and at the next start the app drew the same glass again. */
+    @Test
+    fun aCrashOfTheGraphicsMakesTheGlassLighter() {
+        assertTrue(isGraphicsCrash("com.tobusR SIGABRT SI_QUEUE ryVK_ERROR_DEVICE_LOST (RenderThread, 1 "))
+        assertFalse(isGraphicsCrash("com.tobusR SIGSEGV RenderThread libmaplibre.so"))
+        assertEquals(GlassQuality.LENS, lighterAfterCrashes(GlassQuality.LENS, 0))
+        assertEquals(GlassQuality.BLUR, lighterAfterCrashes(GlassQuality.LENS, 1))
+        assertEquals(GlassQuality.DRAWN, lighterAfterCrashes(GlassQuality.LENS, 2))
+        assertEquals(GlassQuality.DRAWN, lighterAfterCrashes(GlassQuality.DRAWN, 5))
+    }
 }
