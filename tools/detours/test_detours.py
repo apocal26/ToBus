@@ -54,6 +54,29 @@ class Drawing(unittest.TestCase):
         self.assertEqual([], engine.detours(found(TRACKS), NORMAL, engine.Streets([]), why=why))
         self.assertIn("agree on nothing", why[0])
 
+    def test_a_stretch_nobody_was_seen_on_needs_many_vehicles_and_gtts_word(self):
+        # Line 17 on 2/1/2027: six vehicles agreed, but by chance none had sent a position along 136 m more than allowed
+        d = engine.detours(found(TRACKS), NORMAL, STREETS)[0]
+        middle = d.line.length / 2
+        blind = lambda metres: {v: [(t, p) for t, p in tr if d.line.distance(p) > engine.OFF or abs(d.line.nearest(p)[1] - middle) > metres]
+                                for v, tr in TRACKS.items()}
+        asked = []
+        ways = lambda tracks, answer, **k: engine.detours(found(tracks), NORMAL, STREETS, named=lambda s: asked.append(s) or answer, **k)
+        self.assertEqual([], engine.detours(found(blind(150)), NORMAL, STREETS))
+        self.assertEqual([], ways(blind(150), False))
+        drawn, = ways(blind(150), True)
+        self.assertTrue(engine.MAX_HOLE < drawn.hole <= engine.MAX_NAMED_HOLE)
+        self.assertGreaterEqual(len({p.vehicle for p in drawn.supporters}), engine.MANY_VEHICLES)
+        self.assertLess(max(REAL.distance(p) for p in drawn.line.dense()), engine.OFF)
+        self.assertTrue(all(sum(s.values()) > engine.MAX_HOLE for s in asked))
+        self.assertEqual([], ways(blind(230), True))  # too long whatever GTT says
+        few = dict(sorted(blind(150).items(), key=lambda x: -len(x[1]))[:engine.MANY_VEHICLES - 1])
+        self.assertEqual([], ways(few, True))
+        # Where everything was seen, GTT's word is not even asked for
+        asked.clear()
+        self.assertEqual([d.line.points], [x.line.points for x in ways(TRACKS, True)])
+        self.assertEqual([], asked)
+
     def test_the_other_direction_does_not_count(self):
         back = engine.Path(NORMAL.points[::-1])
         for d in engine.detours(found(TRACKS), NORMAL, STREETS):
@@ -210,6 +233,15 @@ class StopsInWords(unittest.TestCase):
         self.assertIsNone(found([ours, ("2", (600.0, -5.0), there)], crossing, True))  # which of the two?
         self.assertIsNone(found([ours], [], True))
         self.assertIsNone(found([ours], [100.0, 505.0], True))  # the street is met twice
+
+
+class NamedByTheNotice(unittest.TestCase):
+    def test_how_much_of_the_streets_gtt_names(self):
+        notice = types.SimpleNamespace(text="deviata in corso IV Novembre, corso Monte Lungo, corso Galileo Ferraris")
+        self.assertEqual(1, run.named_by(notice, {"Corso Galileo Ferraris": 300.0}))
+        self.assertEqual(.75, run.named_by(notice, {"Corso Galileo Ferraris": 300.0, "Via Tirreno": 100.0}))
+        self.assertEqual(0, run.named_by(notice, {"": 300.0}))
+        self.assertEqual(0, run.named_by(notice, {}))
 
 
 class Line68Plus(unittest.TestCase):

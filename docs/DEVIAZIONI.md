@@ -18,6 +18,7 @@ Nessuna chiave, nessuna intelligenza artificiale, nessun credito: solo Python se
 | Regola | Dove |
 |---|---|
 | Almeno 3 mezzi diversi, nessun tratto non visto oltre 120 m | `engine.py` |
+| Fino a 200 m non visti solo se almeno 5 mezzi concordano **e** lo stesso avviso nomina le strade di quel tratto; mai al posto di un percorso visto per intero (17 del 2/1/2027: sei mezzi d'accordo, scartati per 136 m) | `engine.py`, `run.py` |
 | Un avviso GTT attivo sulla linea, non a giorni o a ore che si ripetono ("tutti i mercoledì"). I lavori di un solo giorno, da almeno 4 ore, valgono nelle loro ore | `notices.may_detour` |
 | Almeno metà della strada nuova su vie nominate nell'avviso | `run.NAMED` |
 | Almeno 5 degli ultimi 6 passaggi la percorrono: a lavori finiti sparisce anche se GTT non lo dice | `run.in_force` |

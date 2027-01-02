@@ -316,6 +316,11 @@ class NoStreets(Exception):
     """OpenStreetMap did not answer: nothing can be said about the line."""
 
 
+def named_by(notice, streets):
+    """How much of {street: metres} the notice names, from 0 to 1."""
+    return sum(m for s, m in streets.items() if notices.names_street(notice.text, s)) / (sum(streets.values()) or 1)
+
+
 def detours_of(line, notes, table, tracks, folder, source=None, now=0, strict=False):
     """The published form of the detours of one line, with the reasons for those left out. [strict]: [NoStreets] instead of leaving a line out."""
     out = []
@@ -340,7 +345,9 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0, strict=Fa
             continue
         network = street_network(box, ways, table, line)
         why = []
-        for d in engine.detours(found, routes[0], network, why=why):
+        # One notice alone must name them: two notices together could describe a road that neither of them closes
+        told = lambda streets: any(named_by(n, streets) >= 0.9 for n in notes)
+        for d in engine.detours(found, routes[0], network, why=why, named=told):
             driven = streets_driven(d, ways)
             total = sum(driven.values()) or 1
             best = max(notes, key=lambda n: sum(m for s, m in driven.items() if notices.names_street(n.text, s)))
