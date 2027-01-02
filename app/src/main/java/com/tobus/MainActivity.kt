@@ -518,6 +518,11 @@ private fun ToBusApp(
         else -> Color(uiState.settings.routeColorPalette.primaryArgb)
     }
 
+    // Startup loading overlay state machine kept inline in ToBusApp so its three rememberSaveable
+    // flags (hasCompletedInitialMapReady, hasShownFirstLine, overlayTimedOutForKey) keep their
+    // exact slot-table keys across rotation and preserve the interleaved remember/effect order:
+    // map-ready latch -> 1,200 ms feed wait -> overlayKey grace (0/65/150 ms), 220 ms min dwell,
+    // and 8,500 ms safety timeout.
     var isMapStyleReady by remember { mutableStateOf(false) }
     var hasCompletedInitialMapReady by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isMapStyleReady) {
