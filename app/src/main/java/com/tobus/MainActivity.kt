@@ -106,6 +106,7 @@ import com.tobus.ui.map.AppDestination
 import com.tobus.app.GlassNavigationRail
 import com.tobus.app.LinePickerHost
 import com.tobus.app.ToBusAppOverlays
+import com.tobus.app.ToBusCrashDiagnosticsEffects
 import com.tobus.core.AppLocale
 import com.tobus.data.diagnostics.CrashDiagnosticsStore
 import com.tobus.data.model.settings.AppVisualStyle
@@ -418,37 +419,14 @@ private fun ToBusApp(
     val appScope = rememberCoroutineScope()
     val rootView = LocalView.current
 
-    LaunchedEffect(
-        currentTab,
-        showLinePicker,
-        uiState.settings.selectedLine,
-        uiState.selectedStop?.stopId,
-        uiState.selectedVehicle?.vehicleId,
-        isForegroundActive,
-    ) {
-        val screenLabel = if (showLinePicker) "LINE_PICKER" else currentTab.name
-        CrashDiagnosticsStore.updateRuntimeState(
-            screen = screenLabel,
-            line = uiState.settings.selectedLine.ifBlank { "-" },
-            stop = uiState.selectedStop?.stopId ?: "-",
-            vehicle = uiState.selectedVehicle?.vehicleId ?: "-",
-            isForeground = isForegroundActive,
-        )
-    }
-
-    LaunchedEffect(currentTab, showLinePicker) {
-        CrashDiagnosticsStore.recordBreadcrumb(
-            "UI_SCREEN",
-            if (showLinePicker) "LINE_PICKER" else currentTab.name,
-        )
-    }
-
-    LaunchedEffect(uiState.settings.selectedLine) {
-        val line = uiState.settings.selectedLine.trim()
-        if (line.isNotEmpty()) {
-            CrashDiagnosticsStore.recordBreadcrumb("UI_LINE", line)
-        }
-    }
+    ToBusCrashDiagnosticsEffects(
+        currentTab = currentTab,
+        showLinePicker = showLinePicker,
+        selectedLine = uiState.settings.selectedLine,
+        selectedStopId = uiState.selectedStop?.stopId,
+        selectedVehicleId = uiState.selectedVehicle?.vehicleId,
+        isForegroundActive = isForegroundActive,
+    )
 
     LaunchedEffect(uiState.selectedStop?.stopId, uiState.selectedVehicle?.vehicleId) {
         if (quickAlertRequest != null &&
