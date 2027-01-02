@@ -25,12 +25,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -632,105 +630,57 @@ fun SettingsScreen(
             val widePullConnection = remember(wideLeftState, rawBreakThresholdPx, maxVisualPullPx, isReducedMotion) {
                 makeBottomPullConnection { wideLeftState.canScrollForward }
             }
-            // Tablet / Landscape 2-pane Glass Settings: full-width header, Settings on left, Widget Preview on right
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
-                    )
-                    .padding(start = leftRailClearance + 24.dp, end = 24.dp, top = statusBarTop + 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                StudioTopBar()
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    LazyColumn(
-                        state = wideLeftState,
-                        modifier = Modifier
-                            .weight(1.04f)
-                            .fillMaxHeight()
-                            .then(fingerTrackerModifier)
-                            .nestedScroll(widePullConnection)
-                            .graphicsLayer {
-                                translationY = -bottomPullPx * 0.52f
-                                translationX = tensionShakeX * 0.25f
-                            }
-                            .testTag("widget_studio_scroll_list"),
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
-                        contentPadding = PaddingValues(bottom = bottomNavClearance + navBarBottom + 16.dp),
-                    ) {
-                        widgetControlsItems(
-                            uiState = uiState,
-                            showAdvanced = showAdvanced,
-                            onToggleAdvanced = { showAdvanced = !showAdvanced },
-                            onOpenLinePicker = onOpenLinePicker,
-                            onSelectAppVisualStyle = onSelectAppVisualStyle,
-                            onSelectMapStyle = onSelectMapStyle,
-                            onToggleAutoMapStyle = onToggleAutoMapStyle,
-                            onToggleVehicleLabels = onToggleVehicleLabels,
-                            onToggleNearbyVehicles = onToggleNearbyVehicles,
-                            onToggleRouteLine = onToggleRouteLine,
-                            onToggleStopsOnMap = onToggleStopsOnMap,
-                            onToggleDepotsOnMap = onToggleDepotsOnMap,
-                            onToggleColorByDirection = onToggleColorByDirection,
-                            onSelectRouteColorPalette = onSelectRouteColorPalette,
-                            onToggleRouteInWidget = onToggleRouteInWidget,
-                            onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
-                            onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
-                            onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
-                            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
-                            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
-                            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
-                            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
-                            onToggleKeepScreenOn = onToggleKeepScreenOn,
-                            onSelectDataSourceMode = onSelectDataSourceMode,
-                            onSelectLivePollInterval = onSelectLivePollInterval,
-                            onSelectRefreshInterval = onSelectRefreshInterval,
-                            onOpenFavoriteStop = onOpenFavoriteStop,
-                            onRemoveFavoriteStop = onRemoveFavoriteStop,
-                            onCheckUpdates = onCheckUpdates,
-                            onClearAppCaches = onClearAppCaches,
-                            onExportConfigBackup = triggerExportBackup,
-                            onImportConfigBackup = triggerImportBackup,
-                            onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
-                            onOpenArrivalAlerts = onOpenArrivalAlerts,
-                            onReportBug = { showBugReportDialog = true },
-                            onOpenCredits = { showCreditsDialog = true },
-                        )
-                    }
-
-                    LazyColumn(
-                        state = wideRightState,
-                        modifier = Modifier
-                            .weight(0.96f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(bottom = bottomNavClearance + navBarBottom + 16.dp),
-                    ) {
-                        item(key = "widget_showcase_header") {
-                            WidgetShowcasePaneHeader()
-                        }
-                        item(key = "widget_showcase_band") {
-                            LiveWidgetShowcaseBand(
-                                uiState = uiState,
-                                onSelectPreviewSize = onSelectPreviewSize,
-                                onRefreshPreview = onSyncWidgetNow,
-                            )
-                        }
-                        item(key = "widget_pin_button") {
-                            PinWidgetActionButton(
-                                previewSize = uiState.previewSize,
-                                onPin = pinSelectedWidget,
-                            )
-                        }
-                    }
-                }
-            }
+            SettingsWideLayout(
+                uiState = uiState,
+                wideLeftState = wideLeftState,
+                wideRightState = wideRightState,
+                leftRailClearance = leftRailClearance,
+                statusBarTop = statusBarTop,
+                bottomNavClearance = bottomNavClearance,
+                navBarBottom = navBarBottom,
+                fingerTrackerModifier = fingerTrackerModifier,
+                widePullConnection = widePullConnection,
+                readBottomPullPx = { bottomPullPx },
+                readTensionShakeX = { tensionShakeX },
+                readShowAdvanced = { showAdvanced },
+                onToggleAdvanced = { showAdvanced = !showAdvanced },
+                onOpenLinePicker = onOpenLinePicker,
+                onSelectAppVisualStyle = onSelectAppVisualStyle,
+                onSelectMapStyle = onSelectMapStyle,
+                onToggleAutoMapStyle = onToggleAutoMapStyle,
+                onToggleVehicleLabels = onToggleVehicleLabels,
+                onToggleNearbyVehicles = onToggleNearbyVehicles,
+                onToggleRouteLine = onToggleRouteLine,
+                onToggleStopsOnMap = onToggleStopsOnMap,
+                onToggleDepotsOnMap = onToggleDepotsOnMap,
+                onToggleColorByDirection = onToggleColorByDirection,
+                onSelectRouteColorPalette = onSelectRouteColorPalette,
+                onToggleRouteInWidget = onToggleRouteInWidget,
+                onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+                onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+                onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+                onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+                onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+                onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+                onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onSelectDataSourceMode = onSelectDataSourceMode,
+                onSelectLivePollInterval = onSelectLivePollInterval,
+                onSelectRefreshInterval = onSelectRefreshInterval,
+                onSelectPreviewSize = onSelectPreviewSize,
+                onSyncWidgetNow = onSyncWidgetNow,
+                onPinSelectedWidget = pinSelectedWidget,
+                onOpenFavoriteStop = onOpenFavoriteStop,
+                onRemoveFavoriteStop = onRemoveFavoriteStop,
+                onCheckUpdates = onCheckUpdates,
+                onClearAppCaches = onClearAppCaches,
+                onExportConfigBackup = triggerExportBackup,
+                onImportConfigBackup = triggerImportBackup,
+                onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
+                onOpenArrivalAlerts = onOpenArrivalAlerts,
+                onReportBug = { showBugReportDialog = true },
+                onOpenCredits = { showCreditsDialog = true },
+            )
         } else {
             // Smartphone Compact Glass Settings: Lazy section inflation keeps open & scroll snappy
             val phoneShowcaseContent: @Composable () -> Unit = {
@@ -894,7 +844,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun StudioTopBar() {
+internal fun StudioTopBar() {
     if (ToBusThemeTokens.isExpressive) {
         ExpressiveSettingsHeroHeader(
             title = tr("Impostazioni", "Settings"),
