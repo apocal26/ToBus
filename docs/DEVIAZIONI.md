@@ -34,7 +34,7 @@ La strada deviata tiene il **colore del suo verso**, con un sottile bordo rosso 
 ## Le fermate
 
 - **Saltata** (✕ su grigio): fermata della linea lontana dalla strada nuova. Il testo dice "probabilmente non passa da qui".
-- **Servita per ora** (✓ su verde): lo scrive GTT nell'avviso.
+- **Servita per ora** (✓ su verde): lo scrive GTT nell'avviso. Di solito con il numero; a parole solo nella forma "corso IV Novembre dopo via Caprera (in comune con linea 10)", come per la 17 nei giorni di partita (2/1/2027). Vale se sulla strada nuova c'è **una sola** fermata di quella linea con quel nome, percorsa nello stesso verso e davvero prima o dopo l'incrocio. Una fermata che non è nell'orario GTT non si può mostrare.
 - **Non confermata** (? su bianco): fermata di altre linee sul lato giusto della strada nuova. Mai chiamarla "servita": una sosta non lo prova, perché i mezzi si fermano spesso anche ai semafori.
 
 ## Misure

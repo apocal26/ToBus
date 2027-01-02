@@ -182,6 +182,36 @@ class Notices(unittest.TestCase):
             "deviato, ad eccezione della fermata n. 3286 “Ferrucci”.")))
 
 
+class StopsInWords(unittest.TestCase):
+    """Line 17 on 2/1/2027: GTT names the stops by their crossing, without a number."""
+    MATCH = ("Saranno effettuate le seguenti fermate: Direzione via Ventimiglia: corso IV Novembre prima di via Caprera (in comune con linea 10). "
+             "corso Monte Lungo dopo ingresso parcheggio ex giostrai. corso Sebastopoli prima di corso Unione Sovietica. Direzione Rivoli, via Crea : "
+             "corso Monte Lungo dopo piazzale Costantino il Grande. corso IV Novembre dopo via Caprera (in comune con linea 10).")
+
+    def shared(self, text):
+        return notices.shared_stops(types.SimpleNamespace(text=text))
+
+    def test_only_the_stops_shared_with_another_line(self):
+        self.assertEqual([("corso iv novembre", False, "via caprera", "10"), ("corso iv novembre", True, "via caprera", "10")], self.shared(self.MATCH))
+
+    def test_a_stop_not_served_is_not_confirmed(self):
+        for verb in ("Sono sospese le fermate: ", "Non saranno effettuate le fermate: ", "Devia per "):
+            self.assertEqual([], self.shared(verb + "corso IV Novembre dopo via Caprera (in comune con linea 10)."))
+
+    def test_one_stop_driven_the_same_way_on_its_side_of_the_crossing(self):
+        detour = types.SimpleNamespace(line=engine.Path([(0.0, 0.0), (1000.0, 0.0)]), route=engine.Path([(0.0, 500.0), (1000.0, 500.0)]))
+        there, back = (1.0, 0.0), (-1.0, 0.0)
+        ours, across, before = ("386", (560.0, 10.0), there), ("387", (565.0, 16.0), back), ("1", (440.0, -5.0), there)
+        crossing = [495.0, 505.0]
+        found = lambda candidates, crossings, after: getattr(stops.described(detour, candidates, crossings, after), "stop", None)
+        self.assertEqual("386", found([ours, across, before], crossing, True))
+        self.assertEqual("1", found([ours, across, before], crossing, False))
+        self.assertIsNone(found([ours], crossing, False))  # the notice speaks of the other direction
+        self.assertIsNone(found([ours, ("2", (600.0, -5.0), there)], crossing, True))  # which of the two?
+        self.assertIsNone(found([ours], [], True))
+        self.assertIsNone(found([ours], [100.0, 505.0], True))  # the street is met twice
+
+
 class Line68Plus(unittest.TestCase):
     """The real 68+ of 29/12/2026, twelve passages: one bus with a poor signal must not bend the drawing of the others."""
 

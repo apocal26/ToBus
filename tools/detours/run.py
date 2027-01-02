@@ -267,6 +267,34 @@ def in_force(detour, tracks):
     return sum(d for _, d in latest) >= min(IN_FORCE, len(latest)), len(normal)
 
 
+def stops_in_words(detour, notice, table, ways):
+    """[stops.Extra] that [notice] says are served "in common" with another line, also of trams: GTT itself sends the buses there."""
+    roads = [(w["tags"].get("name", ""), engine.Path([engine.xy((q["lat"], q["lon"])) for q in w["geometry"]]))
+             for w in ways if w["tags"].get("highway")]
+    out = {}
+    for street, after, cross, line in notices.shared_stops(notice):
+        there = {}
+        for key, calls in table.calls.items():
+            if table.name[key[0]] != line or key[2] not in table.shape:
+                continue
+            shape = table.shape[key[2]]
+            for s in calls:
+                if s not in table.stop:
+                    continue
+                p, _, name = table.stop[s]
+                if (notices.names_street(name, cross) and detour.line.distance(p) < 25
+                        and any(notices.names_street(street, n) and way.distance(p) < 25 for n, way in roads)):
+                    m = shape.nearest(p)[1]
+                    a, b = shape.at(m - 12), shape.at(m + 12)
+                    there[s] = (s, p, (b[0] - a[0], b[1] - a[1]))
+        near = [detour.line.nearest(q) for n, way in roads if notices.names_street(cross, n) for q in way.dense(5.0)]
+        found = stops.described(detour, list(there.values()), [m for d, m in near if d < 15], after)
+        log(f"   stop in words: {street} {'after' if after else 'before'} {cross}, line {line}: {table.stop[found.stop][1] if found else 'not here'}")
+        if found:
+            out[found.stop] = found
+    return list(out.values())
+
+
 def resolve_stop_ids(codes, table_stops):
     """Maps public stop numbers (ignoring whitespace/leading zeros) to every matching GTFS stop_id."""
     by_code = collections.defaultdict(set)
@@ -333,6 +361,8 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0, strict=Fa
                       if not v[2].upper().endswith(" CAP") and any(table.kind[r] == table.kind[line] and r != line for r in table.used_by.get(s, ()))]
             for s, metres in stops.near_misses(d, others, mine, off):
                 log(f"   stop not shown: {table.stop[s][1]} {table.stop[s][2]}, {metres:.0f} m from the new road")
+            served = {e.stop: e for e in stops.extra(d, others, mine, added, off, every)}
+            served.update({e.stop: e for e in stops_in_words(d, best, table, ways) if e.stop not in off and e.stop not in mine})
             show = lambda s: {"id": s, "code": table.stop[s][1], "name": table.stop[s][2],
                               "at": list(engine.latlon(table.stop[s][0]))}
             out.append({
@@ -343,7 +373,7 @@ def detours_of(line, notes, table, tracks, folder, source=None, now=0, strict=Fa
                 "path": [list(engine.latlon(p)) for p in simplify(d.line.points)],
                 "replaced": [list(engine.latlon(p)) for p in simplify(d.route.cut(d.start, d.end))],
                 "skipped": [show(s) for s in stops.skipped(d, own, off)],
-                "extra": [{**show(e.stop), "declared": e.declared} for e in stops.extra(d, others, mine, added, off, every)],
+                "extra": [{**show(e.stop), "declared": e.declared} for e in sorted(served.values(), key=lambda e: e.metres)],
             })
         for reason in why:
             log(f"{line} dir {direction}: {reason}")
