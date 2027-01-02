@@ -62,14 +62,10 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -994,73 +990,25 @@ internal fun StopArrivalAlertEditorSheet(
             }
 
             // Bottom sticky Save bar (with always-visible inline validation banner above CTA)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                validationError?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = ToBusThemeTokens.redTextInk,
-                        modifier = Modifier
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                            .padding(horizontal = 4.dp)
-                            .testTag("editor_validation_error"),
-                    )
-                }
-                val saveInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .glassInteractive(saveInt, hapticKind = null) {
-                            when (
-                                val outcome = validateAndBuildAlertRule(
-                                    initialRule = initialRule,
-                                    selectedLine = selectedLine,
-                                    selectedStop = selectedStop,
-                                    selectedTerminus = selectedTerminus,
-                                    selectedDays = selectedDays,
-                                    defaultWindow = defaultWindow,
-                                    usePerDayWindows = usePerDayWindows,
-                                    perDayWindows = perDayWindows,
-                                    leadMinutes = leadMinutes,
-                                    notifyAllBusesInWindow = notifyAllBusesInWindow,
-                                )
-                            ) {
-                                is AlertRuleSaveOutcome.Invalid -> showError(outcome.message, outcome.inFirstStep)
-                                is AlertRuleSaveOutcome.Valid -> {
-                                    performLightHaptic(view, LightHapticKind.SUCCESS)
-                                    onSave(outcome.rule)
-                                }
-                            }
-                        }
-                        .testTag("editor_save_rule_button"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = primaryAccent,
-                    border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
-                ) {
-                    Box(
-                        modifier = if (isExpressive) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
-                                .liquidGlassSpecularPress(saveInt, tint = Color.White, pressAlpha = 0.24f)
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = tr("Salva avviso", "Save alert"),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = onPrimaryAccent,
-                        )
-                    }
-                }
-            }
+            AlertEditorSaveBar(
+                initialRule = initialRule,
+                selectedLine = selectedLine,
+                readSelectedStop = { selectedStop },
+                readSelectedTerminus = { selectedTerminus },
+                selectedDays = selectedDays,
+                defaultWindow = defaultWindow,
+                usePerDayWindows = usePerDayWindows,
+                perDayWindows = perDayWindows,
+                leadMinutes = leadMinutes,
+                notifyAllBusesInWindow = notifyAllBusesInWindow,
+                validationError = validationError,
+                isExpressive = isExpressive,
+                primaryAccent = primaryAccent,
+                onPrimaryAccent = onPrimaryAccent,
+                view = view,
+                onValidationError = showError,
+                onSave = onSave,
+            )
         }
 
         activePicker?.let { req ->
