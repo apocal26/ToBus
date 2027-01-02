@@ -163,7 +163,7 @@ internal fun setDetourOpacity(style: Style, factor: Float) {
     style.getLayer(MapLibreTransitIds.DETOUR_ARROWS_LAYER)?.setProperties(PropertyFactory.iconOpacity(buildRouteArrowsOpacityExpr(factor)))
     style.getLayer(MapLibreTransitIds.DETOUR_LABEL_LAYER)?.setProperties(PropertyFactory.textOpacity(factor))
     style.getLayer(MapLibreTransitIds.DETOUR_STOPS_LAYER)
-        ?.setProperties(PropertyFactory.iconOpacity(detourStopsOpacity(factor)), PropertyFactory.textOpacity(factor))
+        ?.setProperties(PropertyFactory.iconOpacity(detourStopsOpacity(factor)))
 }
 
 private fun detourStopsOpacity(factor: Float) =
@@ -204,18 +204,7 @@ internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
                 PropertyFactory.iconOpacity(detourStopsOpacity(1f)),
-                // Names only from close, and only of the stops the line gains. Whether they are confirmed is said by the sign
-                PropertyFactory.textField(
-                    Expression.step(Expression.zoom(), Expression.literal(""), Expression.stop(14.5, Expression.get("label"))),
-                ),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                PropertyFactory.textSize(11f),
-                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_LEFT),
-                PropertyFactory.textOffset(arrayOf(1.25f, 0f)),
-                PropertyFactory.textOptional(true),
-                PropertyFactory.textColor(if (isDarkBasemap) "#FFB4A3" else "#A8240F"),
-                PropertyFactory.textHaloColor(if (isDarkBasemap) "rgba(8, 11, 16, 0.92)" else "rgba(255, 255, 255, 0.95)"),
-                PropertyFactory.textHaloWidth(1.6f),
+                // Only the sign, as for every other stop: the name is in the card that a tap opens
             ),
     )
     // Last, so it is placed first: from close the names of the stops took its place, and that it is an estimate must always be said

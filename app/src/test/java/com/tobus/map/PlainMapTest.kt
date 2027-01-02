@@ -75,6 +75,18 @@ class PlainMapTest {
         for (style in MapStyle.entries) assertTrue("arcgis" !in TurinVectorStyleBuilder.buildStyleJson(style).lowercase())
     }
 
+    /** 02/01/2027: via Garibaldi and via Lagrange were written as squares, upright and bold, and once more along the street. */
+    @Test
+    fun streetsClosedToCarsAreNotWrittenAsSquares_andNoSquareTwice() {
+        val layers = org.json.JSONObject(TurinVectorStyleBuilder.buildStyleJson(MapStyle.DARK)).getJSONArray("layers")
+        fun filterOf(id: String) = (0 until layers.length()).map { layers.getJSONObject(it) }.single { it.getString("id") == id }.getJSONArray("filter")
+        val square = filterOf("label-piazze").getJSONArray(1)
+        assertTrue("by name too, not only closed to cars", "\"piazz\"" in square.toString() && "\"largo \"" in square.toString())
+        val left = filterOf("label-streets-minor").getJSONArray(2)
+        assertEquals("!", left.getString(0))
+        assertEquals(square.toString(), left.getJSONArray(1).toString())
+    }
+
     @Test
     fun orthophotoSquaresFollowTheUsualTileGrid() {
         val box = PiedmontOrthophoto.tileUrl(1, 0, 0, 320).substringAfter("BBOX=").split(",").map { it.toDouble() }

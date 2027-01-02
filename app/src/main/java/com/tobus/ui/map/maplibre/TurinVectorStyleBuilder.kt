@@ -589,7 +589,13 @@ internal object TurinVectorStyleBuilder {
                 put("source", VECTOR_SOURCE_ID)
                 put("source-layer", "transportation_name")
                 put("minzoom", 13.8)
-                put("filter", inFilter("class", "minor", "service", "path"))
+                // The squares have a layer of their own: here too, their name was written twice
+                put(
+                    "filter",
+                    JSONArray().put("all")
+                        .put(inFilter("class", "minor", "service", "path"))
+                        .put(JSONArray().put("!").put(isPedestrianSquare())),
+                )
                 put(
                     "layout",
                     JSONObject()
@@ -617,12 +623,13 @@ internal object TurinVectorStyleBuilder {
                 put("type", "symbol")
                 put("source", VECTOR_SOURCE_ID)
                 put("source-layer", "transportation_name")
+                // Not before: from further off they took the place of the streets
                 put("minzoom", 15.2)
                 put(
                     "filter",
                     JSONArray()
                         .put("all")
-                        .put(eqFilter("subclass", "pedestrian"))
+                        .put(isPedestrianSquare())
                         .put(
                             JSONArray()
                                 .put("match")
@@ -642,6 +649,7 @@ internal object TurinVectorStyleBuilder {
                                 .put("piazza statuto").put(false)
                                 .put("piazza solferino").put(false)
                                 .put("piazza arbarello").put(false)
+                                .put("piazza vincenzo arbarello").put(false)
                                 .put("piazza bernini").put(false)
                                 .put("piazza lorenzo bernini").put(false)
                                 .put("piazza sabotino").put(false)
@@ -658,12 +666,13 @@ internal object TurinVectorStyleBuilder {
                                 .put(true),
                         ),
                 )
+                // Upright like the square, but in the ink of the streets: bold and bright they passed for stops of the line
                 put(
                     "layout",
                     JSONObject()
                         .put("symbol-placement", "point")
                         .put("text-field", nameCoalesceExpr())
-                        .put("text-font", JSONArray().put("Noto Sans Bold"))
+                        .put("text-font", JSONArray().put("Noto Sans Regular"))
                         .put("text-size", zoomInterp(15.2 to 10.6, 17.5 to 12.0))
                         .put("text-max-width", 8)
                         .put("text-padding", 8),
@@ -671,9 +680,9 @@ internal object TurinVectorStyleBuilder {
                 put(
                     "paint",
                     JSONObject()
-                        .put("text-color", p.cityText)
-                        .put("text-halo-color", p.placeHalo)
-                        .put("text-halo-width", 1.8),
+                        .put("text-color", p.streetText)
+                        .put("text-halo-color", p.streetHalo)
+                        .put("text-halo-width", 1.5),
                 )
             },
         )
@@ -895,6 +904,22 @@ internal object TurinVectorStyleBuilder {
         .put("==")
         .put(JSONArray().put("get").put(key))
         .put(value)
+
+    /**
+     * A square closed to cars. `pedestrian` alone also takes the streets closed to cars: via Garibaldi and via Lagrange were
+     * written upright across the map, and once more along the street. No "starts with" here: the prefix is a range of strings.
+     */
+    private fun isPedestrianSquare(): JSONArray {
+        fun nameFrom(first: String, until: String): JSONArray {
+            fun name() = JSONArray().put("downcase").put(nameCoalesceExpr().put(""))
+            return JSONArray().put("all")
+                .put(JSONArray().put(">=").put(name()).put(first))
+                .put(JSONArray().put("<").put(name()).put(until))
+        }
+        return JSONArray().put("all")
+            .put(eqFilter("subclass", "pedestrian"))
+            .put(JSONArray().put("any").put(nameFrom("piazz", "piazzz")).put(nameFrom("largo ", "largo!")))
+    }
 
     private fun inFilter(key: String, vararg values: Any): JSONArray {
         val list = JSONArray()
