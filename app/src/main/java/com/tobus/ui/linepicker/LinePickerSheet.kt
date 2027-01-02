@@ -1366,6 +1366,7 @@ fun LinePickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .swipeBetweenTabs(selectedTab, isEnabled = !isEditingLines && !isTabletWide) { selectedTab = it }
                     .then(arrivingTab(32.dp)),
             ) {
             if (activeTab == PickerTab.LINES) {

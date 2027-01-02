@@ -1,6 +1,15 @@
 package com.tobus.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -8,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.tobus.core.AppLocale
 import com.tobus.data.model.transit.FavoriteStop
@@ -15,6 +25,8 @@ import com.tobus.data.model.transit.LineSummary
 import com.tobus.data.model.transit.StopSearchEntry
 import com.tobus.data.model.transit.TransitStop
 import com.tobus.ui.linepicker.LinePickerSheet
+import com.tobus.ui.linepicker.PickerTab
+import com.tobus.ui.linepicker.swipeBetweenTabs
 import com.tobus.ui.state.UserLocationState
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
@@ -413,5 +425,42 @@ class StopSearchSheetUiTest {
         composeRule.onNodeWithTag("picker_tab_stops").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("picker_tab_lines").assertIsDisplayed().performClick()
+    }
+
+    /** Asked on 01/01/2027: lines and stops also by swiping the list, but "it must be deliberate and never go off by mistake". */
+    @Test
+    fun swipingTheListChangesTab_onlyWhenItIsMeant() {
+        composeRule.setContent {
+            ToBusTheme {
+                Box(Modifier.size(400.dp, 600.dp)) {
+                    var tab by remember { mutableStateOf(PickerTab.LINES) }
+                    Box(Modifier.fillMaxSize().testTag(tab.name).swipeBetweenTabs(tab, isEnabled = true) { tab = it })
+                }
+            }
+        }
+        fun swipe(on: PickerTab, steps: List<Offset>) {
+            composeRule.onNodeWithTag(on.name).performTouchInput {
+                down(center)
+                steps.forEach { moveBy(it) }
+                up()
+            }
+            composeRule.waitForIdle()
+        }
+        fun left(px: Float) = Offset(-px, 0f)
+        val step = 20f * composeRule.density.density
+        swipe(PickerTab.LINES, List(2) { left(step) })
+        composeRule.onNodeWithTag("LINES").assertIsDisplayed()
+        swipe(PickerTab.LINES, List(8) { Offset(-step, step * 0.8f) })
+        composeRule.onNodeWithTag("LINES").assertIsDisplayed()
+        // There and back: a change of mind
+        swipe(PickerTab.LINES, List(8) { left(step) } + List(7) { left(-step) })
+        composeRule.onNodeWithTag("LINES").assertIsDisplayed()
+        // No tab on that side
+        swipe(PickerTab.LINES, List(8) { left(-step) })
+        composeRule.onNodeWithTag("LINES").assertIsDisplayed()
+        swipe(PickerTab.LINES, List(8) { left(step) })
+        composeRule.onNodeWithTag("STOPS").assertIsDisplayed()
+        swipe(PickerTab.STOPS, List(8) { left(-step) })
+        composeRule.onNodeWithTag("LINES").assertIsDisplayed()
     }
 }
