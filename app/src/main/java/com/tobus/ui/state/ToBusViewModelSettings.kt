@@ -36,11 +36,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal fun ToBusViewModel.updateCameraImpl(camera: CameraState) {
+fun ToBusViewModel.updateCamera(camera: CameraState) {
     _uiState.update { it.copy(camera = camera) }
 }
 
-internal fun ToBusViewModel.updateViewportSizeImpl(widthDp: Int, heightDp: Int) {
+fun ToBusViewModel.updateViewportSize(widthDp: Int, heightDp: Int) {
     if (widthDp > 0 && heightDp > 0) {
         val sizeChangedSignificantly = kotlin.math.abs(lastViewportDp.first - widthDp) > 16 ||
             kotlin.math.abs(lastViewportDp.second - heightDp) > 16
@@ -68,7 +68,7 @@ internal fun ToBusViewModel.updateViewportSizeImpl(widthDp: Int, heightDp: Int) 
     }
 }
 
-internal fun ToBusViewModel.consumeCameraFlyRequestImpl(flyId: Long) {
+fun ToBusViewModel.consumeCameraFlyRequest(flyId: Long) {
     _uiState.update { state ->
         if (state.cameraFlyRequest?.id == flyId) {
             state.copy(cameraFlyRequest = null)
@@ -78,21 +78,21 @@ internal fun ToBusViewModel.consumeCameraFlyRequestImpl(flyId: Long) {
     }
 }
 
-internal fun ToBusViewModel.fitLineInViewImpl() {
+fun ToBusViewModel.fitLineInView() {
     val state = _uiState.value
     val next = computeInteractiveRouteCamera(state.lineVehicles, state.routePatterns)
     val fly = CameraFlyRequest(target = next, id = ++cameraFlySeq, instant = false)
     _uiState.update { it.copy(camera = next, cameraFlyRequest = fly) }
 }
 
-internal fun ToBusViewModel.zoomByImpl(delta: Double) {
+fun ToBusViewModel.zoomBy(delta: Double) {
     _uiState.update { state ->
         val nextZoom = (state.camera.zoom + delta).coerceIn(CameraState.MIN_ZOOM, CameraState.MAX_ZOOM)
         state.copy(camera = state.camera.copy(zoom = nextZoom))
     }
 }
 
-internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
+fun ToBusViewModel.selectVehicle(vehicle: BusVehicle?) {
     if (vehicle == null || vehicle.vehicleId != _uiState.value.selectedVehicleId) {
         stopFocusCoordinator.clearReturnOriginStop()
     }
@@ -282,7 +282,7 @@ internal fun ToBusViewModel.syncSelectedBusTerminusDepartureImpl() {
     }
 }
 
-internal fun ToBusViewModel.navigateBackFromInspectorImpl() {
+fun ToBusViewModel.navigateBackFromInspector() {
     val state = _uiState.value
     if (state.selectedVehicle != null) {
         if (stopFocusCoordinator.returnToOriginStopFromBus()) {

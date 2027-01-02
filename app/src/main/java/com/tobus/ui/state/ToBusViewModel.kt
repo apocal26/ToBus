@@ -575,20 +575,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateCamera(camera: CameraState) = updateCameraImpl(camera)
-
-    fun updateViewportSize(widthDp: Int, heightDp: Int) = updateViewportSizeImpl(widthDp, heightDp)
-
-    fun consumeCameraFlyRequest(flyId: Long) = consumeCameraFlyRequestImpl(flyId)
-
-    fun fitLineInView() = fitLineInViewImpl()
-
-    fun zoomBy(delta: Double) = zoomByImpl(delta)
-
-    fun selectVehicle(vehicle: BusVehicle?) = selectVehicleImpl(vehicle)
-
-    fun navigateBackFromInspector() = navigateBackFromInspectorImpl()
-
     fun focusBusForArrival(arrival: StopArrival, @Suppress("UNUSED_PARAMETER") indexInLine: Int) =
         stopFocusCoordinator.focusBusForArrival(arrival)
 
