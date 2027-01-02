@@ -9,14 +9,14 @@ import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
-import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.VehicleStopStatus
+import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.core.GttIdentifiers
 import com.tobus.data.remote.DetourFeed
 import com.tobus.ui.map.maplibre.buildDetourFeatureCollection
 import com.tobus.ui.map.maplibre.longestStraight
-import com.tobus.ui.stopcard.detourStopText
+import com.tobus.ui.stopcard.detourStopMessages
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -116,9 +116,28 @@ class DrawnDetoursTest {
         assertEquals(DetourAtStop.Kind.SKIPPED, DrawnDetours.at("1001", detours).single().kind)
         assertEquals("zeros in front do not count", DetourAtStop.Kind.SERVED_FOR_NOW, DrawnDetours.at("490", detours).single().kind)
         val maybe = DrawnDetours.at("491", detours)
-        assertEquals("Linea 94 deviata: passa da qui, fermata non confermata.", detourStopText(maybe))
+        assertEquals("La 94 passa di qui, ma non sappiamo se ferma" to "GTT non lo conferma", detourStopMessages(maybe).single().let { it.text to it.proof })
         assertTrue(DrawnDetours.at("7", detours).isEmpty())
         assertTrue(DrawnDetours.at("", detours).isEmpty())
+    }
+
+    @Test
+    fun eachCaseSaysWhoSaysSo_andOnlyTheEstimateIsBeta() {
+        fun at(line: String, kind: DetourAtStop.Kind) = DetourAtStop(line, kind, "n$line")
+        val messages = detourStopMessages(
+            listOf(
+                at("68", DetourAtStop.Kind.SERVED_FOR_NOW),
+                at("17", DetourAtStop.Kind.SKIPPED),
+                at("58", DetourAtStop.Kind.SKIPPED),
+                at("17", DetourAtStop.Kind.SKIPPED),
+            ),
+        )
+        assertEquals(
+            listOf("Le linee 17 e 58 per ora non dovrebbero fermare qui", "La 68 per ora ferma anche qui"),
+            messages.map { it.text },
+        )
+        assertEquals(listOf("Stima dal percorso dei bus", "Confermato da GTT"), messages.map { it.proof })
+        assertEquals(listOf(true, false), messages.map { it.isEstimate })
     }
 
     @Test

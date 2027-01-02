@@ -164,9 +164,19 @@ internal fun SelectedStopArrivalsCard(
             )
             val drawnDetours = LocalDrawnDetours.current
             val detoursHere = remember(drawnDetours, stop.displayCode) { DrawnDetours.at(stop.displayCode, drawnDetours) }
-            DetourStopNote(detoursHere, Modifier.padding(start = 15.dp, end = 15.dp, bottom = 8.dp))
+            val detourNotices = remember(detoursHere, serviceAlerts, olderAlerts) {
+                val ids = detoursHere.mapTo(HashSet()) { it.noticeId }
+                (serviceAlerts + olderAlerts).filter { it.id in ids }.distinctBy { it.id }
+            }
+            DetourStopNote(
+                at = detoursHere,
+                notices = detourNotices,
+                isShortWindow = maxScrollHeight < 200.dp,
+                playHaptics = playHeaderButtonHaptics,
+                modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 8.dp),
+            )
             // The notices take their room from the list, so the card never outgrows the screen
-            val noticeRoom = (if (noticesHere.isEmpty()) 0.dp else 96.dp) + (if (detoursHere.isEmpty()) 0.dp else 64.dp)
+            val noticeRoom = (if (noticesHere.isEmpty()) 0.dp else 96.dp) + 64.dp * detoursHere.distinctBy { it.kind }.size
             val bodyMaxHeight = if (noticeRoom == 0.dp) maxScrollHeight else (maxScrollHeight - noticeRoom).coerceAtLeast(96.dp)
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {

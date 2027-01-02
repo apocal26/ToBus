@@ -42,7 +42,7 @@ data class DetourStop(
 
 /** What a detour means for one stop. */
 @Immutable
-data class DetourAtStop(val lineCode: String, val kind: Kind) {
+data class DetourAtStop(val lineCode: String, val kind: Kind, val noticeId: String = "") {
     enum class Kind { SKIPPED, SERVED_FOR_NOW, MAYBE_SERVED }
 }
 
@@ -225,9 +225,9 @@ object DrawnDetours {
         return detours.mapNotNull { detour ->
             val extra = detour.extraStops.firstOrNull { it.isHere() }
             when {
-                detour.skippedStops.any { it.isHere() } -> DetourAtStop(detour.lineCode, DetourAtStop.Kind.SKIPPED)
-                extra?.isDeclaredByGtt == true -> DetourAtStop(detour.lineCode, DetourAtStop.Kind.SERVED_FOR_NOW)
-                extra != null -> DetourAtStop(detour.lineCode, DetourAtStop.Kind.MAYBE_SERVED)
+                detour.skippedStops.any { it.isHere() } -> DetourAtStop(detour.lineCode, DetourAtStop.Kind.SKIPPED, detour.noticeId)
+                extra?.isDeclaredByGtt == true -> DetourAtStop(detour.lineCode, DetourAtStop.Kind.SERVED_FOR_NOW, detour.noticeId)
+                extra != null -> DetourAtStop(detour.lineCode, DetourAtStop.Kind.MAYBE_SERVED, detour.noticeId)
                 else -> null
             }
         }.distinct()
