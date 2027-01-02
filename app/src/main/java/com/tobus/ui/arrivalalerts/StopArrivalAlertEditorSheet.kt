@@ -74,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.core.lineDisplayName
-import com.tobus.core.lineNameContains
 import com.tobus.core.tr
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.arrivalalerts.TimeWindow
@@ -253,14 +252,7 @@ internal fun StopArrivalAlertEditorSheet(
     }
 
     val directionOptions = remember(loadedPatterns) {
-        loadedPatterns
-            .groupBy { it.directionId }
-            .entries
-            .sortedBy { it.key }
-            .map { (dirId, pats) ->
-                val main = pats.maxByOrNull { it.stops.size } ?: pats.first()
-                dirId to main
-            }
+        buildAlertDirectionOptions(loadedPatterns)
     }
 
     // The patterns are today's main path: an alert set on a holiday for Mon-Fri also needs the weekday stops. They take a
@@ -288,10 +280,7 @@ internal fun StopArrivalAlertEditorSheet(
     }
 
     val nonMetroFavoriteLines = remember(favoriteLines) {
-        favoriteLines
-            .map { it.trim().uppercase() }
-            .filter { it.isNotEmpty() && !GttIdentifiers.isNonLiveTrackedLine(it) }
-            .distinct()
+        filterNonMetroFavoriteLines(favoriteLines)
     }
 
     val nonMetroFavoriteStops = remember(favoriteStops) {
@@ -302,27 +291,12 @@ internal fun StopArrivalAlertEditorSheet(
     val isMetroQuery = remember(trimmedLineQuery) { isMetroLineSearchQuery(trimmedLineQuery) }
 
     val searchedLines = remember(allLines, nonMetroFavoriteLines, trimmedLineQuery, isMetroQuery) {
-        if (trimmedLineQuery.isEmpty() || isMetroQuery) {
-            emptyList()
-        } else {
-            val catalogMatches = allLines
-                .asSequence()
-                .map { it.lineCode.trim().uppercase() }
-                .filter { it.isNotEmpty() && !GttIdentifiers.isNonLiveTrackedLine(it) }
-                .filter { lineNameContains(it, trimmedLineQuery) }
-                .toList()
-            val favMatches = nonMetroFavoriteLines.filter {
-                lineNameContains(it, trimmedLineQuery)
-            }
-            (favMatches + catalogMatches)
-                .distinctBy { it.uppercase() }
-                .sortedWith(
-                    compareBy<String> { !it.equals(trimmedLineQuery, ignoreCase = true) }
-                        .thenBy { !it.startsWith(trimmedLineQuery, ignoreCase = true) }
-                        .thenComparator(GttIdentifiers::compareLineCodes),
-                )
-                .take(24)
-        }
+        filterAlertEditorLines(
+            allLines = allLines,
+            nonMetroFavoriteLines = nonMetroFavoriteLines,
+            trimmedLineQuery = trimmedLineQuery,
+            isMetroQuery = isMetroQuery,
+        )
     }
 
     val contentScroll = rememberScrollState()
