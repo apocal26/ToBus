@@ -44,6 +44,7 @@ import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.map.maplibre.rememberDetoursOnMap
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -105,13 +106,14 @@ internal fun LineFavoritesSettingsSection(
                                 bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
                             }
                         }
+                        val detoursOnMap = rememberDetoursOnMap(settings.selectedLine, uiState.routePatterns)
                         val nowBucket = uiState.nowMillis / 5_000L
-                        val activeReliableCount = remember(uiState.lineVehicles, spatialById, nowBucket) {
+                        val activeReliableCount = remember(uiState.lineVehicles, spatialById, nowBucket, detoursOnMap) {
                             val evalNow = nowBucket * 5_000L
                             uiState.lineVehicles.count { bus ->
                                 val spatial = spatialById[bus.vehicleId]
                                     ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-                                GttFleetAnalyzer.assessWithSpatial(bus, spatial, evalNow).isReliableLive
+                                GttFleetAnalyzer.assessWithSpatial(bus, spatial, evalNow).seenOnDetours(bus, detoursOnMap).isReliableLive
                             }
                         }
                         val isSelectedTram = isTurinTramLine(settings.selectedLine)

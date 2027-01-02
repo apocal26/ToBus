@@ -2,6 +2,7 @@ package com.tobus.data.model.detours
 
 import androidx.compose.runtime.Immutable
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
+import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.RoutePattern
 import com.tobus.data.model.transit.TransitStop
@@ -62,6 +63,22 @@ object DrawnDetours {
     private const val JOG_METERS = 6.0
 
     private const val VERSION = 1
+
+    /** As in [DetoursDrivenNoMore]: nearer than this to the stretch left out, a vehicle is on its normal route. */
+    private const val OFF_ROUTE_METERS = 60.0
+
+    private const val ON_DETOUR_METERS = 45.0
+
+    /** [bus] is on the road of one of [detours], of its own line and direction. */
+    fun isDrivenBy(bus: BusVehicle, detours: List<DrawnDetour>): Boolean {
+        val place = GeoPoint(bus.latitude, bus.longitude)
+        return detours.any { detour ->
+            bus.lineCode.equals(detour.lineCode, ignoreCase = true) &&
+                (bus.directionId == null || bus.directionId == detour.directionId) &&
+                alongAndAway(place, detour.path).second <= ON_DETOUR_METERS &&
+                (detour.replaced.size < 2 || alongAndAway(place, detour.replaced).second > OFF_ROUTE_METERS)
+        }
+    }
 
     /** The published file, or empty for anything wrong, too old, or of a version this app does not know. */
     fun parse(json: String, lineCodeOf: (String) -> String, nowSeconds: Long): List<DrawnDetour> {

@@ -106,6 +106,7 @@ internal fun ActiveBusDirectionGlassPill(
             tr("GPS ${formatCompactAge(it)}", "GPS ${formatCompactAge(it)}")
         } ?: tr("GPS fermo", "GPS frozen")
         health.isAtTerminus -> tr("Capolinea", "Terminus")
+        health.isOnDetour -> tr("In deviazione", "On detour")
         freshness != VehicleFreshness.LIVE -> bus.gpsAgeSeconds(nowMillis)?.let {
             formatCompactAge(it)
         }

@@ -170,14 +170,14 @@ fun InteractiveTurinMap(
         }
     }
 
-    val busHealthById = remember(vehicles, spatialById, nowMillis, precomputedHealthById) {
+    val busHealthById = remember(vehicles, spatialById, nowMillis, precomputedHealthById, mapDetours) {
         precomputedHealthById ?: vehicles.associate { bus ->
             val spatial = spatialById[bus.vehicleId] ?: GttFleetAnalyzer.assessSpatial(bus, routePatterns)
             bus.vehicleId to GttFleetAnalyzer.assessWithSpatial(
                 bus = bus,
                 spatial = spatial,
                 nowMillis = nowMillis,
-            )
+            ).seenOnDetours(bus, mapDetours)
         }
     }
 

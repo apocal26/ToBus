@@ -1,6 +1,7 @@
 package com.tobus.map
 
 import kotlin.math.pow
+import com.tobus.data.model.detours.DrawnDetour
 import com.tobus.data.preferences.getLastKnownUserLocation
 import com.tobus.core.haversineMeters
 import android.Manifest
@@ -92,15 +93,17 @@ object WidgetMapCameraAndScale {
         shownVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern>,
         nowMillis: Long,
-    ): Int = shownVehicles.count { GttFleetAnalyzer.assess(it, routePatterns, nowMillis).isReliableLive }
+        detours: List<DrawnDetour> = emptyList(),
+    ): Int = shownVehicles.count { GttFleetAnalyzer.assess(it, routePatterns, nowMillis).seenOnDetours(it, detours).isReliableLive }
 
     /** Shown vehicles that are not serving the line, split as in the app's top bar: in depot, off the route. */
     fun countIdleVehicles(
         shownVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern>,
         nowMillis: Long,
+        detours: List<DrawnDetour> = emptyList(),
     ): Pair<Int, Int> {
-        val health = shownVehicles.map { GttFleetAnalyzer.assess(it, routePatterns, nowMillis) }
+        val health = shownVehicles.map { GttFleetAnalyzer.assess(it, routePatterns, nowMillis).seenOnDetours(it, detours) }
         return health.count { it.isInDepot } to health.count { !it.isInDepot && it.isOffRoute }
     }
 

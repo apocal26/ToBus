@@ -56,6 +56,7 @@ import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.data.model.arrivalalerts.QuickOneShotAlertRequest
 import com.tobus.ui.illustration.HistoricTramPalette
+import com.tobus.ui.map.maplibre.rememberDetoursOnMap
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.stopcard.SelectedStopArrivalsCard
 import com.tobus.ui.theme.AccentEmerald
@@ -161,8 +162,10 @@ internal fun CompactDynamicIslandDockAndInspector(
                 remember(selBus, activePatterns) { GttFleetAnalyzer.assessSpatial(selBus, activePatterns) }
             }
             val healthBucketMillis = (uiState.nowMillis / 5_000L) * 5_000L
+            val detoursOnMap = rememberDetoursOnMap(selBus.lineCode, activePatterns)
             val health = remember(
                 selBus,
+                detoursOnMap,
                 selBusSpatial,
                 healthBucketMillis,
                 isExternal,
@@ -173,7 +176,7 @@ internal fun CompactDynamicIslandDockAndInspector(
                     spatial = selBusSpatial,
                     nowMillis = healthBucketMillis,
                     wasAtTerminus = !isExternal && selBus.vehicleId in uiState.terminusHeldVehicleIds,
-                )
+                ).seenOnDetours(selBus, detoursOnMap)
             }
             val terminusName = if (isExternal) {
                 uiState.focusedExternalTerminus

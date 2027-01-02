@@ -8,6 +8,7 @@ import com.tobus.data.model.detours.DetoursDrivenNoMore
 import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.data.model.servicealerts.ServiceAlertInfo
 import com.tobus.data.model.transit.BusVehicle
+import com.tobus.data.model.fleet.VehicleHealthAssessment
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.VehicleStopStatus
 import com.tobus.data.model.transit.RoutePattern
@@ -138,6 +139,27 @@ class DrawnDetoursTest {
         )
         assertEquals(listOf("Stima dal percorso dei bus", "Confermato da GTT"), messages.map { it.proof })
         assertEquals(listOf(true, false), messages.map { it.isEstimate })
+    }
+
+    /** 02/01/2027, line 17 during the match: the two buses on the road the app itself had drawn were "+2 off-route". */
+    @Test
+    fun aBusOnTheDrawnRoadIsNotOffTheRoute() {
+        val detours = parse(file())
+        val offRoute = VehicleHealthAssessment(null, isStaleGps = false, isStuck = false, isOffRoute = true, gpsAgeSeconds = 5, stationarySeconds = 0)
+        fun seen(lat: Double, lon: Double, line: String = "94", direction: Int? = 0) = offRoute.seenOnDetours(
+            BusVehicle(
+                entityId = "1", vehicleId = "1", label = "1", rawRouteId = "${line}U", lineCode = line, tripId = null, directionId = direction,
+                latitude = lat, longitude = lon, bearing = null, speedKmh = null, timestampSeconds = now, stopId = null,
+                status = VehicleStopStatus.entries.first(),
+            ),
+            detours,
+        )
+        val onDetour = seen(45.0700, 7.6551)
+        assertTrue(onDetour.isOnDetour && onDetour.isReliableLive && !onDetour.isOffRoute)
+        assertTrue("another street", seen(45.0700, 7.6600).isOffRoute)
+        assertTrue("another line", seen(45.0700, 7.6551, line = "9").isOffRoute)
+        assertTrue("the other direction", seen(45.0700, 7.6551, direction = 1).isOffRoute)
+        assertFalse("where it leaves the route it is still on it", seen(45.0750, 7.6502).isOnDetour)
     }
 
     @Test

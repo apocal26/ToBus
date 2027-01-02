@@ -82,6 +82,7 @@ import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassBackdropSource
 import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.map.maplibre.InteractiveTurinMap
+import com.tobus.ui.map.maplibre.rememberDetoursOnMap
 import com.tobus.ui.servicealerts.GttAlertsDialog
 import com.tobus.ui.settings.CreditsAndLicensesDialog
 import com.tobus.ui.state.ToBusUiState
@@ -614,7 +615,7 @@ internal fun MapScreen(
                     val currentStop = remember(selBus, activePatterns, resolvedDirectionId) {
                         GttFleetAnalyzer.findCurrentStop(selBus, activePatterns, resolvedDirectionId)
                     }
-                    val health = if (isExternal) {
+                    val rawHealth = if (isExternal) {
                         GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
                     } else {
                         val spatial = spatialByVehicleId[selBus.vehicleId]
@@ -629,6 +630,7 @@ internal fun MapScreen(
                             GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
                         }
                     }
+                    val health = rawHealth.seenOnDetours(selBus, rememberDetoursOnMap(selBus.lineCode, activePatterns))
                     val terminusName = if (isExternal) {
                         uiState.focusedExternalTerminus
                             ?: activePatterns.firstOrNull { it.directionId == resolvedDirectionId }?.terminusName()

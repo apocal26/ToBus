@@ -1,6 +1,9 @@
 package com.tobus.data.model.fleet
 
 import com.tobus.core.tr
+import com.tobus.data.model.detours.DrawnDetour
+import com.tobus.data.model.detours.DrawnDetours
+import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.GeoPoint
 import com.tobus.data.model.transit.shortTurinPlaceName
 
@@ -25,6 +28,8 @@ data class VehicleHealthAssessment(
     val stationarySeconds: Long?,
     val isAtTerminus: Boolean = false,
     val terminusStopName: String? = null,
+    /** On the road of a drawn detour of its line. Only for what is shown, see [seenOnDetours]: nothing computes arrivals from it. */
+    val isOnDetour: Boolean = false,
 ) {
     val isInDepot: Boolean
         get() = depotName != null
@@ -75,6 +80,14 @@ data class VehicleHealthAssessment(
             else -> null
         }
     }
+
+    /**
+     * For the screen: a vehicle on a drawn detour is not "off the route" (02/01/2027, line 17 during the match: the app drew the road and
+     * said of the two buses driving it "+2 off-route"). Arrivals, alerts and the phantom filter keep [isOffRoute] as it was: a detour
+     * worked out from the vehicles never changes those data.
+     */
+    fun seenOnDetours(bus: BusVehicle, detours: List<DrawnDetour>): VehicleHealthAssessment =
+        if (isInDepot || !DrawnDetours.isDrivenBy(bus, detours)) this else copy(isOffRoute = false, isOnDetour = true)
 
     fun terminusMessage(): String? {
         if (!isAtTerminus || isInactiveOrSuspicious) return null

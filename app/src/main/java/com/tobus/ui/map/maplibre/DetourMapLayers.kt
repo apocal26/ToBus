@@ -7,6 +7,7 @@ import android.graphics.Paint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import com.tobus.core.tr
 import com.tobus.data.model.detours.DetourStop
 import com.tobus.data.model.detours.DrawnDetour
@@ -32,6 +33,13 @@ import org.maplibre.geojson.Point
 
 /** The detours in force, of every line. Local and not a parameter: the map and three stop cards read it. */
 internal val LocalDrawnDetours = compositionLocalOf<List<DrawnDetour>> { emptyList() }
+
+/** The detours the map really draws for [line]: what is said of a vehicle must match what is seen, see [DrawnDetours.fitting]. */
+@Composable
+internal fun rememberDetoursOnMap(line: String, patterns: List<RoutePattern>): List<DrawnDetour> {
+    val all = LocalDrawnDetours.current
+    return remember(all, line, patterns) { DrawnDetours.fitting(all, line, patterns) }
+}
 
 /**
  * The edge that makes a detour. Inside it the line keeps the colour of its direction: all red, with two directions on the same street,

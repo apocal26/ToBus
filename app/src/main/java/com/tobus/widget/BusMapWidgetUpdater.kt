@@ -43,6 +43,7 @@ import com.tobus.data.model.transit.shortTurinPlaceName
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.data.realtime.GttRealtimeRepository
 import com.tobus.core.GttIdentifiers
+import com.tobus.data.model.detours.DrawnDetours
 import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
 import java.util.Date
@@ -726,8 +727,11 @@ internal object BusMapWidgetUpdater {
             nowMillis = nowMillis,
         )
         val displayedVehiclesCount = displayedVehicles.size
-        val activeVehiclesCount = WidgetMapCameraAndScale.countActiveVehicles(displayedVehicles, patterns, nowMillis)
-        val (depotCount, offRouteCount) = WidgetMapCameraAndScale.countIdleVehicles(displayedVehicles, patterns, nowMillis)
+        // Without them the widget shows the normal route: a slow GitHub must not cost the map
+        val detours = withTimeoutOrNull(4_000L) { runSuspendCatching { repo.drawnDetours(nowMillis) }.getOrNull() }.orEmpty()
+        val detoursOnMap = DrawnDetours.fitting(detours, lineCode, patterns)
+        val activeVehiclesCount = WidgetMapCameraAndScale.countActiveVehicles(displayedVehicles, patterns, nowMillis, detoursOnMap)
+        val (depotCount, offRouteCount) = WidgetMapCameraAndScale.countIdleVehicles(displayedVehicles, patterns, nowMillis, detoursOnMap)
         val widgetUserLocation = if (effectiveCameraMode == WidgetCameraMode.AROUND_ME) {
             WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(context, prefs, nowMillis)
         } else {
@@ -756,8 +760,6 @@ internal object BusMapWidgetUpdater {
             timestampMillis = nowMillis,
         )
 
-        // Without them the widget shows the normal route: a slow GitHub must not cost the map
-        val detours = withTimeoutOrNull(4_000L) { runSuspendCatching { repo.drawnDetours(nowMillis) }.getOrNull() }.orEmpty()
         val mapBitmap = withTimeoutOrNull(BusMapWidgetProvider.WIDGET_RENDER_TIMEOUT_MS) {
             runSuspendCatching {
                 TransitMapBitmapRenderer.renderWidgetMap(

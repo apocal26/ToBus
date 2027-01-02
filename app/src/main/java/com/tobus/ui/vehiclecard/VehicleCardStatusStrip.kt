@@ -63,7 +63,13 @@ internal fun VehicleCardStatusStrip(
     val historicPillBg = values.historic.pillBg
 
     // 2. Single Contextual Location / Health Strip (borderless tonal block in Expressive)
-    if (warningText != null) {
+    val detourText = if (health.isOnDetour && !health.isAtTerminus) {
+        tr("In deviazione, sulla strada disegnata sulla mappa.", "On detour, along the road drawn on the map.")
+    } else {
+        null
+    }
+    val stripText = warningText ?: detourText
+    if (stripText != null) {
         val warnColor = if (health.showBlockedWarningOnMap) effectiveWarningRedInk else amberInk
         val warnShape = RoundedCornerShape(if (isExpressive) 18.dp else 12.dp)
         val warnGlassRim = remember(warnColor) {
@@ -136,7 +142,7 @@ internal fun VehicleCardStatusStrip(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = warningText,
+                text = stripText,
                 style = MaterialTheme.typography.bodySmall,
                 color = when {
                     isHistoricCard -> if (isLightHistoric && health.showBlockedWarningOnMap) colorScheme.onErrorContainer else historicBodyInk

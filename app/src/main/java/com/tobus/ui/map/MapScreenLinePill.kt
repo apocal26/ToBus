@@ -96,6 +96,7 @@ import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.illustration.Signal
 import com.tobus.ui.illustration.SignalLight
 import com.tobus.ui.illustration.outageSignal
+import com.tobus.ui.map.maplibre.rememberDetoursOnMap
 import com.tobus.ui.state.POSITIONS_OLD_AFTER_SECONDS
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.state.newestPositionAgeSeconds
@@ -165,6 +166,7 @@ internal fun rememberMapFleetSnapshot(
             }
         }
     }
+    val drawnDetours = rememberDetoursOnMap(uiState.settings.selectedLine, uiState.routePatterns)
     val healthBucketMillis = (uiState.nowMillis / 5_000L) * 5_000L
     val healthByVehicleId = remember(
         enabled,
@@ -172,6 +174,7 @@ internal fun rememberMapFleetSnapshot(
         spatialByVehicleId,
         healthBucketMillis,
         uiState.terminusHeldVehicleIds,
+        drawnDetours,
     ) {
         if (!enabled) {
             emptyMap()
@@ -184,7 +187,7 @@ internal fun rememberMapFleetSnapshot(
                     spatial = spatial,
                     nowMillis = healthBucketMillis,
                     wasAtTerminus = bus.vehicleId in uiState.terminusHeldVehicleIds,
-                )
+                ).seenOnDetours(bus, drawnDetours)
             }
         }
     }

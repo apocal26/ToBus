@@ -291,6 +291,7 @@ object TransitMapBitmapRenderer {
             isCompactSquare = isCompactSquare,
             metrics = markerMetrics,
             scale = scale,
+            detours = DrawnDetours.fitting(detours, settings.selectedLine, visiblePatterns),
         )
 
         // 6. Subtle adaptive edge scrims so floating pills always stay legible on dark & light maps
@@ -1340,6 +1341,7 @@ object TransitMapBitmapRenderer {
         isCompactSquare: Boolean,
         metrics: WidgetMarkerVisualMetrics,
         scale: Float,
+        detours: List<DrawnDetour>,
     ) {
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1363,7 +1365,7 @@ object TransitMapBitmapRenderer {
         // Draw inactive/terminus vehicles first so live moving vehicles always layer crisply on top
         val sortedToDraw = projectedVehicles
             .map { (bus, sx, sy) ->
-                val health = GttFleetAnalyzer.assess(bus, routePatterns, nowMillis)
+                val health = GttFleetAnalyzer.assess(bus, routePatterns, nowMillis).seenOnDetours(bus, detours)
                 Triple(bus, sx to sy, health)
             }
             .sortedBy { (_, _, health) ->
