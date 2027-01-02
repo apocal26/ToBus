@@ -26,8 +26,9 @@
     <string name="widget_alerts_title">Avvisi Preferite</string>
     <string name="widget_alerts_all_clear_title">✓ Servizio regolare</string>
     <string name="widget_alerts_all_clear_body">Nessun avviso o deviazione attiva sulle tue linee preferite.</string>
-    <string name="widget_preview_map_title">Torino · Mappa Live GTT</string>
-    <string name="widget_preview_square_title">Torino Live</string>
+    <string name="widget_preview_map_status">16 tram</string>
+    <string name="widget_preview_then1">poi 14\' · ○ 26\'</string>
+    <string name="widget_preview_then2">poi ○ 19\'</string>
     <string name="widget_preview_stop_subtitle">#245 · 3 linee · 19:42</string>
     <string name="widget_preview_alerts_subtitle">Linee 4, 15, 13 · 14:25</string>
     <string name="widget_preview_alerts_count">2 attivi</string>

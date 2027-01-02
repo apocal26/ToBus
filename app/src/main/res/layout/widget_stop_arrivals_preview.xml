@@ -119,7 +119,7 @@
                 android:maxLines="1"
                 android:textColor="@color/widget_glass_on_surface_variant"
                 android:textSize="12sp"
-                android:text="poi 14' · ○ 26'" />
+                android:text="@string/widget_preview_then1" />
         </LinearLayout>
 
         <LinearLayout
@@ -210,7 +210,7 @@
                 android:maxLines="1"
                 android:textColor="@color/widget_glass_on_surface_variant"
                 android:textSize="12sp"
-                android:text="poi ○ 19'" />
+                android:text="@string/widget_preview_then2" />
         </LinearLayout>
 
         <LinearLayout

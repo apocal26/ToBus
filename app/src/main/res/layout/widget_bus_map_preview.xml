@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_rounded"
     android:clipToOutline="true">
 
+    <!-- What the widget really drew for line 4 on 02/01/2027 at 18:24. Launchers before Android 12 show
+         only a picture: theirs is the "credited" one, with the credit drawn inside -->
     <ImageView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="centerCrop"
-        android:src="@drawable/widget_map_preview_bg" />
+        android:src="@drawable/widget_map_preview" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -68,7 +71,7 @@
                     android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="Live GTT"
+                    android:text="@string/widget_preview_map_status"
                     android:textColor="@color/widget_glass_on_surface"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -95,8 +98,24 @@
         android:paddingTop="3.5dp"
         android:paddingEnd="9dp"
         android:paddingBottom="3.5dp"
-        android:text="@string/widget_preview_map_title"
+        android:text="18:24"
         android:textColor="@color/widget_glass_on_surface_variant"
         android:textSize="12sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginStart="64dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="7dp"
+        android:fontFamily="sans-serif"
+        android:gravity="end"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:text="© OpenStreetMap"
+        android:textColor="@color/widget_glass_on_surface_variant"
+        android:textSize="7dp"
+        tools:ignore="HardcodedText,SpUsage,SmallSp" />
 
 </FrameLayout>
