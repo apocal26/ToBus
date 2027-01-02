@@ -819,89 +819,19 @@ fun WidgetMapConfigStep(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Selected Line Hero Row
             val isExpressiveStep = ToBusThemeTokens.isExpressive
             val stepScheme = MaterialTheme.colorScheme
-            val heroShape = RoundedCornerShape(if (isExpressiveStep) 22.dp else 16.dp)
-            val changeLineInt = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (isExpressiveStep) stepScheme.surfaceContainerHigh else GlassRowFill,
-                        heroShape,
-                    )
-                    .then(
-                        if (isExpressiveStep) {
-                            Modifier
-                        } else {
-                            Modifier.border(1.dp, badgeBg.copy(alpha = 0.40f), heroShape)
-                        },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(badgeBg, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = cleanLine,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = badgeFg,
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Linea ${lineDisplayName(cleanLine)}", "Line ${lineDisplayName(cleanLine)}"),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                    )
-                    val routeHint = when {
-                        dir0Name != null && dir1Name != null ->
-                            "${shortTurinPlaceName(dir0Name)} ↔ ${shortTurinPlaceName(dir1Name)}"
-                        dir0Name != null -> "→ ${shortTurinPlaceName(dir0Name)}"
-                        isLoadingPatterns -> tr("Carico capolinea…", "Loading termini…")
-                        else -> tr("Linea fissa per questo widget", "Fixed line for this widget")
-                    }
-                    Text(
-                        text = routeHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .glassInteractive(changeLineInt, onClick = onChangeLine)
-                        .background(
-                            if (isExpressiveStep) stepScheme.secondaryContainer else GlassPillFill,
-                            RoundedCornerShape(999.dp),
-                        )
-                        .then(
-                            if (isExpressiveStep) {
-                                Modifier
-                            } else {
-                                Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                            },
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                        .testTag("widget_config_change_line_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tr("Cambia", "Change"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isExpressiveStep) stepScheme.onSecondaryContainer else TextPrimary,
-                    )
-                }
-            }
+            WidgetMapConfigSelectedLineRow(
+                cleanLine = cleanLine,
+                badgeBg = badgeBg,
+                badgeFg = badgeFg,
+                dir0Name = dir0Name,
+                dir1Name = dir1Name,
+                isLoadingPatterns = isLoadingPatterns,
+                isExpressiveStep = isExpressiveStep,
+                stepScheme = stepScheme,
+                onChangeLine = onChangeLine,
+            )
 
             // Live Widget Preview (starts coherent with device theme, updates live when theme/direction/framing changes)
             val nowMillis = remember { System.currentTimeMillis() }
