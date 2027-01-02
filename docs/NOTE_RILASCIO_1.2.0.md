@@ -4,7 +4,7 @@ Nella 1.2.0 ToBus è più fedele a ciò che succede davvero in strada: i passagg
 
 ## Deviazioni disegnate sulla mappa
 
-- **Vedi dove passa davvero la linea deviata:** GTT annuncia le deviazioni a parole; ToBus ne ricava la strada dalle posizioni dei mezzi e la disegna con un bordo rosso e le frecce nel senso di marcia. Il tratto lasciato diventa grigio.
+- **Vedi dove passa davvero la linea deviata:** GTT annuncia le deviazioni a parole; ToBus ne ricava la strada dalle posizioni dei mezzi e la disegna con un bordo rosso e le frecce nel senso di marcia. Il tratto non più percorso diventa un tratteggio grigio.
 - **Le fermate, senza promesse:** ✕ saltata, ✓ servita per ora (lo scrive GTT), ? il mezzo passa da lì ma la fermata non è confermata. La scheda della fermata lo dice a parole.
 - **Solo con prove:** almeno tre mezzi diversi, un avviso GTT in vigore, una strada che corrisponde alle vie nominate nell'avviso. Appena un mezzo torna sul percorso normale il disegno sparisce. È sempre indicato come "percorso stimato". <!-- 9b33856, 55cd3a5, 1a6bd8b, 1c5a882 -->
 

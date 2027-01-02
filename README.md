@@ -48,7 +48,7 @@ Tutti i mezzi di una linea, con direzione, prossima fermata e capolinea.
 Tutte le linee di una fermata. Tocca un passaggio `Live` per vedere quel mezzo muoversi.
 
 **🔎 Trova qualsiasi fermata**<br />
-Per nome, numero di palina, linea o vicino a te. Accenti e apostrofi non contano.
+Per nome, numero di palina, linea o vicino a te, oppure inquadrando il codice QR della palina. Accenti e apostrofi non contano.
 
 **🚇 Anche la metro**<br />
 Stazioni e orari della metropolitana, come per ogni altra fermata.
@@ -73,7 +73,7 @@ Gli avvisi GTT filtrati per le tue linee. Una fermata sospesa o spostata è segn
 
 GTT annuncia le deviazioni solo a parole. ToBus ne **disegna la strada** guardando dove passano davvero i mezzi.
 
-- **Il percorso nuovo** ha un bordo rosso e le frecce nel senso di marcia; il tratto lasciato diventa grigio.
+- **Il percorso nuovo** ha un bordo rosso e le frecce nel senso di marcia; il tratto non più percorso diventa un tratteggio grigio.
 - **✕** fermata saltata · **✓** servita per ora, lo dice GTT · **?** il mezzo passa da lì, ma la fermata non è confermata.
 - **È una stima, e l'app lo scrive.** Si vede solo se l'hanno percorsa almeno tre mezzi diversi e c'è un avviso GTT in vigore. Quando i mezzi tornano sulla strada di sempre, sparisce.
 
@@ -132,6 +132,7 @@ Puoi scegliere anche tra quattro combinazioni di colori, con tinte diverse per a
 - **Dati più affidabili.** Meno corse doppie, sparite o assegnate alla direzione sbagliata. Al ritorno della rete tutto si aggiorna da solo.
 - **Deviazioni disegnate sulla mappa,** ricavate da dove passano davvero i mezzi.
 - **Fermate sospese o spostate** segnalate nella scheda, negli avvisi salvati, nelle notifiche e nel widget.
+- **Codice QR della palina:** lo inquadri e si aprono i passaggi di quella fermata.
 - **Avvisi di arrivo più puntuali**, che resistono a brevi assenze di segnale.
 - **Nuovo effetto vetro** con riflessi e sfocatura veri, più semplice sui telefoni meno recenti o con il risparmio energetico.
 - **Tutto risponde al dito:** schede, selettori e interruttori si trascinano, con vibrazioni dedicate.
@@ -160,13 +161,13 @@ Serve Android **7.0 o successivo**. ToBus non è sul Play Store, quindi Android 
 
 ToBus non ha account e non ha server propri: preferiti, impostazioni e avvisi restano sul telefono. Non contiene pubblicità, statistiche d'uso o strumenti di tracciamento.
 
-La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovare le fermate vicine o inquadrare il widget "Intorno a me", e le coordinate GPS non vengono inviate a nessuno. Il testo completo è nell'[informativa privacy](https://apocal26.github.io/ToBus/privacy.html). Per funzionare, l'app si collega direttamente alle fonti pubbliche dei trasporti, ai servizi di mappe e a GitHub per gli aggiornamenti. Come per qualsiasi sito, questi servizi vedono l'indirizzo IP e ciò che viene richiesto: per esempio la zona di mappa inquadrata o la fermata aperta.
+La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovare le fermate vicine o inquadrare il widget "Intorno a me", e le coordinate GPS non vengono inviate a nessuno. La fotocamera è facoltativa e serve solo a leggere il codice QR della palina: le immagini restano sul telefono e non vengono salvate. Il testo completo è nell'[informativa privacy](https://apocal26.github.io/ToBus/privacy.html). Per funzionare, l'app si collega direttamente alle fonti pubbliche dei trasporti, ai servizi di mappe e a GitHub per gli aggiornamenti. Come per qualsiasi sito, questi servizi vedono l'indirizzo IP e ciò che viene richiesto: per esempio la zona di mappa inquadrata o la fermata aperta.
 
 ### Fonti dati e attribuzioni
 
 - Dati dei trasporti e orari: **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale), con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e [**BusOne Proxy**](https://busone.app) (uso non commerciale, fonte originale GTT). Nessuna affiliazione ufficiale.
 - Mappe: **© OpenStreetMap contributors** (licenza [ODbL](https://www.openstreetmap.org/copyright)), tile e font via [**OpenFreeMap**](https://openfreemap.org) e [**OpenMapTiles**](https://openmaptiles.org), ortofoto **© Regione Piemonte, AGEA 2024** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.it)).
-- Librerie: **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin**, **Coroutines** e **Jetpack Compose** (Apache-2.0), alcune icone da **Material Icons** (Apache-2.0), font **Outfit** e **Bricolage Grotesque** (SIL OFL 1.1).
+- Librerie: **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin**, **Coroutines**, **Jetpack Compose** e **ZXing** (Apache-2.0), alcune icone da **Material Icons** (Apache-2.0), font **Outfit** e **Bricolage Grotesque** (SIL OFL 1.1).
 - Elenco completo degli endpoint: [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
 
 ### Avvertenze
@@ -202,6 +203,7 @@ Serve JDK 21. A ogni tag `v*` GitHub Actions esegue i test, compila gli APK firm
 
 | Documento | Contenuto |
 |:--|:--|
+| [`ARCHITETTURA.md`](docs/ARCHITETTURA.md) | Come è organizzato il codice e dove mettere le mani |
 | [`DATA_SOURCES.md`](docs/DATA_SOURCES.md) | Fonti, endpoint e regole sui dati |
 | [`DEVIAZIONI.md`](docs/DEVIAZIONI.md) | Come vengono disegnate le deviazioni, regole e misure |
 | [`MANUAL_TEST.md`](docs/MANUAL_TEST.md) | Controlli da fare sul telefono |
