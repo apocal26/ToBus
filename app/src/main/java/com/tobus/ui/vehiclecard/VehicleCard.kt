@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -42,7 +46,7 @@ import com.tobus.ui.illustration.HistoricGoldDivider
 import com.tobus.ui.illustration.HistoricTramPalette
 import com.tobus.ui.illustration.historicTramCardOrnament
 
-/** Where the vehicle goes, with the dot in the colour its direction has on the map. */
+/** Where the vehicle goes: an arrow, in the colour its direction has on the map, so the name cannot be taken for where it is. */
 @Composable
 internal fun VehicleDestinationTitle(destination: String, accent: Color, style: TextStyle, color: Color) {
     val spoken = tr("Verso $destination", "To $destination")
@@ -53,11 +57,20 @@ internal fun VehicleDestinationTitle(destination: String, accent: Color, style: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
+        // Filled as the markers on the map: a bare amber arrow was pale on the white card
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(22.dp)
                 .background(color = accent, shape = CircleShape),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = if (accent.luminance() > 0.3f) Color(0xFF10141C) else Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
         Text(
             text = destination,
             style = style,

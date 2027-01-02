@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.core.AppLocale
 import com.tobus.data.model.fleet.VehicleHealthAssessment
@@ -82,7 +83,21 @@ class CardWordingTest {
         composeRule.onNodeWithTag("bus_sources_footer").assertDoesNotExist()
     }
 
-    private fun showBusCard() {
+    /** "Moving" was always there and said nothing; a stop or a red light is not worth a word either. */
+    @Test
+    fun `the card speaks only of a vehicle that stays put`() {
+        showBusCard(stoppedForSeconds = 60L)
+        composeRule.onNodeWithText("In movimento").assertDoesNotExist()
+        composeRule.onNodeWithTag("selected_bus_stopped_pill").assertDoesNotExist()
+    }
+
+    @Test
+    fun `two minutes in the same place are told`() {
+        showBusCard(stoppedForSeconds = 130L)
+        composeRule.onNodeWithTag("selected_bus_stopped_pill").assertExists()
+    }
+
+    private fun showBusCard(stoppedForSeconds: Long? = null) {
         composeRule.setContent {
             ToBusTheme {
                 SelectedBusInspectorCard(
@@ -91,6 +106,7 @@ class CardWordingTest {
                         directionId = 0, latitude = 45.05, longitude = 7.68, bearing = null, speedKmh = null,
                         timestampSeconds = nowMillis / 1_000L, stopId = null, status = VehicleStopStatus.IN_TRANSIT_TO,
                         contributingSources = linkedSetOf("GTT Ufficiale", "BusOne Proxy"),
+                        stationarySinceMillis = stoppedForSeconds?.let { nowMillis - it * 1_000L },
                     ),
                     isExternal = false, isLightBasemap = false, resolvedDirectionId = 0,
                     health = VehicleHealthAssessment(

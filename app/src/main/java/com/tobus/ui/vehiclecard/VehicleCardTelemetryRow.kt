@@ -1,10 +1,21 @@
 // Signal freshness (with GPU-only radar pulse), movement, wheelchair, and crowding pills for SelectedBusInspectorCard.
 package com.tobus.ui.vehiclecard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +72,9 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.delay
 
+/** Longer than a stop or a red light; from four minutes on the warning above takes over. */
+internal const val LONG_STOP_SECONDS = 120L
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @NonRestartableComposable
@@ -74,12 +89,10 @@ internal fun VehicleCardTelemetryRow(
 ) {
     val isExpressive = values.isExpressive
     val colorScheme = values.colorScheme
-    val liveEmerald = values.liveEmerald
     val amberInk = values.amberInk
     val warningText = values.warningText
     val ageSeconds = values.ageSeconds
     val stationarySeconds = values.stationarySeconds
-    val isActuallyStationary = values.isActuallyStationary
     val wheelchairAccess = values.wheelchairAccess
     val isHistoricCard = values.isHistoricCard
     val isLightHistoric = values.isLightHistoric
@@ -263,70 +276,88 @@ internal fun VehicleCardTelemetryRow(
             )
         }
 
-        // Calm neutral movement tag (warm burgundy-gold pill on historic cards)
-        if (warningText == null && !health.isAtTerminus) {
-            val moveDotColor = if (isActuallyStationary) amberInk else liveEmerald
-            val moveLabel = if (isActuallyStationary) {
-                tr("Fermo · ${formatCompactAge(stationarySeconds)}", "Stopped · ${formatCompactAge(stationarySeconds)}")
-            } else {
-                tr("In movimento", "Moving")
-            }
-            if (isHistoricCard) {
-                Row(
-                    modifier = Modifier
-                        .background(historicPillBg, RoundedCornerShape(999.dp))
-                        .then(
-                            if (!isExpressive) {
-                                Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                            } else {
-                                Modifier
-                            },
+        // Moving is the normal case and the map already shows it: the tag comes in only for a vehicle that stays put
+        val isStoppedForLong = warningText == null && !health.isAtTerminus && stationarySeconds >= LONG_STOP_SECONDS
+        key(bus.vehicleId) {
+            val stoppedFor = formatCompactAge(stationarySeconds)
+            // While it leaves it keeps its last time, or it would say "Stopped · 0s" on the way out
+            var lastStoppedFor by remember { mutableStateOf(stoppedFor) }
+            if (isStoppedForLong) lastStoppedFor = stoppedFor
+            val moveDotColor = amberInk
+            val moveLabel = tr("Fermo · $lastStoppedFor", "Stopped · $lastStoppedFor")
+            AnimatedVisibility(
+                visible = isStoppedForLong,
+                enter = if (isReducedMotion) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(180)) +
+                        scaleIn(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.82f) +
+                        expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow), clip = false)
+                },
+                exit = if (isReducedMotion) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(140)) + scaleOut(tween(180), targetScale = 0.88f) + shrinkHorizontally(tween(220), clip = false)
+                },
+                modifier = Modifier.testTag("selected_bus_stopped_pill"),
+            ) {
+                if (isHistoricCard) {
+                    Row(
+                        modifier = Modifier
+                            .background(historicPillBg, RoundedCornerShape(999.dp))
+                            .then(
+                                if (!isExpressive) {
+                                    Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .border(0.8.dp, historicPillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = if (isExpressive) 11.dp else 9.dp, vertical = if (isExpressive) 5.dp else 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.5.dp)
+                                .background(moveDotColor, CircleShape),
                         )
-                        .border(0.8.dp, historicPillBorder, RoundedCornerShape(999.dp))
-                        .padding(horizontal = if (isExpressive) 11.dp else 9.dp, vertical = if (isExpressive) 5.dp else 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.5.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.5.dp)
-                            .background(moveDotColor, CircleShape),
-                    )
-                    Text(
+                        Text(
+                            text = moveLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = historicTitleInk,
+                            maxLines = 1,
+                        )
+                    }
+                } else if (isExpressive) {
+                    ExpressiveStatusPill(
                         text = moveLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = historicTitleInk,
-                        maxLines = 1,
+                        containerColor = colorScheme.surfaceContainerHighest,
+                        contentColor = colorScheme.onSurface,
+                        dotColor = moveDotColor,
                     )
-                }
-            } else if (isExpressive) {
-                ExpressiveStatusPill(
-                    text = moveLabel,
-                    containerColor = colorScheme.surfaceContainerHighest,
-                    contentColor = colorScheme.onSurface,
-                    dotColor = moveDotColor,
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .background(Color(0x14FFFFFF), RoundedCornerShape(999.dp))
-                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                        .border(0.8.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Box(
+                } else {
+                    Row(
                         modifier = Modifier
-                            .size(5.dp)
-                            .background(moveDotColor, CircleShape),
-                    )
-                    Text(
-                        text = moveLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextBody,
-                        maxLines = 1,
-                    )
+                            .background(Color(0x14FFFFFF), RoundedCornerShape(999.dp))
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                            .border(0.8.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .background(moveDotColor, CircleShape),
+                        )
+                        Text(
+                            text = moveLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextBody,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
