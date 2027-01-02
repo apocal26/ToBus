@@ -4,27 +4,22 @@ import com.tobus.data.preferences.isVehicleSourcesShown
 import com.tobus.data.preferences.removeFavoriteStop
 import com.tobus.data.preferences.toggleFavoriteLine
 import com.tobus.data.preferences.toggleFavoriteStop
-import android.Manifest
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -96,7 +91,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -107,6 +101,7 @@ import com.tobus.app.GlassNavigationRail
 import com.tobus.app.LinePickerHost
 import com.tobus.app.ToBusAppOverlays
 import com.tobus.app.ToBusCrashDiagnosticsEffects
+import com.tobus.app.rememberNotificationPermissionActions
 import com.tobus.core.AppLocale
 import com.tobus.data.diagnostics.CrashDiagnosticsStore
 import com.tobus.data.model.settings.AppVisualStyle
@@ -411,7 +406,7 @@ private fun ToBusApp(
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     var quickAlertRequest by rememberSaveable(stateSaver = QuickAlertRequestSaver) { mutableStateOf<QuickOneShotAlertRequest?>(null) }
     var timetableRequest by rememberSaveable(stateSaver = TimetableRequestSaver) { mutableStateOf<StopLineTimetableRequest?>(null) }
-    var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val pendingNotificationActionState = remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     var showCrashDiagnosticsDialog by remember { mutableStateOf(false) }
     val unreadCrash by CrashDiagnosticsStore.unreadCrashFlow.collectAsStateWithLifecycle()
@@ -442,40 +437,13 @@ private fun ToBusApp(
         }
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        val action = pendingNotificationAction
-        pendingNotificationAction = null
-        if (granted) {
-            if (action != null) {
-                action()
-            } else {
-                viewModel.setNotifyFavoriteLineAlerts(true)
-            }
-        } else {
-            viewModel.onNotificationPermissionDenied()
-        }
-    }
-
-    val ensureNotificationPermissionThen: (() -> Unit) -> Unit = { onGranted ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingNotificationAction = onGranted
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            onGranted()
-        }
-    }
-
-    val handleToggleNotifyFavoriteAlerts: (Boolean) -> Unit = { enabled ->
-        if (!enabled) {
-            viewModel.setNotifyFavoriteLineAlerts(false)
-        } else {
-            ensureNotificationPermissionThen { viewModel.setNotifyFavoriteLineAlerts(true) }
-        }
-    }
+    val (ensureNotificationPermissionThen, handleToggleNotifyFavoriteAlerts) =
+        rememberNotificationPermissionActions(
+            appContext = appContext,
+            pendingNotificationActionState = pendingNotificationActionState,
+            onSetNotifyFavoriteLineAlerts = viewModel::setNotifyFavoriteLineAlerts,
+            onNotificationPermissionDenied = viewModel::onNotificationPermissionDenied,
+        )
 
     val shouldKeepScreenOn = uiState.settings.keepScreenOn &&
         currentTab == AppDestination.MAP &&
