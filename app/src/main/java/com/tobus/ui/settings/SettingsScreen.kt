@@ -118,8 +118,6 @@ import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.map.WidgetMapCameraAndScale
-import com.tobus.ui.debug.BugReportDialog
-import com.tobus.ui.debug.HiddenDebugMenuDialog
 import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
 import com.tobus.ui.glass.GlassBand
@@ -134,7 +132,6 @@ import com.tobus.ui.foundation.performLightHaptic
 import com.tobus.ui.foundation.performOverscrollBreakBurstHaptic
 import com.tobus.ui.foundation.performRubberSnapBackHaptic
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.onboarding.SettingsPassEasterEggOverlay
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.state.WidgetPreviewSize
 import com.tobus.ui.theme.AccentEmerald
@@ -310,51 +307,24 @@ fun SettingsScreen(
         }
     }
 
-    if (showHiddenDebugDialog) {
-        HiddenDebugMenuDialog(
-            uiState = uiState,
-            onDebugStateChanged = onDebugStateChanged,
-            onSaveGithubRepo = onSaveGithubRepo,
-            onBetaUpdatesToggled = onBetaUpdatesToggled,
-            onReplayOnboarding = {
-                showHiddenDebugDialog = false
-                onReplayOnboarding()
-            },
-            onDismiss = { showHiddenDebugDialog = false },
-        )
-    }
-
-    if (showBugReportDialog) {
-        BugReportDialog(
-            uiState = uiState,
-            onDismiss = { showBugReportDialog = false },
-        )
-    }
-
-    if (showCreditsDialog) {
-        CreditsAndLicensesDialog(
-            githubRepoSlug = uiState.githubRepoSlug,
-            onDismiss = { showCreditsDialog = false },
-        )
-    }
-
-    if (showPassEasterEgg) {
-        SettingsPassEasterEggOverlay(
-            uiState = uiState,
-            onDismiss = { showPassEasterEgg = false },
-        )
-    }
-
-    pendingImportBackup?.let { backupToRestore ->
-        ConfigBackupImportDialog(
-            summary = backupToRestore.summary,
-            onConfirm = {
-                pendingImportBackup = null
-                onApplyConfigBackup(backupToRestore)
-            },
-            onDismiss = { pendingImportBackup = null },
-        )
-    }
+    SettingsOverlayDialogs(
+        uiState = uiState,
+        showHiddenDebugDialog = showHiddenDebugDialog,
+        onDismissHiddenDebugDialog = { showHiddenDebugDialog = false },
+        onDebugStateChanged = onDebugStateChanged,
+        onSaveGithubRepo = onSaveGithubRepo,
+        onBetaUpdatesToggled = onBetaUpdatesToggled,
+        onReplayOnboarding = onReplayOnboarding,
+        showBugReportDialog = showBugReportDialog,
+        onDismissBugReportDialog = { showBugReportDialog = false },
+        showCreditsDialog = showCreditsDialog,
+        onDismissCreditsDialog = { showCreditsDialog = false },
+        showPassEasterEgg = showPassEasterEgg,
+        onDismissPassEasterEgg = { showPassEasterEgg = false },
+        pendingImportBackup = pendingImportBackup,
+        onConfirmImportBackup = onApplyConfigBackup,
+        onDismissImportBackup = { pendingImportBackup = null },
+    )
 
     val systemDark = isSystemInDarkTheme()
     LaunchedEffect(uiState.settings.appVisualStyle, uiState.settings.autoMapStyle, systemDark) {
