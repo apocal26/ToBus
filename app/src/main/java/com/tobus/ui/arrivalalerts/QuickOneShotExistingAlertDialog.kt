@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,7 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 
+@OptIn(ExperimentalLayoutApi::class)
 @NonRestartableComposable
 @Composable
 internal fun QuickOneShotExistingAlertDialog(
@@ -122,9 +125,10 @@ internal fun QuickOneShotExistingAlertDialog(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Where both do not fit the label goes below: cut short the title said "Avviso ra..." (Huawei, and large text)
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = tr("Avviso rapido", "Quick alert"),
@@ -132,12 +136,13 @@ internal fun QuickOneShotExistingAlertDialog(
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.align(Alignment.CenterVertically),
                         )
                         val statusRimBrush = remember(statusAccent) {
                             liquidGlassTintedRimBrush(statusAccent, topWhiteAlpha = 0.56f, midAccentAlpha = 0.36f, bottomAccentAlpha = 0.48f)
                         }
                         Surface(
+                            modifier = Modifier.align(Alignment.CenterVertically),
                             shape = RoundedCornerShape(999.dp),
                             color = if (isExpressive) {
                                 when {

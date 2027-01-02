@@ -6,6 +6,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +72,7 @@ import java.util.Calendar
  *
  * Designed for 2-tap activation with transparent catchable-bus preview and automatic self-cleanup.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickOneShotAlertDialog(
     stop: TransitStop,
@@ -276,9 +279,10 @@ internal fun QuickOneShotAlertDialog(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Where both do not fit the label goes below: cut short the title said "Avviso ra..." (Huawei, and large text)
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = tr("Avviso rapido", "Quick alert"),
@@ -286,12 +290,13 @@ internal fun QuickOneShotAlertDialog(
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.align(Alignment.CenterVertically),
                         )
                         val oneShotRimBrush = remember(primaryAccent) {
                             liquidGlassTintedRimBrush(primaryAccent, topWhiteAlpha = 0.50f, midAccentAlpha = 0.34f, bottomAccentAlpha = 0.44f)
                         }
                         Surface(
+                            modifier = Modifier.align(Alignment.CenterVertically),
                             shape = RoundedCornerShape(999.dp),
                             color = if (isExpressive) cs.primaryContainer else primaryAccent.copy(alpha = 0.18f),
                             border = if (isExpressive) null else BorderStroke(1.dp, oneShotRimBrush),

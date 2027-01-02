@@ -17,8 +17,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.core.tr
@@ -80,7 +83,7 @@ internal fun QuickOneShotStartModeSection(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val nowInt = remember { MutableInteractionSource() }
@@ -118,6 +121,7 @@ internal fun QuickOneShotStartModeSection(
         Surface(
             modifier = Modifier
                 .weight(1f)
+                .fillMaxHeight()
                 .heightIn(min = 48.dp)
                 .glassInteractive(nowInt, hapticKind = LightHapticKind.TOGGLE_ON, onClick = onSelectNow)
                 .testTag("quick_alert_mode_now"),
@@ -189,6 +193,7 @@ internal fun QuickOneShotStartModeSection(
         Surface(
             modifier = Modifier
                 .weight(1f)
+                .fillMaxHeight()
                 .heightIn(min = 48.dp)
                 .glassInteractive(timeInt, hapticKind = LightHapticKind.TOGGLE_ON, onClick = onSelectScheduled)
                 .testTag("quick_alert_mode_time"),
@@ -221,6 +226,8 @@ internal fun QuickOneShotStartModeSection(
                         fontWeight = if (!startNow) FontWeight.Bold else FontWeight.Medium,
                     ),
                     color = timeTextColor,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
         }

@@ -1,6 +1,7 @@
 package com.tobus.ui.arrivalalerts
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -92,17 +94,26 @@ internal fun ExactAlarmHint(modifier: Modifier = Modifier) {
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = tr("A schermo spento può arrivare in ritardo", "It may come late with the screen off"),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSubtitle,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = tr("Rendi puntuale", "Make it on time"),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = ToBusThemeTokens.secondaryAccent,
-        )
+        // Side by side with large text the sentence was four words high and lost its end
+        val isLargeText = LocalDensity.current.fontScale >= 1.4f
+        val action = @Composable {
+            Text(
+                text = tr("Rendi puntuale", "Make it on time"),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = ToBusThemeTokens.secondaryAccent,
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = tr("A schermo spento può arrivare in ritardo", "It may come late with the screen off"),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+            )
+            if (isLargeText) action()
+        }
+        if (!isLargeText) {
+            Spacer(modifier = Modifier.width(10.dp))
+            action()
+        }
     }
 }

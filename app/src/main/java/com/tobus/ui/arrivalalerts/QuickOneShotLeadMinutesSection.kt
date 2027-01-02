@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import com.tobus.ui.theme.TextSubtitle
 
 private val QUICK_ALERT_LEAD_OPTIONS = listOf(5, 8, 10, 15)
 
+@OptIn(ExperimentalLayoutApi::class)
 @NonRestartableComposable
 @Composable
 internal fun QuickOneShotLeadMinutesSection(
@@ -69,9 +73,12 @@ internal fun QuickOneShotLeadMinutesSection(
     )
     Spacer(modifier = Modifier.height(8.dp))
 
-    Row(
+    // Four in a row do not fit with large text: "10 min" became "10 mi" (344 dp, text 1.6)
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.4f) 2 else 4,
     ) {
         QUICK_ALERT_LEAD_OPTIONS.forEach { mins ->
             val isSelected = selectedLeadMinutes == mins
