@@ -5,8 +5,6 @@ import com.tobus.data.preferences.removeFavoriteStop
 import com.tobus.data.preferences.toggleFavoriteLine
 import com.tobus.data.preferences.toggleFavoriteStop
 import android.app.ActivityManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -50,7 +48,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.outlined.Settings
@@ -89,6 +86,7 @@ import com.tobus.app.LinePickerHost
 import com.tobus.app.ToBusAppOverlays
 import com.tobus.app.ToBusCrashDiagnosticsEffects
 import com.tobus.app.ToBusMapToastSlot
+import com.tobus.app.ToBusPostCrashHost
 import com.tobus.app.ToBusRootToastHost
 import com.tobus.app.ToBusStatusToastEffect
 import com.tobus.app.ToBusSystemBarsEffect
@@ -102,8 +100,6 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.map.MapTileManager
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalLiveNotifier
-import com.tobus.ui.debug.CrashDiagnosticsDialog
-import com.tobus.ui.debug.PostCrashAlertBanner
 import com.tobus.ui.foundation.hiddenFromTalkBack
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.foundation.LightHapticKind
@@ -169,9 +165,6 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.core.EXTRA_OPEN_STOP_ID
 import com.tobus.core.EXTRA_OPEN_WIDGET_LINE
 import com.tobus.ui.update.LocalUpdateProgress
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 
 private data class PendingArrivalAlertDeepLink(
@@ -1219,56 +1212,16 @@ private fun ToBusApp(
                 )
             }
 
-            // Non-blocking top banner on reopen right after a real uncaught JVM, native, ANR, or OOM crash
-            val activeUnreadCrash = unreadCrash
-            AnimatedVisibility(
-                visible = activeUnreadCrash != null && !showCrashDiagnosticsDialog,
-                enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(240)) { -it },
-                exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                if (activeUnreadCrash != null) {
-                    PostCrashAlertBanner(
-                        record = activeUnreadCrash,
-                        onCopy = {
-                            val reportText = CrashDiagnosticsStore.formatSingleCrashReport(activeUnreadCrash)
-                            val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("ToBus Crash Report", reportText))
-                            appScope.launch {
-                                withContext(Dispatchers.IO) {
-                                    CrashDiagnosticsStore.markAllRead(appContext)
-                                }
-                                snackbarHostState.showSnackbar(
-                                    com.tobus.core.tr(
-                                        "Report crash copiato negli appunti",
-                                        "Crash report copied to clipboard",
-                                    ),
-                                )
-                            }
-                        },
-                        onOpenDetails = {
-                            showCrashDiagnosticsDialog = true
-                            appScope.launch(Dispatchers.IO) {
-                                CrashDiagnosticsStore.markAllRead(appContext)
-                            }
-                        },
-                        onDismiss = {
-                            appScope.launch(Dispatchers.IO) {
-                                CrashDiagnosticsStore.markAllRead(appContext)
-                            }
-                        },
-                    )
-                }
-            }
-
-            if (showCrashDiagnosticsDialog) {
-                CrashDiagnosticsDialog(
-                    onDismiss = { showCrashDiagnosticsDialog = false },
-                )
-            }
+            ToBusPostCrashHost(
+                unreadCrash = unreadCrash,
+                showCrashDiagnosticsDialog = showCrashDiagnosticsDialog,
+                isReducedMotion = isReducedMotion,
+                appContext = appContext,
+                appScope = appScope,
+                snackbarHostState = snackbarHostState,
+                onOpenCrashDialog = { showCrashDiagnosticsDialog = true },
+                onDismissCrashDialog = { showCrashDiagnosticsDialog = false },
+            )
         }
     }
     }
