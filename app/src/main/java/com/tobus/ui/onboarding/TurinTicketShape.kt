@@ -12,6 +12,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -19,14 +20,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -88,6 +96,30 @@ internal class TurinTicketShape(
         return Outline.Generic(path)
     }
 }
+
+/** Before Android 10 a layer can be cut, and can cast a shadow, only with a convex outline. */
+internal fun canCutNotches(sdk: Int): Boolean = sdk >= Build.VERSION_CODES.Q
+
+/**
+ * Cuts along [shape], notches included. With `clip` the whole ticket was missing on a Huawei with Android 8 (01/01/2027): there
+ * the cut is made while drawing.
+ */
+internal fun Modifier.clipNotched(shape: Shape): Modifier = if (canCutNotches(Build.VERSION.SDK_INT)) {
+    clip(shape)
+} else {
+    drawWithCache {
+        val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+        onDrawWithContent { clipPath(path) { this@onDrawWithContent.drawContent() } }
+    }
+}
+
+/** The shadow of a ticket: on the phones that cannot cast one with notches it is that of a plain card with the same corners. */
+internal fun Modifier.ticketShadow(elevation: Dp, shape: Shape, ambientColor: Color, spotColor: Color): Modifier =
+    if (canCutNotches(Build.VERSION.SDK_INT)) {
+        shadow(elevation = elevation, shape = shape, ambientColor = ambientColor, spotColor = spotColor)
+    } else {
+        shadow(elevation = elevation, shape = RoundedCornerShape(24.dp), clip = false, ambientColor = ambientColor, spotColor = spotColor)
+    }
 
 internal fun buildTurinTicketPath(
     size: Size,

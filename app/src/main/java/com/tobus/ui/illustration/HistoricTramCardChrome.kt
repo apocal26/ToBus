@@ -61,6 +61,7 @@ import com.tobus.core.tr
 import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.foundation.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.onboarding.clipNotched
 import kotlinx.coroutines.launch
 
 /**
@@ -258,7 +259,7 @@ internal fun VintageTramTicketStub(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
-                .clip(ticketShape)
+                .clipNotched(ticketShape)
                 .background(parchmentBrush)
                 .border(0.85.dp, HistoricTramPalette.TicketGoldBorder.copy(alpha = 0.62f), ticketShape)
                 .drawWithContent {

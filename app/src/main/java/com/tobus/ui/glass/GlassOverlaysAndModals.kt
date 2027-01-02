@@ -401,7 +401,7 @@ fun GlassModalDialog(
         properties = DialogProperties(
             dismissOnBackPress = dismissOnBackPress,
             dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
+            usePlatformDefaultWidth = letsWindowFillScreen(),
             decorFitsSystemWindows = false,
         ),
     ) {

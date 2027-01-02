@@ -72,6 +72,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassRimBrush
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.foundation.performLightHaptic
+import com.tobus.ui.glass.letsWindowFillScreen
 import com.tobus.ui.glass.rememberFullScreenWindow
 import com.tobus.ui.glass.rememberWindowGlass
 import com.tobus.ui.state.ToBusUiState
@@ -203,7 +204,7 @@ fun SettingsPassEasterEggOverlay(
     Dialog(
         onDismissRequest = leave,
         properties = DialogProperties(
-            usePlatformDefaultWidth = false,
+            usePlatformDefaultWidth = letsWindowFillScreen(),
             decorFitsSystemWindows = false,
         ),
     ) {

@@ -35,9 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -678,7 +676,7 @@ internal fun TurinBoardingPassCard(
                     cameraDistance = 15f * density.density
                 }
             }
-            .shadow(
+            .ticketShadow(
                 elevation = if (isExpressive && !isDarkSurface) 12.dp else 22.dp,
                 shape = ticketShape,
                 ambientColor = when {
@@ -692,7 +690,7 @@ internal fun TurinBoardingPassCard(
                     else -> Color.Black.copy(alpha = 0.65f)
                 },
             )
-            .clip(ticketShape)
+            .clipNotched(ticketShape)
             .background(brush = ticketBgBrush)
             .drawWithCache {
                 val w = size.width

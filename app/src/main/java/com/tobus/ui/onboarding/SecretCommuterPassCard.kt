@@ -33,9 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -628,13 +626,13 @@ internal fun SecretCommuterPassCard(
                     rotationY = spinRotationY.value
                 }
             }
-            .shadow(
+            .ticketShadow(
                 elevation = 28.dp,
                 shape = ticketShape,
                 ambientColor = Color.Black.copy(alpha = 0.65f),
                 spotColor = colors.accent.copy(alpha = 0.28f),
             )
-            .clip(ticketShape)
+            .clipNotched(ticketShape)
             .background(brush = bgBrush)
             .drawWithCache {
                 val w = size.width

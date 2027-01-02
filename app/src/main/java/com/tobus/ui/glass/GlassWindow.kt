@@ -101,6 +101,13 @@ private fun rememberSystemBlur(window: Window, amount: () -> Float): Boolean {
     return isEnabled
 }
 
+/**
+ * For `usePlatformDefaultWidth` of our full screen windows. With false Compose gives the window the height of the screen without
+ * the system bars, which before Android 15 left two light strips above and below the darkness (Huawei with Android 8, 1722 of
+ * 1920 pixels, 01/01/2027). With true it leaves the size alone, and these windows ask for the whole screen by themselves.
+ */
+internal fun letsWindowFillScreen(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk < Build.VERSION_CODES.VANILLA_ICE_CREAM
+
 /** The window of the dialog around this, spread under the system bars and without Android's own darkness and animations. */
 @Composable
 internal fun rememberFullScreenWindow(): Window? {
