@@ -231,7 +231,7 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditStaticItem(
-                    title = "OkHttp · Kotlin · Coroutines · Jetpack Compose",
+                    title = "OkHttp · Kotlin · Coroutines · Jetpack Compose · ZXing",
                     subtitle = "Apache License 2.0",
                 )
                 CreditsDivider()

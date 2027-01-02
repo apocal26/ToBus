@@ -247,6 +247,10 @@ fun LinePickerSheet(
     }
     var lineQuery by rememberSaveable { mutableStateOf("") }
     var stopQuery by rememberSaveable { mutableStateOf("") }
+    val canScanStops = rememberHasCamera()
+    var isScanningStop by rememberSaveable { mutableStateOf(false) }
+    // The number read from a QR code: its stop opens as soon as the search finds it
+    var scannedStopCode by rememberSaveable { mutableStateOf<String?>(null) }
     var stopFilter by rememberSaveable { mutableStateOf(StopSearchFilterMode.ALL) }
     var showInactiveLines by rememberSaveable { mutableStateOf(false) }
     var isEditingLines by rememberSaveable { mutableStateOf(false) }
@@ -456,6 +460,29 @@ fun LinePickerSheet(
     val latestOnToggleFavoriteLine by rememberUpdatedState(onToggleFavoriteLine)
     val latestOnReorderFavoriteLines by rememberUpdatedState(onReorderFavoriteLines)
     val latestOnSelectStop by rememberUpdatedState(onSelectStop)
+    if (isScanningStop) {
+        StopQrScannerDialog(
+            onStopCode = { code ->
+                isScanningStop = false
+                stopFilter = StopSearchFilterMode.ALL
+                stopQuery = code
+                scannedStopCode = code
+            },
+            onDismiss = { isScanningStop = false },
+        )
+    }
+    LaunchedEffect(scannedStopCode, stopSearchResults, stopQuery) {
+        val code = scannedStopCode ?: return@LaunchedEffect
+        if (stopQuery != code) {
+            // Typed something else meanwhile: that is what they want now
+            scannedStopCode = null
+            return@LaunchedEffect
+        }
+        scannedStop(code, stopSearchResults)?.let { stop ->
+            scannedStopCode = null
+            latestOnSelectStop(stop)
+        }
+    }
     val latestOnRetryLoadLines by rememberUpdatedState(onRetryLoadLines)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val activeNowCount = remember(stableActiveLines) {
@@ -1153,6 +1180,13 @@ fun LinePickerSheet(
                                         tint = TextSubtitle,
                                         modifier = Modifier.size(16.dp),
                                     )
+                                }
+                            }
+                        } else if (canScanStops) {
+                            {
+                                ScanStopButton {
+                                    focusManager.clearFocus()
+                                    isScanningStop = true
                                 }
                             }
                         } else {
