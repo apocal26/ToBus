@@ -9,7 +9,7 @@ GTT annuncia le deviazioni solo a parole. ToBus ne disegna il percorso guardando
 1. **Un controllo su GitHub** (`.github/workflows/detours-watch.yml`) segue dalle 6 alle 20 le posizioni GTT delle sole linee con un avviso di deviazione e ricorda gli ultimi 8 giorni. Sono giri di 115 minuti, uno ogni due ore. Ogni 10 minuti ricontrolla tutto con le stesse regole e, **se un disegno cambia, lo pubblica subito**.
 2. **I mezzi disegnano** (`engine.py`): quando lasciano il percorso normale e lo riprendono più avanti, la strada fatta viene ricostruita sulle vie di OpenStreetMap e sui percorsi delle altre linee GTT.
 3. **L'avviso conferma** (`notices.py`): si pubblica solo ciò che supera tutte le regole qui sotto.
-4. Il risultato è un piccolo file, `detours.json`, nel ramo `detours-data`. **L'app** lo legge al massimo ogni mezz'ora.
+4. Il risultato è un piccolo file, `detours.json`, nel ramo `detours-data`. **L'app** lo legge al massimo ogni 10 minuti.
 
 Nessuna chiave, nessuna intelligenza artificiale, nessun credito: solo Python senza librerie aggiuntive.
 
@@ -90,7 +90,7 @@ Di norma **niente**. Ogni esecuzione si vede nella scheda *Actions* del reposito
 - **Parte da sola solo dal ramo `main`.** Sui rami `chore/**` fa una prova di 3 minuti quando cambia il codice, senza pubblicare.
 - **Un'esecuzione rossa ogni tanto** non è un problema: resta il file precedente. L'errore è scritto nella pagina dell'esecuzione. Se fallisce per più di due giorni le deviazioni spariscono dall'app, e basta.
 - **GitHub sospende i controlli dopo 60 giorni senza attività nel repository.** I commit del controllo dovrebbero contare come attività, ma non è garantito: se si ferma, *Actions › Detours › Enable workflow*.
-- **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency": ferma anche il giro in corso. L'app si aggiorna entro mezz'ora, il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
+- **Togliere subito tutto:** *Actions › Detours › Run workflow*, spuntare "Emergency": ferma anche il giro in corso. L'app si aggiorna entro 10 minuti circa (mezz'ora fino alla rc_4), il controllo successivo può però ripubblicare: per fermarlo del tutto, *Disable workflow*.
 - **Spegnere la funzione in una nuova versione:** `IS_ON = false` in `app/src/main/java/com/tobus/data/remote/DetourFeed.kt`. Il resto dell'app non se ne accorge.
 
 Provare sul PC:

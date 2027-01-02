@@ -206,10 +206,10 @@ class DrawnDetoursTest {
             val url = "http://127.0.0.1:${server.localPort}/detours.json"
             fun at(seconds: Long) = runBlocking { DetourFeed.current(context, seconds * 1000L, url).size }
             assertEquals(1, at(now))
-            assertEquals(1, at(now + 29 * 60))
+            assertEquals(1, at(now + 9 * 60))
             assertEquals(1, asked.get())
-            assertEquals(1, at(now + 31 * 60))
-            assertEquals(1, at(now + 31 * 60 + 60))
+            assertEquals(1, at(now + 11 * 60))
+            assertEquals(1, at(now + 11 * 60 + 60))
             assertEquals("a failure is not tried again at once", 2, asked.get())
         }
     }

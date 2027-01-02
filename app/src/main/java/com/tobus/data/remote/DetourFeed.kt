@@ -30,8 +30,11 @@ object DetourFeed {
     const val IS_ON = true
 
     private const val URL = "https://raw.githubusercontent.com/${BuildConfig.GITHUB_REPO}/detours-data/detours.json"
-    /** A few kB, asked only while the map or a widget is in use: a detour just begun or just over must not wait for hours. */
-    private const val REFRESH_MS = 30L * 60L * 1000L
+    /**
+     * A few kB, asked only while the map or a widget is in use: the job publishes
+     * about every quarter of an hour, and a detour just begun or just over must not wait here for longer than that.
+     */
+    private const val REFRESH_MS = 10L * 60L * 1000L
     private const val RETRY_MS = 10L * 60L * 1000L
     private const val MAX_BYTES = 512L * 1024L
 
@@ -45,7 +48,7 @@ object DetourFeed {
 
     fun isEnabled(context: Context): Boolean = IS_ON || ToBusPreferences.getInstance(context).isDetourTrialEnabled()
 
-    /** The detours of the last file, downloading a new one at most every half hour. [baseUrl] is for the tests. */
+    /** The detours of the last file, downloading a new one at most every ten minutes. [baseUrl] is for the tests. */
     suspend fun current(
         context: Context,
         nowMillis: Long = System.currentTimeMillis(),
