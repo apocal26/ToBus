@@ -689,12 +689,12 @@ fun WidgetMapConfigStep(
             return@LaunchedEffect
         }
         isRenderingPreview = true
-        val draftConfig = WidgetMapConfig(
+        val draftConfig = buildWidgetMapConfig(
             lineCode = cleanLine,
             directionFilter = directionFilter,
             cameraMode = cameraMode,
-            framingRadius = if (cameraMode.supportsFramingRadius) framingRadius else null,
-            anchorStopId = if (cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) anchorStopId else null,
+            framingRadius = framingRadius,
+            anchorStopId = anchorStopId,
             themeMode = themeMode,
         )
         val rendered = withContext(Dispatchers.IO) {
@@ -1218,12 +1218,12 @@ fun WidgetMapConfigStep(
                     hapticKind = LightHapticKind.SUCCESS,
                 ) {
                     onConfirm(
-                        WidgetMapConfig(
+                        buildWidgetMapConfig(
                             lineCode = cleanLine,
                             directionFilter = directionFilter,
                             cameraMode = cameraMode,
-                            framingRadius = if (cameraMode.supportsFramingRadius) framingRadius else null,
-                            anchorStopId = if (cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) anchorStopId else null,
+                            framingRadius = framingRadius,
+                            anchorStopId = anchorStopId,
                             themeMode = themeMode,
                         ),
                     )
