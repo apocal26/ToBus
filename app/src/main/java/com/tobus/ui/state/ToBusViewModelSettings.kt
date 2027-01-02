@@ -376,7 +376,7 @@ fun ToBusViewModel.setRouteColorPalette(palette: RouteColorPalette) {
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
 }
 
-internal fun ToBusViewModel.setAppVisualStyleImpl(
+fun ToBusViewModel.setAppVisualStyle(
     style: AppVisualStyle,
     showToast: Boolean = false,
 ) {
@@ -403,14 +403,14 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
 }
 
-internal fun ToBusViewModel.markOnboardingCompletedImpl() {
+fun ToBusViewModel.markOnboardingCompleted() {
     val currentSettings = _uiState.value.settings
     if (currentSettings.hasCompletedOnboarding) return
     val updated = preferences.updateSettings { it.copy(hasCompletedOnboarding = true) }
     _uiState.update { it.copy(settings = updated) }
 }
 
-internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String? = null) {
+fun ToBusViewModel.completeOnboarding(preferredInitialLine: String? = null) {
     preferences.setMapHintPending(true)
     val currentSettings = _uiState.value.settings
     val updated = if (!currentSettings.hasCompletedOnboarding) {
@@ -435,28 +435,28 @@ internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String?
     }
 }
 
-internal fun ToBusViewModel.setShowRouteInWidgetImpl(show: Boolean) {
+fun ToBusViewModel.setShowRouteInWidget(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showRouteInWidget = show) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
-internal fun ToBusViewModel.setShowFavoriteStopsInWidgetImpl(show: Boolean) {
+fun ToBusViewModel.setShowFavoriteStopsInWidget(show: Boolean) {
     val updated = preferences.updateSettings { it.copy(showFavoriteStopsInWidget = show) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
-internal fun ToBusViewModel.setHideInactiveInWidgetImpl(hide: Boolean) {
+fun ToBusViewModel.setHideInactiveInWidget(hide: Boolean) {
     val updated = preferences.updateSettings { it.copy(hideInactiveInWidget = hide) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
 }
 
-internal fun ToBusViewModel.setRefreshIntervalImpl(interval: RefreshInterval) {
+fun ToBusViewModel.setRefreshInterval(interval: RefreshInterval) {
     val updated = preferences.updateSettings { it.copy(refreshInterval = interval) }
     _uiState.update { it.copy(settings = updated) }
     requestWidgetUpdatesAsync(includeMap = true, rescheduleInterval = interval)

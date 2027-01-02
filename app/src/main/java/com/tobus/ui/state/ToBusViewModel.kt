@@ -22,7 +22,6 @@ import com.tobus.core.tr
 import com.tobus.data.model.arrivalalerts.StopArrivalAlertRule
 import com.tobus.data.model.fleet.TerminusHysteresisTracker
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
-import com.tobus.data.model.settings.AppVisualStyle
 import com.tobus.data.model.settings.CameraState
 import com.tobus.data.model.settings.DataSourceMode
 import com.tobus.data.model.settings.LivePollInterval
@@ -645,22 +644,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun openFavoriteStop(fav: FavoriteStop) = stopFocusCoordinator.openFavoriteStop(fav)
 
     fun openFavoriteStopById(stopId: String) = stopFocusCoordinator.openFavoriteStopById(stopId)
-
-    fun setAppVisualStyle(style: AppVisualStyle, showToast: Boolean = false) =
-        setAppVisualStyleImpl(style, showToast = showToast)
-
-    fun markOnboardingCompleted() = markOnboardingCompletedImpl()
-
-    fun completeOnboarding(preferredInitialLine: String? = null) =
-        completeOnboardingImpl(preferredInitialLine)
-
-    fun setShowRouteInWidget(show: Boolean) = setShowRouteInWidgetImpl(show)
-
-    fun setShowFavoriteStopsInWidget(show: Boolean) = setShowFavoriteStopsInWidgetImpl(show)
-
-    fun setHideInactiveInWidget(hide: Boolean) = setHideInactiveInWidgetImpl(hide)
-
-    fun setRefreshInterval(interval: RefreshInterval) = setRefreshIntervalImpl(interval)
 
     fun setDataSourceMode(mode: DataSourceMode) = setDataSourceModeImpl(mode)
 
