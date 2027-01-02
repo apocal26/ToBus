@@ -24,7 +24,6 @@ import com.tobus.data.model.fleet.TerminusHysteresisTracker
 import com.tobus.data.model.servicealerts.ServiceAlertCategory
 import com.tobus.data.model.settings.CameraState
 import com.tobus.data.model.settings.DataSourceMode
-import com.tobus.data.model.settings.LivePollInterval
 import com.tobus.data.model.settings.RefreshInterval
 import com.tobus.data.model.transit.BusVehicle
 import com.tobus.data.model.transit.FavoriteStop
@@ -645,14 +644,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openFavoriteStopById(stopId: String) = stopFocusCoordinator.openFavoriteStopById(stopId)
 
-    fun setDataSourceMode(mode: DataSourceMode) = setDataSourceModeImpl(mode)
-
-    fun setLivePollInterval(interval: LivePollInterval) = setLivePollIntervalImpl(interval)
-
-    fun setKeepScreenOn(enabled: Boolean) = setKeepScreenOnImpl(enabled)
-
-    fun setShowServiceAlerts(enabled: Boolean) = setShowServiceAlertsImpl(enabled)
-
     fun setNotifyFavoriteLineAlerts(enabled: Boolean) =
         alertCoordinator.setNotifyFavoriteLineAlerts(enabled)
 
@@ -667,8 +658,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshServiceAlerts() = alertCoordinator.refreshServiceAlerts()
 
     fun markVisibleAlertsAsSeen() = alertCoordinator.markVisibleAlertsAsSeen()
-
-    fun setHideInactiveOnMap(hide: Boolean) = setHideInactiveOnMapImpl(hide)
 
     fun dismissGttOutageBanner() = dismissGttOutageBannerImpl()
 

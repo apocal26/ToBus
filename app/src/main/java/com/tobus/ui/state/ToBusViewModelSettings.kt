@@ -462,7 +462,7 @@ fun ToBusViewModel.setRefreshInterval(interval: RefreshInterval) {
     requestWidgetUpdatesAsync(includeMap = true, rescheduleInterval = interval)
 }
 
-internal fun ToBusViewModel.setDataSourceModeImpl(mode: DataSourceMode) {
+fun ToBusViewModel.setDataSourceMode(mode: DataSourceMode) {
     val previous = _uiState.value.settings.dataSourceMode
     if (previous == mode) return
     val updated = preferences.updateSettings { it.copy(dataSourceMode = mode) }
@@ -487,7 +487,7 @@ internal fun ToBusViewModel.setDataSourceModeImpl(mode: DataSourceMode) {
     requestWidgetUpdatesAsync(includeMap = true, includeStops = false)
 }
 
-internal fun ToBusViewModel.setLivePollIntervalImpl(interval: LivePollInterval) {
+fun ToBusViewModel.setLivePollInterval(interval: LivePollInterval) {
     val updated = preferences.updateSettings { it.copy(livePollInterval = interval) }
     _uiState.update {
         it.copy(
@@ -500,12 +500,12 @@ internal fun ToBusViewModel.setLivePollIntervalImpl(interval: LivePollInterval) 
     }
 }
 
-internal fun ToBusViewModel.setKeepScreenOnImpl(enabled: Boolean) {
+fun ToBusViewModel.setKeepScreenOn(enabled: Boolean) {
     val updated = preferences.updateSettings { it.copy(keepScreenOn = enabled) }
     _uiState.update { it.copy(settings = updated) }
 }
 
-internal fun ToBusViewModel.setShowServiceAlertsImpl(enabled: Boolean) {
+fun ToBusViewModel.setShowServiceAlerts(enabled: Boolean) {
     val updated = preferences.updateSettings { it.copy(showServiceAlerts = enabled) }
     _uiState.update { state ->
         state.copy(
@@ -520,7 +520,7 @@ internal fun ToBusViewModel.setShowServiceAlertsImpl(enabled: Boolean) {
     }
 }
 
-internal fun ToBusViewModel.setHideInactiveOnMapImpl(hide: Boolean) {
+fun ToBusViewModel.setHideInactiveOnMap(hide: Boolean) {
     val updated = preferences.updateSettings { it.copy(hideInactiveOnMap = hide) }
     _uiState.update { it.copy(settings = updated) }
 }

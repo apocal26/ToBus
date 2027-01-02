@@ -153,7 +153,11 @@ import com.tobus.ui.state.selectVehicle
 import com.tobus.ui.state.setAppVisualStyle
 import com.tobus.ui.state.setAutoMapStyle
 import com.tobus.ui.state.setColorByDirection
+import com.tobus.ui.state.setDataSourceMode
 import com.tobus.ui.state.setHideInactiveInWidget
+import com.tobus.ui.state.setHideInactiveOnMap
+import com.tobus.ui.state.setKeepScreenOn
+import com.tobus.ui.state.setLivePollInterval
 import com.tobus.ui.state.setMapStyle
 import com.tobus.ui.state.setRefreshInterval
 import com.tobus.ui.state.setRouteColorPalette
@@ -162,6 +166,7 @@ import com.tobus.ui.state.setShowFavoriteStopsInWidget
 import com.tobus.ui.state.setShowNearbyVehicles
 import com.tobus.ui.state.setShowRouteInWidget
 import com.tobus.ui.state.setShowRouteLine
+import com.tobus.ui.state.setShowServiceAlerts
 import com.tobus.ui.state.setShowStopsOnMap
 import com.tobus.ui.state.setShowVehicleLabels
 import com.tobus.ui.state.updateCamera
