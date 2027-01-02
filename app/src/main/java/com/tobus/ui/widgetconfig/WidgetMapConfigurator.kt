@@ -44,9 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,7 +67,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -79,7 +76,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.tobus.R
 import com.tobus.core.lineDisplayName
 import com.tobus.core.runSuspendCatching
 import com.tobus.core.tr
@@ -102,7 +98,6 @@ import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.ui.foundation.ExpressiveMotion
 import com.tobus.ui.glass.AccentIconBadge
-import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.foundation.LiquidGlassMotion
 import com.tobus.ui.foundation.LocalToBusReducedMotion
@@ -118,7 +113,6 @@ import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
-import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusTheme
@@ -807,60 +801,12 @@ fun WidgetMapConfigStep(
                 bottom = 14.dp,
             ),
     ) {
-        // Header row: back/badge + close
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (canGoBackToLinePicker) {
-                    GlassCircleIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = tr("Torna alla scelta linea", "Back to line picker"),
-                        tint = TextPrimary,
-                        iconSize = 18.dp,
-                        hapticKind = LightHapticKind.TAP_SOFT,
-                        onClick = onChangeLine,
-                        modifier = Modifier.testTag("widget_config_back_button"),
-                    )
-                }
-                WidgetConfiguratorBadge(
-                    icon = ToBusIcons.Widgets,
-                    label = widgetSizeBadge,
-                )
-            }
-            GlassCircleIconButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.cd_close),
-                hapticKind = LightHapticKind.SHEET_CLOSE,
-                onClick = onClose,
-                modifier = Modifier.testTag("widget_config_close_button"),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = if (isReconfiguring) {
-                tr("Personalizza questo widget", "Customize this widget")
-            } else {
-                tr("Configura la vista del widget", "Configure widget view")
-            },
-            style = MaterialTheme.typography.headlineSmall,
-            color = TextHero,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = tr(
-                "Queste scelte valgono solo per questo widget sulla Home.",
-                "These settings apply only to this Home Screen widget.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSubtitle,
+        WidgetMapConfigHeader(
+            widgetSizeBadge = widgetSizeBadge,
+            isReconfiguring = isReconfiguring,
+            canGoBackToLinePicker = canGoBackToLinePicker,
+            onChangeLine = onChangeLine,
+            onClose = onClose,
         )
 
         Spacer(modifier = Modifier.height(14.dp))
