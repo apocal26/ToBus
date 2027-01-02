@@ -46,9 +46,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -105,11 +106,13 @@ import com.tobus.ui.glass.liquidGlassRimBrush
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.realGlass
+import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.illustration.InteractiveVehicleBadge
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.theme.OverlayPillFill
 import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.update.UpdateAvailableBanner
 
@@ -342,11 +345,8 @@ internal fun MapScreenTopBar(
                 item(key = "direction_filter_chip") {
                     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
                     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
-                    val dir0Name = directionTermini[0] ?: tr("Andata", "Outbound")
-                    val dir1Name = directionTermini[1] ?: tr("Ritorno", "Inbound")
-                    // The dots match the line drawn on the map; the texts keep the tone readable on the pill
-                    val outboundDot = Color(uiState.settings.routeColorPalette.lineArgb(0, isDarkBasemap = !isLightBasemap))
-                    val inboundDot = Color(uiState.settings.routeColorPalette.lineArgb(1, isDarkBasemap = !isLightBasemap))
+                    val dir0Name = directionTermini[0]?.removeSuffix(" Cap") ?: tr("Andata", "Outbound")
+                    val dir1Name = directionTermini[1]?.removeSuffix(" Cap") ?: tr("Ritorno", "Inbound")
                     val activeAccent = when (focusedDirectionFilter) {
                         0 -> palettePrimary
                         1 -> if (uiState.settings.colorByDirection) paletteSecondary else palettePrimary
@@ -466,50 +466,43 @@ internal fun MapScreenTopBar(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    val lightDotBorder = if (isExpressiveChips && !ToBusThemeTokens.isDarkSurface) {
-                                        Modifier.border(0.75.dp, chipColorScheme.outline.copy(alpha = 0.55f), CircleShape)
-                                    } else {
-                                        Modifier
-                                    }
                                     if (dirFilter == null) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(if (isExpressiveChips) 7.5.dp else 7.dp)
-                                                    .background(outboundDot, CircleShape)
-                                                    .then(lightDotBorder),
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(if (isExpressiveChips) 7.5.dp else 7.dp)
-                                                    .background(
-                                                        color = if (uiState.settings.colorByDirection) {
-                                                            inboundDot
-                                                        } else {
-                                                            outboundDot
-                                                        },
-                                                        shape = CircleShape,
-                                                    )
-                                                    .then(lightDotBorder),
+                                        // The two names in the colours of their lines: "2 directions" did not say which goes where
+                                        val isLightPill = isExpressiveChips && !ToBusThemeTokens.isDarkSurface
+                                        val palette = uiState.settings.routeColorPalette
+                                        val inboundId = if (uiState.settings.colorByDirection) 1 else 0
+                                        listOf(dir0Name to 0, dir1Name to inboundId).forEachIndexed { index, (name, colorId) ->
+                                            if (index > 0) {
+                                                Icon(
+                                                    imageVector = ToBusIcons.SwapHoriz,
+                                                    contentDescription = null,
+                                                    tint = if (isExpressiveChips) chipColorScheme.onSurfaceVariant else TextSubtitle,
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            }
+                                            val lineColor = Color(palette.lineArgb(colorId, isDarkBasemap = !isLightPill))
+                                            Text(
+                                                text = name,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                // On a white pill the colours of the map are too pale to read
+                                                color = if (isLightPill) lerp(lineColor, Color.Black, 0.42f) else lineColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 112.dp),
                                             )
                                         }
-                                        Text(
-                                            text = tr("2 direzioni", "2 directions"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isExpressiveChips) chipColorScheme.onSurface else TextPrimary,
-                                            maxLines = 1,
-                                        )
                                     } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(if (isExpressiveChips) 8.dp else 7.dp)
-                                                .background(activeAccent, CircleShape)
-                                                .then(lightDotBorder),
+                                        val onlyColor = if (isExpressiveChips) chipColorScheme.onTertiaryContainer else activeAccent
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = null,
+                                            tint = onlyColor,
+                                            modifier = Modifier.size(15.dp),
                                         )
                                         Text(
-                                            text = "→ ${if (dirFilter == 0) dir0Name else dir1Name}",
+                                            text = if (dirFilter == 0) dir0Name else dir1Name,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (isExpressiveChips) chipColorScheme.onTertiaryContainer else activeAccent,
+                                            color = onlyColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.widthIn(max = 280.dp),
