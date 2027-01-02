@@ -112,7 +112,6 @@ import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
-import java.util.UUID
 import kotlinx.coroutines.launch
 
 /** Between the three steps of the editor. */
@@ -1018,84 +1017,26 @@ internal fun StopArrivalAlertEditorSheet(
                         .fillMaxWidth()
                         .height(52.dp)
                         .glassInteractive(saveInt, hapticKind = null) {
-                            if (GttIdentifiers.isNonLiveTrackedLine(selectedLine)) {
-                                showError(
-                                    tr(
-                                        "La linea Metro non è tracciata in tempo reale da GTT e non può essere usata per gli avvisi Live.",
-                                        "The Metro line is not tracked in real time by GTT and cannot be used for Live alerts.",
-                                    ),
-                                    true,
+                            when (
+                                val outcome = validateAndBuildAlertRule(
+                                    initialRule = initialRule,
+                                    selectedLine = selectedLine,
+                                    selectedStop = selectedStop,
+                                    selectedTerminus = selectedTerminus,
+                                    selectedDays = selectedDays,
+                                    defaultWindow = defaultWindow,
+                                    usePerDayWindows = usePerDayWindows,
+                                    perDayWindows = perDayWindows,
+                                    leadMinutes = leadMinutes,
+                                    notifyAllBusesInWindow = notifyAllBusesInWindow,
                                 )
-                                return@glassInteractive
-                            }
-                            val chosenStop = selectedStop
-                            if (selectedLine.isBlank() || chosenStop == null) {
-                                showError(
-                                    if (selectedLine.isBlank()) {
-                                        tr("Seleziona prima una linea e una fermata.", "Please select a line and a stop first.")
-                                    } else {
-                                        tr("Scegli anche la fermata da seguire.", "Choose the stop to follow too.")
-                                    },
-                                    true,
-                                )
-                                return@glassInteractive
-                            }
-                            if (selectedDays.isEmpty()) {
-                                showError(
-                                    tr("Seleziona almeno un giorno della settimana.", "Select at least one day of the week."),
-                                    false,
-                                )
-                                return@glassInteractive
-                            }
-                            if (!usePerDayWindows && !defaultWindow.isValid()) {
-                                showError(
-                                    tr(
-                                        "L'orario di fine deve essere almeno 5 minuti dopo l'inizio.",
-                                        "End time must be at least 5 minutes after start time.",
-                                    ),
-                                    false,
-                                )
-                                return@glassInteractive
-                            }
-                            if (usePerDayWindows) {
-                                val invalidDay = selectedDays.sorted().firstOrNull { d ->
-                                    !(perDayWindows[d] ?: defaultWindow).isValid()
-                                }
-                                if (invalidDay != null) {
-                                    showError(
-                                        tr(
-                                            "Controlla la fascia di ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)} (minimo 5 minuti).",
-                                            "Check ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)}'s window (at least 5 minutes).",
-                                        ),
-                                        false,
-                                    )
-                                    return@glassInteractive
+                            ) {
+                                is AlertRuleSaveOutcome.Invalid -> showError(outcome.message, outcome.inFirstStep)
+                                is AlertRuleSaveOutcome.Valid -> {
+                                    performLightHaptic(view, LightHapticKind.SUCCESS)
+                                    onSave(outcome.rule)
                                 }
                             }
-                            performLightHaptic(view, LightHapticKind.SUCCESS)
-                            val rule = StopArrivalAlertRule(
-                                id = initialRule?.id ?: UUID.randomUUID().toString(),
-                                enabled = initialRule?.enabled ?: true,
-                                lineCode = selectedLine.trim().uppercase(),
-                                stopId = chosenStop.stopId,
-                                stopCode = chosenStop.displayCode,
-                                stopName = chosenStop.name,
-                                directionId = chosenStop.directionId,
-                                terminusName = selectedTerminus,
-                                lat = chosenStop.lat,
-                                lon = chosenStop.lon,
-                                daysOfWeek = selectedDays,
-                                defaultWindow = defaultWindow,
-                                usePerDayWindows = usePerDayWindows,
-                                perDayWindows = if (usePerDayWindows) {
-                                    selectedDays.associateWith { d -> perDayWindows[d] ?: defaultWindow }
-                                } else {
-                                    emptyMap()
-                                },
-                                leadMinutes = leadMinutes,
-                                notifyAllBusesInWindow = notifyAllBusesInWindow,
-                            )
-                            onSave(rule)
                         }
                         .testTag("editor_save_rule_button"),
                     shape = RoundedCornerShape(999.dp),
