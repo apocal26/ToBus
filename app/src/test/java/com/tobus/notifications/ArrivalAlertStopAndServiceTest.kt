@@ -139,8 +139,15 @@ class ArrivalAlertStopAndServiceTest {
         follow("r1")
         val running = startService()
         StopArrivalAlertEngine.stopRuleTracking(app, "r1", markWindowCompleted = true)
-        assertEquals("com.tobus.ACTION_STOP_LIVE_TRACKING_SERVICE", nextServiceAction())
-        running.withIntent(Intent("com.tobus.ACTION_STOP_LIVE_TRACKING_SERVICE")).startCommand(0, 2)
+        // The service looks for followed alerts from its own thread too: having found none it has already closed, and then
+        // nobody asks it to. Either way it must end up closed.
+        val asked = nextServiceAction()
+        if (asked != null) {
+            assertEquals("com.tobus.ACTION_STOP_LIVE_TRACKING_SERVICE", asked)
+            running.withIntent(Intent("com.tobus.ACTION_STOP_LIVE_TRACKING_SERVICE")).startCommand(0, 2)
+        }
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!shadowOf(running.get()).isStoppedBySelf && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertFalse(StopArrivalLiveTrackingService.isServiceRunning)
         assertFalse(StopArrivalLiveTrackingService.isWakeLockHeld)
         assertTrue(shadowOf(running.get()).isForegroundStopped)
