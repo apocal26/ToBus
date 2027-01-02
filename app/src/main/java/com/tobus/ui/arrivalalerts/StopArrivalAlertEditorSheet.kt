@@ -39,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
@@ -95,7 +94,6 @@ import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.GlassBand
-import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.foundation.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.foundation.LiquidGlassMotion
@@ -352,36 +350,13 @@ internal fun StopArrivalAlertEditorSheet(
                 .align(Alignment.TopCenter),
         ) {
             // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = tr("Chiudi", "Close"),
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("arrival_editor_close"),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (initialRule == null) {
-                            tr("Nuovo avviso di arrivo", "New arrival alert")
-                        } else {
-                            tr("Modifica avviso", "Edit arrival alert")
-                        },
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = tr("Solo mezzi tracciati Live GPS", "Live GPS vehicles only"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isExpressive) cs.primary else secondaryAccent,
-                    )
-                }
-            }
+            AlertEditorTopBar(
+                isNewRule = initialRule == null,
+                isExpressive = isExpressive,
+                cs = cs,
+                secondaryAccent = secondaryAccent,
+                onDismiss = onDismiss,
+            )
 
             Column(
                 modifier = Modifier
