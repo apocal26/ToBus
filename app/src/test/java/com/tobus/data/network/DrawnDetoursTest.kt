@@ -17,6 +17,7 @@ import com.tobus.core.GttIdentifiers
 import com.tobus.data.remote.DetourFeed
 import com.tobus.ui.map.maplibre.buildDetourFeatureCollection
 import com.tobus.ui.map.maplibre.longestStraight
+import com.tobus.ui.map.maplibre.twinStops
 import com.tobus.ui.stopcard.detourStopMessages
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -160,6 +161,15 @@ class DrawnDetoursTest {
         assertTrue("another line", seen(45.0700, 7.6551, line = "9").isOffRoute)
         assertTrue("the other direction", seen(45.0700, 7.6551, direction = 1).isOffRoute)
         assertFalse("where it leaves the route it is still on it", seen(45.0750, 7.6502).isOnDetour)
+    }
+
+    @Test
+    fun fromFarOneCrossStandsForTheTwoSidesOfAStreet_neverForAnotherSign() {
+        val here = GeoPoint(45.07, 7.65)
+        val across = GeoPoint(45.0702, 7.6502)
+        val next = GeoPoint(45.073, 7.65)
+        assertEquals(setOf(1), twinStops(listOf(here to "x", across to "x", next to "x")))
+        assertEquals(emptySet<Int>(), twinStops(listOf(here to "x", across to "tick")))
     }
 
     @Test

@@ -174,8 +174,38 @@ internal fun setDetourOpacity(style: Style, factor: Float) {
         ?.setProperties(PropertyFactory.iconOpacity(detourStopsOpacity(factor)))
 }
 
-private fun detourStopsOpacity(factor: Float) =
-    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12.4, 0f), Expression.stop(13.0, factor.coerceIn(0f, 1f)))
+private fun detourStopsOpacity(factor: Float): Expression {
+    val full = factor.coerceIn(0f, 1f)
+    val unlessTwin = Expression.switchCase(Expression.eq(Expression.get("twin"), Expression.literal(true)), Expression.literal(0f), Expression.literal(full))
+    return Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(12.4, 0f),
+        Expression.stop(13.0, unlessTwin),
+        Expression.stop(14.4, unlessTwin),
+        Expression.stop(14.9, full),
+    )
+}
+
+/**
+ * The stops that from far away would lie on another one with the same sign, mostly the two sides of a street: until the map is close
+ * enough one cross stands for both (02/01/2027). Two different signs are never made one: a tick under a cross would be lost.
+ */
+internal fun twinStops(signs: List<Pair<GeoPoint, String>>): Set<Int> {
+    val kept = ArrayList<Int>()
+    val twins = HashSet<Int>()
+    signs.forEachIndexed { i, (place, icon) ->
+        val east = kotlin.math.cos(Math.toRadians(place.lat))
+        val isTwin = kept.any { k ->
+            val (other, otherIcon) = signs[k]
+            otherIcon == icon && 111_195.0 * kotlin.math.hypot(other.lat - place.lat, (other.lon - place.lon) * east) < TWIN_METERS
+        }
+        if (isTwin) twins += i else kept += i
+    }
+    return twins
+}
+
+private const val TWIN_METERS = 80.0
 
 /** Above the stops of the line, below the vehicles. */
 internal fun installDetourStops(style: Style, isDarkBasemap: Boolean) {
@@ -307,6 +337,9 @@ internal fun buildDetourFeatureCollection(
             }
         }
     }
+    val stops = features.filter { it.getStringProperty("kind") == KIND_STOP }
+    val twins = twinStops(stops.map { (it.geometry() as Point).let { p -> GeoPoint(p.latitude(), p.longitude()) } to it.getStringProperty("icon") })
+    stops.forEachIndexed { i, feature -> feature.addBooleanProperty("twin", i in twins) }
     return FeatureCollection.fromFeatures(features)
 }
 
