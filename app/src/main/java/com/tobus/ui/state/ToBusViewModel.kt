@@ -212,7 +212,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         syncLinePickerState = ::syncLinePickerState,
         nextCameraFlyId = { ++cameraFlySeq },
         resolveMissingVehicleStopNames = ::resolveMissingVehicleStopNames,
-        onSelectLine = ::selectLine,
+        onSelectLine = this::selectLine,
         onRecordRecentStop = ::recordRecentSearchedStop,
         onRecordStopView = { stop -> preferences.recordCommuterStopView(stop.stopId, stop.name) },
     )
@@ -557,12 +557,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         includeNearbyVehicles = false,
     )
 
-    fun refreshLiveData(isInitial: Boolean = false) = refreshLiveDataImpl(isInitial)
-
-    internal fun onMatoLivePush() = onMatoLivePushImpl()
-
-    fun selectLine(lineCode: String) = selectLineImpl(lineCode)
-
     internal fun resolveMissingVehicleStopNames(vehicles: List<BusVehicle>) {
         val state = _uiState.value
         val candidateIds = vehicles
@@ -580,13 +574,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-
-    internal fun loadRouteGeometry(
-        lineCode: String,
-        activeTripIds: Set<String> = emptySet(),
-        forceRefresh: Boolean = false,
-        isInitialRouteLoad: Boolean = false,
-    ) = loadRouteGeometryImpl(lineCode, activeTripIds, forceRefresh, isInitialRouteLoad)
 
     fun updateCamera(camera: CameraState) = updateCameraImpl(camera)
 

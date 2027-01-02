@@ -14,6 +14,7 @@ import com.tobus.data.model.transit.FavoriteStop
 import com.tobus.testing.FakeCity
 import com.tobus.ui.state.ToBusUiState
 import com.tobus.ui.state.ToBusViewModel
+import com.tobus.ui.state.selectLine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

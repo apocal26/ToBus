@@ -80,7 +80,7 @@ internal fun isStreamStillSilent(lineVehicles: List<BusVehicle>, lastUpdatedMill
 internal fun updatedAtAfterStreamPush(isLoadingFeed: Boolean, lastUpdatedMillis: Long?, streamMillis: Long): Long? =
     if (isLoadingFeed && lastUpdatedMillis == null) null else streamMillis
 
-internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
+fun ToBusViewModel.refreshLiveData(isInitial: Boolean = false) {
     val refreshSeq = ++liveRefreshSeq
     val epochAtStart = lineSwitchEpoch
     refreshLiveJob?.cancel()
@@ -333,7 +333,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
     }
 }
 
-internal fun ToBusViewModel.onMatoLivePushImpl() {
+internal fun ToBusViewModel.onMatoLivePush() {
     val currentSettingsBefore = _uiState.value.settings
     if (!currentSettingsBefore.hasSelectedLine ||
         !GttRealtimeRepository.shouldRunMatoStream(currentSettingsBefore.dataSourceMode)
@@ -447,7 +447,7 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
     }
 }
 
-internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
+fun ToBusViewModel.selectLine(lineCode: String) {
     val raw = lineCode.trim().uppercase().ifBlank { return }
     val cleaned = GttIdentifiers.normalizeGttLineCode(raw)
         .takeIf { it.isNotBlank() && it != "?" } ?: raw
@@ -571,7 +571,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     regenerateWidgetPreview()
 }
 
-internal fun ToBusViewModel.loadRouteGeometryImpl(
+internal fun ToBusViewModel.loadRouteGeometry(
     lineCode: String,
     activeTripIds: Set<String> = emptySet(),
     forceRefresh: Boolean = false,
